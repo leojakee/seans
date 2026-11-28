@@ -175,8 +175,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void resumeLocalVideo(String raw,String title) {
             runOnUiThread(()->{
                 Uri uri=Uri.parse(raw);
-                if(!"content".equals(uri.getScheme()) || getContentResolver().getPersistedUriPermissions().stream()
-                        .noneMatch(permission->permission.isReadPermission() && uri.equals(permission.getUri()))){
+                boolean ownDownload = (getPackageName() + ".updates").equals(uri.getAuthority());
+                boolean readable = ownDownload ? uri.equals(OfflineDownload.videoUri(MainActivity.this))
+                        : getContentResolver().getPersistedUriPermissions().stream()
+                                .anyMatch(permission->permission.isReadPermission() && uri.equals(permission.getUri()));
+                if(!"content".equals(uri.getScheme()) || !readable){
                     localVideoError("Доступ к файлу утрачен. Откройте видео с устройства снова.");
                     return;
                 }
@@ -266,6 +269,14 @@ public class MainActivity extends Activity {
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
+                    else if (method.equals("offlineDownload")) {
+                        if ("play".equals(a.optString("action"))) {
+                            Uri uri = OfflineDownload.videoUri(MainActivity.this);
+                            if (uri == null) throw new IOException("Видео ещё не скачано.");
+                            runOnUiThread(() -> { if (!isDestroyed()) openLocalVideo(uri, "Скачанное видео"); });
+                        }
+                        result = OfflineDownload.command(MainActivity.this, a);
+                    }
                     else if (method.equals("releaseHistory")) result = Updater.history(MainActivity.this,a.getInt("page"));
                     else if (method.equals("saveRelease")) { Updater.saveRelease(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else if (method.equals("install")) { Updater.install(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }

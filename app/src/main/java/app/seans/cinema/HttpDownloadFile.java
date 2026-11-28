@@ -27,6 +27,23 @@ final class HttpDownloadFile {
         this.directory = directory;
     }
 
+    static final class Busy extends IOException {
+        Busy() { super("Загрузка ещё выполняется."); }
+    }
+
+    void delete() throws IOException {
+        Files.createDirectories(directory);
+        try (FileChannel channel = FileChannel.open(directory.resolve("transfer.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             FileLock lock = channel.tryLock()) {
+            if (lock == null) throw new Busy();
+            for (String name : new String[]{"video.part", "video.mp4", "checkpoint", "checkpoint.tmp"})
+                Files.deleteIfExists(directory.resolve(name));
+        } catch (OverlappingFileLockException e) {
+            throw new Busy();
+        }
+    }
+
     HttpTransfer.Checkpoint run(URI source, long maxBytes, HttpTransfer.Progress progress) throws IOException {
         Files.createDirectories(directory);
         Path partial = directory.resolve("video.part");
@@ -36,7 +53,7 @@ final class HttpDownloadFile {
         try (FileChannel channel = FileChannel.open(directory.resolve("transfer.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              FileLock lock = channel.tryLock()) {
-            if (lock == null) throw new IOException("Загрузка уже выполняется.");
+            if (lock == null) throw new Busy();
             HttpTransfer.Checkpoint checkpoint = read(state, sourceKey, maxBytes);
             if (checkpoint != null && checkpoint.bytes == checkpoint.total) {
                 if (!Files.exists(finished)) publish(partial, finished, checkpoint.total);
@@ -54,7 +71,7 @@ final class HttpDownloadFile {
             if (result.bytes == result.total) publish(partial, finished, result.total);
             return result;
         } catch (OverlappingFileLockException e) {
-            throw new IOException("Загрузка уже выполняется.", e);
+            throw new Busy();
         }
     }
 

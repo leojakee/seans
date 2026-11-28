@@ -476,9 +476,59 @@ function showContinue() {
     root.append(continueGrid(continued),el('p','note section','Чтобы убрать что-то из списка, откройте карточку и нажмите «Убрать из „Досмотреть“».'));
     settleFocus();
 }
+function offlineDownloadDialog(){
+    beginDialog('offline-download','Офлайн-загрузка');
+    const status=el('p','note','Проверяю загрузку…');
+    const fields=el('div','wrap update-actions');
+    const report=el('p','note');
+    report.setAttribute('role','status');
+    const done=btn('Закрыть',closeDialog,'subtle section');
+    modal.append(status,fields,report,done);
+    let phase='',busy=false;
+    const states={empty:'Вставьте прямую HTTPS-ссылку на MP4, который можно скачать.',
+        waiting:'Ожидает сеть без тарификации',running:'Скачиваю',pausing:'Останавливаю',
+        paused:'На паузе',error:'Загрузка прервана',ready:'Готово к просмотру без интернета'};
+    async function refresh(action='',url='',allowMetered=false){
+        if(!status.isConnected || busy)return;
+        busy=true;
+        try{
+            const data=await request('offlineDownload',{action,url,allowMetered});
+            if(!status.isConnected)return;
+            const pct=data.total && data.phase!=='empty'? ' · '+Math.floor(data.bytes*100/data.total)+'%':'';
+            status.textContent=states[data.phase]+pct;
+            if(action || data.error)report.textContent=data.error || '';
+            if(phase===data.phase)return;
+            phase=data.phase;
+            fields.replaceChildren();
+            if(phase==='empty'){
+                const input=el('input');
+                input.type='url';input.placeholder='https://…';input.setAttribute('aria-label','Прямая ссылка на MP4');
+                const network=el('label','note');
+                const metered=el('input');metered.type='checkbox';
+                network.append(metered,document.createTextNode(' Разрешить мобильную сеть'));
+                fields.append(input,network,btn('Скачать',()=>refresh('start',input.value,metered.checked),'primary'));
+            }
+            if(phase==='ready')fields.append(btn('Смотреть офлайн',()=>refresh('play'),'primary'));
+            if(phase==='paused'||phase==='error')fields.append(btn('Продолжить',()=>refresh('resume'),'primary'));
+            if(phase==='running'||phase==='waiting')fields.append(btn('Пауза',()=>refresh('pause'),'secondary'));
+            if(phase==='paused'||phase==='error'||phase==='ready')fields.append(btn('Удалить загрузку',()=>{
+                const confirm=btn('Подтвердить удаление',()=>refresh('delete'),'secondary');
+                fields.append(confirm);focus(confirm);
+            },'subtle'));
+            focus(fields.querySelector('.primary,button')||done);
+        }catch(e){if(status.isConnected)report.textContent=e.message;}
+        finally{busy=false;}
+    }
+    refresh();
+    const poll=setInterval(()=>{
+        if(!status.isConnected){clearInterval(poll);return;}
+        if(phase!=='empty' && phase!=='ready')refresh();
+    },1500);
+}
 function showLibrary() {
     root.replaceChildren(profileCard());
-    root.append(btn('Открыть видео с устройства',()=>Cinema.pickLocalVideo(),'secondary section'));
+    root.append(btn('Открыть видео с устройства',()=>Cinema.pickLocalVideo(),'secondary section'),
+        btn('Офлайн-загрузка',offlineDownloadDialog,'secondary section'));
     const continued=viewings.filter(it=>!it.finished);
     if(continued.length) {
         root.append(el('h2','shelf titleline','Досмотреть'),continueGrid(continued));
