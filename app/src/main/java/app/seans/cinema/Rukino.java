@@ -86,7 +86,16 @@ final class Rukino {
         String id = isEpisode ? episode.group(1) : entry.group(2);
         JSONArray seasons = new JSONArray(), episodes = new JSONArray(), players = new JSONArray();
         String activeSeason = "";
-        for (Element a : doc.select(".season-links a[href], a.episode-card[data-episode-link]")) {
+        for (Element a : doc.select(".season-links a[href], a.episode-card[data-episode-link], .episode-list .episode-card-unavailable")) {
+            if (isEpisode && a.hasClass("episode-card-unavailable")) {
+                String label=text(a,".episode-number");
+                Matcher number=Pattern.compile("(?i)(?:серия\\s*)?([1-9][0-9]{0,3})(?:\\s*серия)?").matcher(label);
+                if (number.matches()) {
+                    String link=ROOT+"/series/"+id+"/season_"+episode.group(2)+"/episode_"+number.group(1);
+                    episodes.put(new JSONObject().put("url",link).put("label","Серия "+number.group(1)));
+                }
+                continue;
+            }
             String link = url(a, "href").split("#", 2)[0];
             if (!localLink(ROOT, link)) continue;
             Matcher part = EPISODE.matcher(URI.create(link).getPath());

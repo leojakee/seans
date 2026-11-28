@@ -137,6 +137,10 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void syncFavorites(String json) { EpisodeAlerts.syncFavorites(MainActivity.this,json); }
         @JavascriptInterface public boolean episodeAlerts() { return EpisodeAlerts.enabled(MainActivity.this); }
+        @JavascriptInterface public boolean betaUpdates() { return getPreferences(0).getBoolean("betaUpdates",false); }
+        @JavascriptInterface public void setBetaUpdates(boolean enabled) {
+            getPreferences(0).edit().putBoolean("betaUpdates",enabled).apply();
+        }
         @JavascriptInterface public void setEpisodeAlerts(boolean on) {
             EpisodeAlerts.setEnabled(MainActivity.this,on);
             if (on && android.os.Build.VERSION.SDK_INT >= 33
@@ -240,7 +244,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("collaps")) result = PlaybackSources.collaps(a);
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
-                    else if (method.equals("update")) result = Updater.check(MainActivity.this);
+                    else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
                     else if (method.equals("install")) { Updater.install(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else result = Catalog.list(a.optString("mirror",mirror()),a.optString("page"),a.optString("query"));
                 } catch (Exception e) {

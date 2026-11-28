@@ -186,6 +186,13 @@ main{padding-top:4px}
 
 /* Modal */
 #modal.MuiPaper-root{background:var(--panel);border-radius:20px}
+.modal-heading,.settings-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.modal-heading h2{margin:0}
+.modal-dismiss{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:#ffffff14;font:26px/1 Roboto,sans-serif}
+.settings-page{max-width:640px;padding-top:12px}
+.settings-page>.secondary{display:block;text-align:left}
+.settings-page>.address{width:100%;margin:10px 0}
+.settings-page>.wrap{gap:8px}
 .option{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:14px}
 .option:focus{background:#fff;color:#111;outline:none}
 .option:focus span{color:#333}

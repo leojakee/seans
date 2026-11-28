@@ -13,30 +13,28 @@ function searchSites() {
 function manageSearchSites() {
     beginDialog('manage-sites','Источники поиска');
     const disabled=new Set(readJson(localStorage.getItem('disabledSites'),'[]'));
+    const choices=el('div');modal.append(choices,btn('Готово',finishSiteSettings,'subtle section'));
     function render(focusSite) {
-        modal.querySelectorAll('button').forEach(b=>b.remove());
+        choices.replaceChildren();
         const enabled=searchSites();
         knownSites().forEach(site=>{
             const on=!disabled.has(site);
             const b=btn('',()=>{
                 if(on)disabled.add(site);else disabled.delete(site);
                 localStorage.setItem('disabledSites',JSON.stringify([...disabled]));
+                if(results){refreshSearchOnReturn=true;results=null;}
                 if(disabled.has(searchFilters.site))searchFilters.site='';
                 render(site);
             },'option site-toggle');
             b.dataset.site=site;b.setAttribute('aria-pressed',String(on));b.disabled=on && enabled.length===1;
-            b.append(el('strong','',sourceName(site)),el('span','',on?'Включён':'Выключен'));modal.append(b);
+            b.append(el('strong','',sourceName(site)),el('span','',on?'Включён':'Выключен'));choices.append(b);
         });
-        modal.append(btn('Готово',finishSiteSettings,'subtle section'));
-        focus([...modal.querySelectorAll('button')].find(b=>b.dataset.site===focusSite && !b.disabled) || modal.querySelector('button:not(:disabled)'));
+        focus([...choices.querySelectorAll('button')].find(b=>b.dataset.site===focusSite && !b.disabled) || choices.querySelector('button:not(:disabled)'));
     }
     render('');
 }
 function finishSiteSettings() {
     settings();
-    if(tab==='search' && !currentItem){
-        showSearch();if(results)startSearch(query);
-    }
 }
 function rememberSite(site) {
     const saved=knownSites().filter(s=>!bundledSites.includes(s) && s!==site);
@@ -78,10 +76,23 @@ async function catalogWithFallback(token) {
     }
 }
 function settings() {
-    beginDialog('settings','Настройки');
-    modal.append(SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
-        changeMode:()=>modePicker(false),changeSites:manageSearchSites,setMaximum:value=>Cinema.setMaximumQuality(value),tiles:tileLabel(),changeTiles:()=>tilesDialog()}),
-        btn('Обновления'+(updateInfo && updateInfo.newer?' · доступна '+updateInfo.latest:''),updateDialog,'secondary section'),
+    if(dialog)closeDialog();
+    if(tab==='settings')showSettings();else navigate('settings');
+}
+function showSettings() {
+    const page=el('section','settings-page');
+    root.replaceChildren(page);
+    const heading=el('div','settings-heading');
+    heading.append(el('h1','','Настройки'),btn('‹ Назад',()=>back(),'subtle'));
+    const updateLabel=()=> 'Обновления'+(updateInfo?.newer?' · доступна '+updateInfo.latest:'');
+    const updates=btn(updateLabel(),updateDialog,'secondary section');
+    page.append(heading,SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
+        changeMode:()=>modePicker(false),changeSites:manageSearchSites,setMaximum:value=>Cinema.setMaximumQuality(value),tiles:tileLabel(),changeTiles:()=>tilesDialog(),
+        betaUpdates:Cinema.betaUpdates(),setBetaUpdates:value=>{
+            Cinema.setBetaUpdates(value);updateInfo=null;updates.textContent=updateLabel();
+            checkUpdate(true).then(()=>{if(updates.isConnected)updates.textContent=updateLabel();}).catch(()=>{});
+        }}),
+        updates,
         btn('ПоискКино · '+(Cinema.metadataEnabled()?'подключён':'подключить'),metadataSettings,'secondary section'),
         btn('Новые серии в избранном · '+(Cinema.episodeAlerts()?'уведомлять':'выключено'),()=>{Cinema.setEpisodeAlerts(!Cinema.episodeAlerts());settings();},'secondary section'),
         el('h3','section','Основной каталог'),
@@ -129,15 +140,15 @@ function settings() {
         scan.disabled=false;
     });
     const actions=el('div','wrap');actions.append(save,scan);
-    modal.append(input,actions,info,summary,checked,btn('Закрыть',closeDialog,'subtle section'));
+    page.append(input,actions,info,summary,checked);
     if(Cinema.tmdbEnabled()){
         const credits=el('section','section');
         const logo=img('https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg');
         logo.width=86;logo.alt='TMDB';
         credits.append(el('h3','','О приложении'),logo,el('p','note','This product uses the TMDB API but is not endorsed or certified by TMDB.'));
-        modal.append(credits);
+        page.append(credits);
     }
-    focus(modal.querySelector('button'));
+    if(mode==='tv')focus(page.querySelector('.mui-settings button'));
 }
 function metadataSettings(){
     beginDialog('metadata-settings','ПоискКино');
@@ -233,7 +244,7 @@ function otherSites(external=false,reason=''){
                 addOption(catalogRoute(candidate.url,p),{p,page:d.page});
             }
         }
-        if(candidate.url===item.url && detail){show(detail);return;}
+        if(detail && candidate.url===(detail.seriesCatalogBase || item.url)){show(detail);return;}
         pendingPlayers++;updateCount();
         (movie?getDetail(candidate.url):episodePage(ctx,candidate.url).then(page=>page?getDetail(page):null))
             .then(d=>{if(d && players.isConnected)show(d);})
@@ -313,6 +324,12 @@ function otherSites(external=false,reason=''){
         if(releaseYear && candidate.year===releaseYear)discover(candidate);
     }
     if(!tmdb){row(item,true);discover(item);}
+    const seriesBase=ctx?.detail.seriesCatalogBase;
+    if(seriesBase){
+        shown.add(seriesBase);found.add(new URL(seriesBase).origin);
+        checkCatalog({url:seriesBase});
+        if(ctx.id)checkPlayer('Collaps',{id:ctx.id});
+    }
     focus((ctx || movie?players:list).querySelector('button') || done);
     if(results)for(const site of results.sites)if(searchSites().includes(site.site))site.items.forEach(add);
     const remaining=searchSites().filter(site=>!found.has(site));
