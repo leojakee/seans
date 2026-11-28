@@ -113,7 +113,7 @@ final class HttpTransfer {
         }
     }
 
-    private static boolean strong(String etag) {
+    static boolean strong(String etag) {
         return etag != null && etag.length() >= 2 && etag.startsWith("\"") && etag.endsWith("\"");
     }
 
