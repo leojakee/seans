@@ -294,11 +294,15 @@ function exportFavorites(){
     const data=JSON.stringify({app:'seans',kind:'favorites',profile:profileName(),items:favorites},null,1);
     Cinema.shareText('Сеанс — избранное',data);
 }
+let fileImportTarget=null;
 function importDialog(){
     beginDialog('import','Импорт избранного');
     const area=el('textarea','address import-text');area.rows=5;area.placeholder='Вставьте сюда экспортированный текст';
     const status=el('p','note','Выберите файл, который сохранили через «Экспорт», или вставьте его текст.');
-    const pick=btn('Выбрать файл',()=>Cinema.pickImport(),'secondary');
+    const pick=btn('Выбрать файл',()=>{
+        fileImportTarget={token:++serial,button:pick};
+        Cinema.pickImport(fileImportTarget.token);
+    },'secondary');
     const add=btn('Добавить в избранное',()=>importResult(area.value,''),'primary');
     modal.append(status,pick,area,add,btn('Закрыть',closeDialog,'subtle'));focus(pick);
 }
@@ -313,6 +317,11 @@ function importResult(text,error){
     favorites=[...favorites,...added];saveFavorites();
     closeDialog();showLibrary();
     root.prepend(note('Импорт готов','Добавлено: '+added.length+(items.length>added.length?' · уже были: '+(items.length-added.length):'')));
+}
+function finishFileImport(token,text,error){
+    if(dialog==='import' && fileImportTarget?.token===token && fileImportTarget.button.isConnected){
+        fileImportTarget=null;importResult(text,error);
+    }
 }
 function clearHistoryDialog(){
     beginDialog('profile','Очистить историю?');
@@ -408,6 +417,7 @@ function showContinue() {
 }
 function showLibrary() {
     root.replaceChildren(profileCard());
+    root.append(btn('Открыть видео с устройства',()=>Cinema.pickLocalVideo(),'secondary section'));
     const continued=viewings.filter(it=>!it.finished);
     if(continued.length) {
         root.append(el('h2','shelf titleline','Досмотреть'),continueGrid(continued));
@@ -432,6 +442,10 @@ function partNumber(part) {
     return match ? +match[0] : 0;
 }
 async function openItem(item,page,from,hint=null) {
+    if(item.kind==='Видео' && item.url.startsWith('content://')){
+        Cinema.resumeLocalVideo(item.url,item.title);
+        return;
+    }
     followFirstResult=false;
     if(!currentItem){returnScroll=window.scrollY;titleButton=from;}
     const token=++version;currentItem=item;detail=null;selected=0;activeEpisode='';sectionPage='';episodes=[];seasons=[];

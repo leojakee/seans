@@ -56,7 +56,7 @@ final class History {
                 if (!page.equals(row.optString("page"))) rows.put(row);
             }
             prefs(context).edit().putString("history",rows.toString()).apply();
-            WatchNext.update(context,item,page,title,position,duration,finished);
+            if(!page.startsWith("content://"))WatchNext.update(context,item,page,title,position,duration,finished);
         } catch (JSONException ignored) { }
     }
 }
