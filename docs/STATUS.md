@@ -17,7 +17,7 @@
 
 ## Проверено
 
-- [x] Изолированный libtorrent4j APK на Android 14 x86_64 загрузил JNI и передал 3 МиБ между двумя loopback-узлами. Полученные данные совпали побайтово. [Стенд](../prototypes/p2p-android/README.md)
+- [x] Изолированный libtorrent4j APK на Android 14 x86_64 загрузил JNI и передал 3 МиБ между двумя loopback-узлами. Полученные данные совпали побайтово. Аналогичный тест на Android 8 x86_64 с FrostWire jLibtorrent 2.1.3.0 также прошёл. [Стенд](../prototypes/p2p-android/README.md)
 
 - [x] Измерены ARM64 и x86_64 бинарники двух P2P-кандидатов. У всех проверенных сегментов ELF выравнивание 16 КБ. libtorrent4j 2.1.0-39 требует API 28, у FrostWire заявлен API 24. [Замеры и источники](DOWNLOADS.md#кандидаты-для-p2p)
 

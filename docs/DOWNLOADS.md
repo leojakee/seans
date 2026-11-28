@@ -17,7 +17,7 @@
 | libtorrent4j 2.1.0-39 | 6 210 960 / 15 883 152 байта | 6 025 969 / 16 358 808 байт | 16 КБ во всех сегментах загрузки | API 28 |
 | FrostWire jLibtorrent 2.1.3.0 | 6 190 169 / 17 313 416 байт | 5 791 102 / 16 654 200 байт | 16 КБ во всех сегментах загрузки | API 24 по README проекта |
 
-Размеры и выравнивание измерены у опубликованных JAR и извлечённых SO. Это ещё не замер размера APK или его выравнивания. libtorrent4j 2.1.0-39 требует Android 9 и годится для прототипа на актуальном эмуляторе. Для пробного сохранения API 26 приоритет получает FrostWire. На Android 14 x86_64 отдельный APK с libtorrent4j загрузил JNI и передал 3 МиБ между двумя loopback-узлами. [Стенд](../prototypes/p2p-android/README.md). Следующие проверки включают Android 8 с FrostWire, паузу, возобновление, seek и полный учёт лицензий. [libtorrent4j 2.1.0-39](https://github.com/aldenml/libtorrent4j/releases/tag/v2.1.0-39) · [FrostWire jLibtorrent](https://github.com/frostwire/frostwire-jlibtorrent)
+Размеры и выравнивание измерены у опубликованных JAR и извлечённых SO. Это ещё не замер размера APK или его выравнивания. libtorrent4j 2.1.0-39 требует Android 9 и годится для прототипа на актуальном эмуляторе. Для пробного сохранения API 26 приоритет получает FrostWire. На Android 14 x86_64 отдельный APK с libtorrent4j загрузил JNI и передал 3 МиБ между двумя loopback-узлами. [Стенд](../prototypes/p2p-android/README.md). Тот же сценарий на Android 8 x86_64 прошёл с FrostWire jLibtorrent 2.1.3.0. Следующие проверки включают ARM64, паузу, возобновление, seek и полный учёт лицензий. [libtorrent4j 2.1.0-39](https://github.com/aldenml/libtorrent4j/releases/tag/v2.1.0-39) · [FrostWire jLibtorrent](https://github.com/frostwire/frostwire-jlibtorrent)
 
 ## Модель очереди
 
