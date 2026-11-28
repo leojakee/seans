@@ -150,7 +150,10 @@ function settleFocus(){
 function showShelves(token){
     const banner=updateBanner();if(banner)root.append(banner);
     const continued=viewings.filter(h=>!h.finished).slice(0,16);
-    if(continued.length)root.append(shelf('Досмотреть',continueGrid(continued)));
+    if(continued.length){
+        const resume=continueGrid(continued,mode==='tv' && continued.length===1);
+        root.append(shelf('Досмотреть',resume));
+    }
     const recent=recentTitles(home?.items || []);
     const showRecent=items=>shelf('Новое в каталоге',grid(items),'Каталог','Весь каталог');
     if(Cinema.tmdbEnabled()){
@@ -163,7 +166,8 @@ function showShelves(token){
             settleFocus();
         });
     }else if(recent.length)root.append(showRecent(recent));
-    root.append(feedShelf('Фильмы','Фильмы со всех источников'),feedShelf('Сериалы','Сериалы со всех источников'));
+    const alreadyShown=new Set([...recent,...continued.map(item=>item.item)].map(searchKey));
+    root.append(feedShelf('Фильмы','Фильмы',alreadyShown),feedShelf('Сериалы','Сериалы',alreadyShown));
     if(favorites.length)root.append(shelf('Избранное',grid(favorites.slice(0,16))));
     settleFocus();
 }
@@ -214,11 +218,16 @@ function shelf(title,region,moreCategory,moreLabel='Ещё') {
     if(moreCategory)head.append(btn(moreLabel,()=>selectCategory(moreCategory),'more-link'));
     block.append(head,region);return block;
 }
-function continueGrid(list) {
-    return SeansUI.grid(list.map(h=>({
-        item:h.item,title:h.title,focusId:h.page,meta:h.position?'С '+clock(h.position):'Недавно открыто',
-        progress:h.duration>0?h.position/h.duration:0,open:button=>openItem(h.item,h.page,button)
-    })));
+function continueGrid(list,compact=false) {
+    const region=SeansUI.grid(list.map(h=>{
+        const position=h.position?'С '+clock(h.position):'Недавно открыто';
+        const episode=compact && h.title?.match(/(\d+) сезон\s*,\s*(\d+) сери/i);
+        const context=episode?'Сезон '+episode[1]+' · серия '+episode[2]:'';
+        return {item:h.item,title:episode?h.item.title:h.title,focusId:h.page,meta:[context,position].filter(Boolean).join(' · '),
+            progress:h.duration>0?h.position/h.duration:0,open:button=>openItem(h.item,h.page,button)};
+    }));
+    if(compact)region.classList.add('resume-compact');
+    return region;
 }
 // Local profiles: everything below lives on this device only (localStorage and the app's own preferences).
 function saveProfiles(list){localStorage.setItem('profiles',JSON.stringify(list));}
@@ -608,6 +617,7 @@ function showDetail(moveFocus=false) {
     aboutTitle.hidden=synopsis.hidden=!d.description;
     about.hidden=!d.description;
     about.append(aboutTitle,synopsis);
+    updateSynopsis(synopsis,d.description);
     if(d.cast?.length){about.hidden=false;about.append(el('h3','section','В ролях'),el('p','synopsis',d.cast.join(', ')));}
     if(d.trailer){about.hidden=false;about.append(btn('Смотреть трейлер',()=>Cinema.openTrailer(d.trailer),'secondary section'));}
     body.append(about);
@@ -682,7 +692,7 @@ function enrichDetail(item,d,poster,about,synopsis){
             image.onload=()=>{const current=poster.querySelector('img');if(current)current.replaceWith(image);};
         }
         if(data.description){
-            synopsis.textContent=data.description;
+            updateSynopsis(synopsis,data.description);
             about.hidden=synopsis.hidden=synopsis.previousElementSibling.hidden=false;
         }
         const cast=[...new Set((data.persons || []).filter(person=>person.enProfession==='actor' || person.profession==='актеры')
@@ -694,9 +704,26 @@ function enrichDetail(item,d,poster,about,synopsis){
         if(trailer){about.hidden=false;about.append(btn('Смотреть трейлер',()=>Cinema.openTrailer(trailer.url),'secondary section'));}
     }).catch(()=>{});
 }
+function updateSynopsis(synopsis,text=''){
+    synopsis.textContent=text;
+    const previous=synopsis.nextElementSibling;
+    if(previous?.classList.contains('synopsis-toggle'))previous.remove();
+    synopsis.classList.remove('synopsis-collapsed');
+    if(mode==='tv' || text.length<360)return;
+    synopsis.classList.add('synopsis-collapsed');
+    synopsis.id='film-synopsis';
+    const more=btn('Читать полностью',()=>{
+        const collapsed=synopsis.classList.toggle('synopsis-collapsed');
+        more.textContent=collapsed?'Читать полностью':'Свернуть';
+        more.setAttribute('aria-expanded',String(!collapsed));
+    },'subtle synopsis-toggle');
+    more.setAttribute('aria-controls',synopsis.id);
+    more.setAttribute('aria-expanded','false');
+    synopsis.after(more);
+}
 function sourceDialog(){
     beginDialog('sources','Источник видео');detail.players.forEach((p,i)=>modal.append(btn((i===selected?'✓ ':'')+[p.label,editionNote(p)].filter(Boolean).join(' · '),()=>{selected=i;closeDialog();showDetail(true);},'option')));
-    modal.append(btn('Назад',closeDialog,'subtle'));focus(modal.querySelector('button'));
+    modal.append(btn('Назад',closeDialog,'subtle'));focus(modal.querySelector('.option'));
 }
 function beginDialog(kind,title){
     if(!dialog)priorFocus=document.activeElement;
@@ -704,17 +731,19 @@ function beginDialog(kind,title){
     closeMenu(false);
     for(const n of [document.querySelector('header'),$('tabs'),root].filter(Boolean))n.inert=true;
     document.body.style.overflow='hidden';modal.replaceChildren();const h=el('h2','',title);h.id='modalTitle';
-    if(isSettingsDialog(kind)){
+    if(kind!=='first'){
         const heading=el('div','modal-heading');
-        const dismiss=btn('×',()=>back(),'modal-dismiss');dismiss.setAttribute('aria-label','Закрыть');
+        const dismiss=btn('×',dismissDialog,'modal-dismiss');dismiss.setAttribute('aria-label','Закрыть');
         heading.append(h,dismiss);modal.append(heading);
     }else modal.append(h);
 }
-function isSettingsDialog(kind){
-    return ['mode','manage-sites','tiles','update','alerts','metadata-settings'].includes(kind);
+function dismissDialog(){
+    if(dialog==='manage-sites'){finishSiteSettings();return;}
+    if(dialog==='tiles' && tab==='settings'){settings();return;}
+    closeDialog();
 }
 veil.addEventListener('click',event=>{
-    if(event.target===veil && isSettingsDialog(dialog))back();
+    if(event.target===veil && dialog && dialog!=='first')dismissDialog();
 });
 function closeDialog(){
     if(dialog==='first')return;

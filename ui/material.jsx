@@ -112,7 +112,7 @@ function PosterImage({url}){
     const [state,setState]=useState('loading');
     return <>
         {state==='loading' && <span className="sk-art poster-loading" aria-hidden="true"/>}
-        {state!=='failed' && <img className={state==='loading'?'poster-awaiting':''} src={url} alt="" loading="lazy"
+        {state!=='failed' && <img className={state==='loading'?'poster-image poster-awaiting':'poster-image'} src={url} alt="" loading="lazy"
             onLoad={()=>setState('ready')} onError={()=>setState('failed')}/>}
     </>;
 }
@@ -141,17 +141,43 @@ function ModeOptions({choose}){
             <span><strong>{label}</strong><small>{hint}</small></span>
         </Button>);
 }
-function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,tiles,changeTiles,betaUpdates,setBetaUpdates}){
+function SettingsRow({label,value,onClick}){
+    return <Button className="settings-row" onClick={onClick}>
+        <span>{label}</span><span className="settings-value">{value}<span aria-hidden="true">›</span></span>
+    </Button>;
+}
+function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,tiles,changeTiles,betaUpdates,setBetaUpdates,
+    alerts,setAlerts,openUpdates,available,openMetadata,metadataConnected,openCatalog}){
     const [enabled,setEnabled]=useState(maximum);
     const [beta,setBeta]=useState(betaUpdates);
+    const [notifications,setNotifications]=useState(alerts);
+    const [latest,setLatest]=useState(available);
     return <>
-        <Button variant="outlined" startIcon={tv?<TvIcon/>:<PhoneIcon/>} onClick={changeMode}>Режим · {tv?'Телевизор':'Телефон'}</Button>
-        <FormControlLabel className="quality-switch" labelPlacement="start" label="Всегда максимальное качество"
-            control={<Switch checked={enabled} onChange={(_,value)=>{setMaximum(value);setEnabled(value);}}/>}/>
-        <FormControlLabel className="quality-switch" labelPlacement="start" label="Участвовать в бета-тестировании"
-            control={<Checkbox checked={beta} onChange={(_,value)=>{setBeta(value);setBetaUpdates(value);}}/>}/>
-        <Button variant="outlined" onClick={changeSites}>Источники поиска · {sites}</Button>
-        <Button variant="outlined" startIcon={<ListIcon/>} onClick={changeTiles}>Плитки · {tiles}</Button>
+        <section className="settings-group">
+            <h2>Интерфейс и просмотр</h2>
+            <SettingsRow label="Режим" value={tv?'Телевизор':'Телефон'} onClick={changeMode}/>
+            <SettingsRow label="Плитки" value={tiles} onClick={changeTiles}/>
+            <FormControlLabel className="settings-row" labelPlacement="start" label="Всегда максимальное качество"
+                control={<Switch checked={enabled} onChange={(_,value)=>{setMaximum(value);setEnabled(value);}}/>}/>
+            <FormControlLabel className="settings-row" labelPlacement="start" label="Уведомления о новых сериях"
+                control={<Switch checked={notifications} onChange={(_,value)=>{setAlerts(value);setNotifications(value);}}/>}/>
+        </section>
+        <section className="settings-group">
+            <h2>Источники</h2>
+            <SettingsRow label="Источники поиска" value={sites} onClick={changeSites}/>
+            <SettingsRow label="Основной каталог" onClick={openCatalog}/>
+            <SettingsRow label="ПоискКино" value={metadataConnected?'Подключён':'Подключить'} onClick={openMetadata}/>
+        </section>
+        <section className="settings-group">
+            <h2>Обновления</h2>
+            <SettingsRow label="Проверить обновления" value={latest} onClick={openUpdates}/>
+            <FormControlLabel className="settings-row" labelPlacement="start" label="Участвовать в бета-тестировании"
+                control={<Checkbox checked={beta} onChange={async(_,value)=>{
+                    setBeta(value);setLatest('');
+                    const next=await setBetaUpdates(value);
+                    if(next!==null)setLatest(next);
+                }}/>}/>
+        </section>
     </>;
 }
 function EntryField({tv,htmlInput,...props}){
