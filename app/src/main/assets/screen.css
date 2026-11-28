@@ -365,3 +365,10 @@ body:not(.tv) #sidemenu .MuiButton-root{flex:none}
     body:not(.tv) .grid.row{grid-auto-columns:calc((100% - 5*12px)/6.3)}
     body:not(.tv) .title-poster{width:130px}
 }
+
+.release-history{display:grid;gap:12px;margin-top:16px}
+.release-entry{display:grid;gap:8px;padding:14px;border:1px solid var(--line,#48494d);border-radius:14px}
+.release-entry h3{font-size:1.05em}
+.release-entry summary{cursor:pointer}
+.release-entry button{justify-self:start}
+.release-entry p:empty{display:none}

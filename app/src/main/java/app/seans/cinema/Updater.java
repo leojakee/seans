@@ -50,6 +50,43 @@ final class Updater {
                 .put("url",apk).put("notes",release.optString("body")).put("page",release.optString("html_url"));
     }
 
+    static JSONObject history(Activity activity, int page) throws Exception {
+        if (page < 1 || page > 100) throw new IllegalArgumentException("Неверная страница выпусков.");
+        String current = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        JSONArray releases = new JSONArray(releasesJson(API + "?per_page=30&page=" + page));
+        JSONArray entries = new JSONArray();
+        for (int i = 0; i < releases.length(); i++) {
+            JSONObject release = releases.optJSONObject(i);
+            if (release == null || release.optBoolean("draft")) continue;
+            String version = release.optString("tag_name").replaceFirst("^[vV]", "");
+            if (!VERSION.matcher(version).matches()) continue;
+            entries.put(new JSONObject().put("version", version).put("date", release.optString("published_at"))
+                    .put("beta", release.optBoolean("prerelease")).put("notes", release.optString("body", ""))
+                    .put("url", releaseApk(release)).put("order", Integer.signum(compare(version, current))));
+        }
+        return new JSONObject().put("current", current).put("entries", entries)
+                .put("more", releases.length() == 30 && page < 100);
+    }
+
+    static void saveRelease(Activity activity, String url) throws Exception {
+        if (!url.matches(java.util.regex.Pattern.quote(RELEASE_DOWNLOAD)
+                + "[vV]?[0-9A-Za-z.-]+/[A-Za-z0-9_.-]+\\.apk"))
+            throw new IllegalArgumentException("Недействительная ссылка на APK выпуска.");
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(browser);
+            return;
+        }
+        String filename = Uri.parse(url).getLastPathSegment();
+        android.app.DownloadManager manager = activity.getSystemService(android.app.DownloadManager.class);
+        if (manager == null) throw new IllegalStateException("Системная служба загрузок недоступна.");
+        android.app.DownloadManager.Request download = new android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle(filename).setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, filename);
+        manager.enqueue(download);
+    }
+
     private static String releasesJson(String endpoint) throws Exception {
         HttpURLConnection c = open(endpoint);
         c.setRequestProperty("Accept", "application/vnd.github+json");

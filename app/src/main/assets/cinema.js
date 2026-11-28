@@ -377,11 +377,72 @@ function releaseNotes(markdown){
     }
     return notes;
 }
+function releaseHistoryDialog(){
+    beginDialog('update','История версий');
+    const status=el('p','note','Загружаю выпуски…');
+    const list=el('div','release-history');
+    const actions=el('div','wrap update-actions');
+    const done=btn('Закрыть',closeDialog,'subtle');
+    const more=btn('Показать ещё',()=>load(),'subtle');
+    more.hidden=true;
+    actions.append(more,done);
+    const rollbackNote=el('p','note','Чтобы установить более раннюю версию, сначала экспортируйте избранное, затем удалите «Сеанс». При удалении сбрасываются история и настройки.');
+    rollbackNote.hidden=true;
+    modal.append(status,rollbackNote,list,actions);
+    let page=1;
+    async function load(){
+        more.disabled=true;
+        try{
+            const history=await request('releaseHistory',{page});
+            if(!list.isConnected)return;
+            status.textContent='Установлена версия '+history.current+'.';
+            for(const entry of history.entries){
+                const row=el('article','release-entry');
+                const date=new Date(entry.date);
+                const meta=[Number.isNaN(date.getTime())?'':date.toLocaleDateString('ru-RU'),
+                    entry.beta?'Бета':'Стабильная',entry.order===0?'Установлена':''].filter(Boolean);
+                row.append(el('h3','',entry.version),el('p','note',meta.join(' · ')));
+                if(entry.notes){
+                    const details=el('details');
+                    details.append(el('summary','','Что изменилось'),releaseNotes(entry.notes));
+                    row.append(details);
+                }
+                if(entry.url && entry.order!==0){
+                    const older=entry.order<0;
+                    if(older)rollbackNote.hidden=false;
+                    const label=older?'Скачать APK для отката':'Установить '+entry.version;
+                    const action=btn(label,async()=>{
+                        action.disabled=true;action.textContent='Скачиваю…';result.textContent='';
+                        try{
+                            await request(older?'saveRelease':'install',{url:entry.url});
+                            action.textContent=older?'Запрос на скачивание отправлен':'Открываю установщик…';
+                        }catch(e){
+                            action.disabled=false;action.textContent=label;
+                            result.textContent=e.message;
+                        }
+                    },older?'subtle':'primary');
+                    const result=el('p','note');
+                    result.setAttribute('role','status');
+                    row.append(action,result);
+                }else if(!entry.url)row.append(el('p','note','APK для этого выпуска отсутствует.'));
+                list.append(row);
+            }
+            page++;
+            more.hidden=!history.more;more.textContent='Показать ещё';
+            if(!list.children.length)status.textContent+=' Опубликованных выпусков нет.';
+            if(page===2)focus(list.querySelector('summary,button')||done);
+        }catch(e){
+            if(list.isConnected){status.textContent=e.message;more.hidden=false;more.textContent='Повторить';}
+        }finally{more.disabled=false;}
+    }
+    focus(done);
+    load();
+}
 async function updateDialog(){
     beginDialog('update','Обновления');
     const status=el('p','note','Проверяю GitHub…');modal.append(status);
     const done=btn('Закрыть',closeDialog,'subtle'), actions=el('div','wrap update-actions');
-    actions.append(done);modal.append(actions);
+    actions.append(btn('История версий',releaseHistoryDialog,'subtle'),done);modal.append(actions);
     try{
         const info=await checkUpdate(true);if(!status.isConnected)return;
         status.textContent='Установлена версия '+info.current+'. Канал: '+(info.betaChannel?'бета':'стабильный')+
@@ -831,7 +892,7 @@ function back() {
 }
 function moveFocus(key){
     const scope=dialog?modal:menuOpen?$('sidemenu'):document;
-    const nodes=[...scope.querySelectorAll('button,input,select,textarea')].filter(n=>!n.disabled && !n.closest('[inert], #sidemenu:not(.open)') && n.getClientRects().length);
+    const nodes=[...scope.querySelectorAll('button,input,select,textarea,summary')].filter(n=>!n.disabled && !n.closest('[inert], #sidemenu:not(.open)') && n.getClientRects().length);
     if(menuOpen && key==='ArrowRight'){closeMenu();return true;}
     const card=document.activeElement.closest('.card');
     if(mode==='tv' && !dialog && !menuOpen && key==='ArrowLeft' && card){
