@@ -495,7 +495,8 @@ function offlineDownloadDialog(){
             const data=await request('offlineDownload',{action,url,allowMetered});
             if(!status.isConnected)return;
             const pct=data.total && data.phase!=='empty'? ' · '+Math.floor(data.bytes*100/data.total)+'%':'';
-            status.textContent=states[data.phase]+pct;
+            const label=data.phase==='waiting' && !data.unmetered?'Ожидает подключения к сети':states[data.phase];
+            status.textContent=label+pct;
             if(action || data.error)report.textContent=data.error || '';
             if(phase===data.phase)return;
             phase=data.phase;

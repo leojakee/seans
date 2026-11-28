@@ -1,6 +1,11 @@
 package app.seans.cinema;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.work.Constraints;
@@ -21,6 +26,8 @@ import org.json.JSONObject;
 /** One offline download slot backed by WorkManager and a durable file checkpoint. */
 public final class OfflineDownload extends Worker {
     private static final String WORK = "offline-video";
+    private static final String CHANNEL = "offline-downloads";
+    private static final int READY_NOTIFICATION = 37;
     private static final long LIMIT = 4L * 1024 * 1024 * 1024;
 
     public OfflineDownload(@NonNull Context context, @NonNull WorkerParameters parameters) {
@@ -88,6 +95,8 @@ public final class OfflineDownload extends Worker {
                 if (work != null) throw new IOException("Сначала дождитесь паузы загрузки.");
                 new HttpDownloadFile(folder(context).toPath()).delete();
                 persist(state.edit().clear());
+                NotificationManager notifications = context.getSystemService(NotificationManager.class);
+                if (notifications != null) notifications.cancel(READY_NOTIFICATION);
                 break;
         }
         work = active(context);
@@ -96,7 +105,8 @@ public final class OfflineDownload extends Worker {
                 : state.getBoolean("pause", false) ? "pausing"
                 : work.getState() == WorkInfo.State.RUNNING ? "running" : "waiting";
         return new JSONObject().put("phase", phase).put("bytes", state.getLong("bytes", 0))
-                .put("total", state.getLong("total", 0)).put("error", state.getString("error", ""));
+                .put("total", state.getLong("total", 0)).put("error", state.getString("error", ""))
+                .put("unmetered", state.getBoolean("unmetered", true));
     }
 
     private static void enqueue(Context context, SharedPreferences.Editor editor, boolean unmetered) throws Exception {
@@ -112,6 +122,24 @@ public final class OfflineDownload extends Worker {
         if (!editor.commit()) throw new IOException("Не удалось сохранить состояние загрузки.");
     }
 
+    private static void notifyReady(Context context) {
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (notifications == null || !notifications.areNotificationsEnabled()) return;
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Загрузки",
+                NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification notification = new Notification.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Видео скачано")
+                .setContentText("Откройте «Избранное», чтобы смотреть без интернета.")
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build();
+        try { notifications.notify(READY_NOTIFICATION, notification); }
+        catch (SecurityException ignored) { /* Notification permission can change after the check. */ }
+    }
+
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         SharedPreferences state = prefs(context);
@@ -125,6 +153,7 @@ public final class OfflineDownload extends Worker {
                         return !isStopped() && !state.getBoolean("pause", false);
                     });
             persist(state.edit().putLong("bytes", result.bytes).putLong("total", result.total).remove("error"));
+            if (!isStopped() && result.bytes == result.total) notifyReady(context);
             return Result.success();
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
