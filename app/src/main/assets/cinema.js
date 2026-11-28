@@ -14,6 +14,7 @@ let serial=0, version=0, tab='home', category='Все', mirror=Cinema.mirror();
 let mode=localStorage.getItem('mode') || '', dialog='', priorFocus=null;
 let home=null, results=null, query='', detail=null, selected=0, seasons=[], episodes=[];
 let currentItem=null, returnScroll=0, titleButton=null, sectionPage='', activeEpisode='';
+let settingsReturn=null, refreshSearchOnReturn=false;
 // Profiles: favourites, searches and history belong to the active profile; the first profile keeps the old keys.
 function activeProfile(){return localStorage.getItem('activeProfile') || 'main';}
 function storeKey(name){const id=activeProfile();return id==='main'?name:name+'@'+id;}
@@ -86,9 +87,8 @@ function entry(){
     return root.querySelector('.card') || root.querySelector('button:not(.back),input') || document.querySelector('[data-tab].on');
 }
 function openSection(id){
-    const returnFocus=menuReturn;
     closeMenu(false);
-    if(id==='settings'){settings();if(returnFocus)priorFocus=returnFocus;return;}
+    if(id==='settings'){settings();return;}
     if(id==='search' || id==='library' || id==='continue'){navigate(id);}
     else{
         const next=Object.keys(categorySections).find(c=>categorySections[c]===id) || 'Все';
@@ -98,7 +98,16 @@ function openSection(id){
     if(mode==='tv')setTimeout(()=>focus(entry()),60);
 }
 function navigate(name) {
-    setTab(name); if(name==='home')showHome();else if(name==='search')showSearch();else if(name==='continue')showContinue();else showLibrary();
+    if(name==='settings' && tab!=='settings')settingsReturn={tab,category};
+    setTab(name);
+    if(name==='home')showHome();
+    else if(name==='search'){
+        showSearch();
+        if(refreshSearchOnReturn){refreshSearchOnReturn=false;startSearch(query);}
+    }
+    else if(name==='continue')showContinue();
+    else if(name==='settings')showSettings();
+    else showLibrary();
 }
 function grid(items) {
     return SeansUI.grid(items.map(item=>({item,meta:meta(item),open:button=>openItem(item,item.url,button)})));
@@ -304,11 +313,15 @@ function clearHistoryDialog(){
 // Updates from the GitHub releases of the app: checked at start (at most every 6 hours) and from the settings.
 let updateInfo=null;
 async function checkUpdate(force=false){
+    const beta=Cinema.betaUpdates();
     const last=+localStorage.getItem('updateCheckedAt') || 0;
-    if(!force && Date.now()-last<6*3600e3 && updateInfo)return updateInfo;
-    updateInfo=await request('update',{});
-    localStorage.setItem('updateCheckedAt',String(Date.now()));
-    return updateInfo;
+    if(!force && Date.now()-last<6*3600e3 && updateInfo?.betaChannel===beta)return updateInfo;
+    const info=await request('update',{beta});
+    if(Cinema.betaUpdates()===beta){
+        updateInfo=info;
+        localStorage.setItem('updateCheckedAt',String(Date.now()));
+    }
+    return info;
 }
 function releaseNotes(markdown){
     const notes=el('div','release-notes');
@@ -349,11 +362,12 @@ function releaseNotes(markdown){
 async function updateDialog(){
     beginDialog('update','Обновления');
     const status=el('p','note','Проверяю GitHub…');modal.append(status);
-    const done=btn('Закрыть',settings,'subtle'), actions=el('div','wrap update-actions');
+    const done=btn('Закрыть',closeDialog,'subtle'), actions=el('div','wrap update-actions');
     actions.append(done);modal.append(actions);
     try{
         const info=await checkUpdate(true);if(!status.isConnected)return;
-        status.textContent='Установлена версия '+info.current+'. Последняя на GitHub: '+(info.latest || 'нет выпусков')+'.';
+        status.textContent='Установлена версия '+info.current+'. Канал: '+(info.betaChannel?'бета':'стабильный')+
+            '. Последняя на GitHub: '+(info.latest || 'нет выпусков')+'.';
         if(info.newer){
             if(info.notes)actions.before(releaseNotes(info.notes));
             const go=btn('Скачать и установить '+info.latest,async()=>{
@@ -362,12 +376,12 @@ async function updateDialog(){
                 catch(e){go.disabled=false;go.textContent='Повторить';status.textContent=e.message;}
             },'primary');
             actions.prepend(go);focus(go);
-        }else{actions.before(el('p','note','У вас последняя версия.'));focus(done);}
+        }else{actions.before(el('p','note','Обновлений нет.'));focus(done);}
     }catch(e){if(status.isConnected){status.textContent=e.message;focus(done);}}
 }
 function updateBanner(){
     if(!updateInfo || !updateInfo.newer)return null;
-    const b=btn('Доступна новая версия '+updateInfo.latest+' · Обновить',updateDialog,'update-banner');return b;
+    const b=btn((updateInfo.beta?'Доступна бета-версия ':'Доступна новая версия ')+updateInfo.latest+' · Обновить',updateDialog,'update-banner');return b;
 }
 // Opened from the Android TV "Play next" row: go straight to that title.
 function openLaunch(){
@@ -414,8 +428,10 @@ async function openItem(item,page,from,hint=null) {
     const token=++version;currentItem=item;detail=null;selected=0;activeEpisode='';sectionPage='';episodes=[];seasons=[];
     root.replaceChildren(btn('‹ Назад',back,'subtle back'),detailSkeleton());window.scrollTo(0,0);
     try{
+        const fallbackBase=item.kind==='Сериал' && new URL(item.url).origin!=='https://rukino.ru' &&
+            page.match(/^(https:\/\/rukino\.ru\/series\/[1-9]\d*)\/season_[1-9]\d*\/episode_[1-9]\d*$/)?.[1];
         const tmdb=tmdbTitle(item.url);
-        if(tmdb){
+        if(tmdb && !fallbackBase){
             const data=await request('tmdbTitle',{type:tmdb[1],id:tmdb[2]}).catch(()=>({}));
             if(token!==version)return;
             currentItem={...item,...data.item};
@@ -423,7 +439,8 @@ async function openItem(item,page,from,hint=null) {
             showDetail(true);return;
         }
         const d=await getDetail(page);if(token!==version)return;
-        detail=d;seasons=d.seasons;episodes=d.episodes;sectionPage='';activeEpisode='';
+        detail=fallbackBase?{...d,seriesCatalogBase:fallbackBase}:d;
+        seasons=d.seasons;episodes=d.episodes;sectionPage='';activeEpisode='';
         if(!item.year && d.year)item.year=d.year;
         const seasonOf=page.match(/^(.*\/\d+-season\/)\d+-episode\//);
         if(d.activeSeason || d.activeEpisode){sectionPage=d.activeSeason || '';activeEpisode=d.activeEpisode || '';
@@ -480,7 +497,14 @@ async function selectPart(part,isSeason,options={}) {
     loading.classList.add('part-loading');root.append(loading);
     try{
         const data=await getDetail(part.url);if(token!==version)return;
-        detail=data;selected=0;
+        const catalogBase=options.catalogBase || detail.seriesCatalogBase;
+        detail=catalogBase?{...data,seriesCatalogBase:catalogBase}:data;
+        if(options.parts){
+            seasons=options.parts.seasons;
+            episodes=options.parts.episodes;
+            sectionPage=options.parts.sectionPage;
+        }
+        selected=0;
         if(isSeason){sectionPage=part.url;episodes=data.episodes;activeEpisode='';}
         else activeEpisode=part.url;
         showDetail(!isSeason);
@@ -513,7 +537,7 @@ function showDetail(moveFocus=false) {
     const series=seriesContext();
     const movie=item.kind!=='Сериал' && !hasEpisodeList;
     const tmdb=tmdbTitle(item.url);
-    if(movie || tmdb){
+    if(movie || tmdb && !hasEpisodeList){
         actions.append(SeansUI.playActions('Смотреть',false,()=>otherSites()));
         primary=actions.querySelector('.primary');
     }else if(selectable && (d.players.length || series)) {
@@ -536,7 +560,7 @@ function showDetail(moveFocus=false) {
         primary=btn('▶ '+verb+' · '+next.label,()=>selectPart(next,false),'primary');
         actions.append(primary);
     }
-    if(!movie && !tmdb){
+    if(!movie && (!tmdb || hasEpisodeList)){
         if(d.website)actions.append(btn('Открыть страницу Zona',()=>Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:d.title,players:[{label:'Zona',type:'site',url:d.website}]}),0,false)));
         const chosen=series && sourcePreferences(series).choice;
         const sourceLabel=series?(chosen?'Озвучка · '+chosen.label+(chosen.edition?' ✂':''):'Выбрать озвучку'):'Источник · '+sourceName(item.url);
@@ -574,6 +598,7 @@ function showDetail(moveFocus=false) {
     if(episodes.length){
         body.append(el('h3','section','Серии'),SeansUI.parts(markWatched(episodes),activeEpisode,false,selectPart));
     }
+    if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
     if(activeEpisode)body.append(el('p','section',d.title));
     if(!movie && !series && d.players.length>1 && selectable){
         const source=btn('Плеер · '+d.players[selected].label,()=>sourceDialog(),'subtle section');body.append(source);
@@ -589,6 +614,51 @@ function showDetail(moveFocus=false) {
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
     function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players}),selected,external);}
+}
+async function appendSeriesParts(item,original,body){
+    const section=el('section','section');
+    body.append(section);
+    const exact=candidate=>candidate.kind==='Сериал' && item.year && String(item.year)===String(candidate.year) &&
+        searchText(candidate.title)===searchText(item.title);
+    const enabled=searchSites();
+    let id=kinopoiskId(item,original);
+    try{
+        if(!id){
+            const matches=(results?.sites || []).flatMap(site=>site.items).filter(exact);
+            const antenna='https://antenna-tv.com';
+            if(!matches.some(entry=>kinopoiskId(entry,null)) && enabled.includes(antenna)){
+                const search=await titlesAt(antenna,item.title);
+                matches.push(...search.items.filter(exact));
+            }
+            const ids=new Set(matches.map(entry=>kinopoiskId(entry,null)).filter(Boolean));
+            if(ids.size===1)id=[...ids][0];
+        }
+        if(!id || !enabled.includes('https://rukino.ru') || !section.isConnected)return;
+        const candidate={url:'https://rukino.ru/series/'+id};
+        if(candidate.url===item.url)return;
+        const show=await getDetail(candidate.url);
+        if(!section.isConnected || show.page.replace(/\/$/,'')!==candidate.url || (!show.seasons.length && !show.episodes.length))return;
+        linkSeries([item,candidate],id);
+        let episodeRows=show.episodes;
+        const firstSeason=show.seasons[0]?.url || show.activeSeason || '';
+        const open=(part,isSeason)=>selectPart(part,isSeason,{catalogBase:candidate.url,
+            parts:{seasons:show.seasons,episodes:episodeRows,sectionPage:firstSeason}});
+        if(show.seasons.length){
+            section.append(el('h3','','Сезоны'),SeansUI.parts(show.seasons,'',true,open));
+        }
+        if(!episodeRows.length && firstSeason){
+            const first=await getDetail(firstSeason);
+            episodeRows=first.episodes;
+        }
+        if(section.isConnected && episodeRows.length){
+            section.append(el('h3','section',show.seasons.length?'Серии · '+show.seasons[0].label.toLowerCase():'Серии'),
+                SeansUI.parts(markWatched(episodeRows),'',false,open));
+        }
+    }catch(_){
+        if(section.isConnected && !section.querySelector('button')){
+            section.append(btn('Повторить загрузку серий',()=>{section.remove();appendSeriesParts(item,original,body);},'secondary'));
+        }
+    }
 }
 function enrichDetail(item,d,poster,about,synopsis){
     const id=kinopoiskId(item,d);
@@ -633,8 +703,19 @@ function beginDialog(kind,title){
     dialog=kind;veil.hidden=false;
     closeMenu(false);
     for(const n of [document.querySelector('header'),$('tabs'),root].filter(Boolean))n.inert=true;
-    document.body.style.overflow='hidden';modal.replaceChildren();const h=el('h2','',title);h.id='modalTitle';modal.append(h);
+    document.body.style.overflow='hidden';modal.replaceChildren();const h=el('h2','',title);h.id='modalTitle';
+    if(isSettingsDialog(kind)){
+        const heading=el('div','modal-heading');
+        const dismiss=btn('×',()=>back(),'modal-dismiss');dismiss.setAttribute('aria-label','Закрыть');
+        heading.append(h,dismiss);modal.append(heading);
+    }else modal.append(h);
 }
+function isSettingsDialog(kind){
+    return ['mode','manage-sites','tiles','update','alerts','metadata-settings'].includes(kind);
+}
+veil.addEventListener('click',event=>{
+    if(event.target===veil && isSettingsDialog(dialog))back();
+});
 function closeDialog(){
     if(dialog==='first')return;
     dialog='';veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
@@ -681,16 +762,21 @@ function modePicker(first) {
     modal.append(SeansUI.modes(choose));if(!first)modal.append(btn('Назад',settings,'subtle'));
     const preferred=mode==='tv'||(!mode && Cinema.isTelevision())?'tv':'mobile';
     focus(modal.querySelector('[data-mode="'+preferred+'"]'));
-    function choose(v){applyMode(v);dialog='mode';closeDialog();if(first){navigate('home');if(v==='tv')focus(entry());}else settings();}
+    function choose(v){applyMode(v);dialog='mode';closeDialog();if(first){navigate('home');if(v==='tv')focus(entry());}else{drawChrome();settings();}}
 }
 function back() {
     if(menuOpen){closeMenu();return true;}
     if(dialog==='first')return false;
     if(dialog==='torrent-list'){otherSites();return true;}
-    if(dialog==='mode'){settings();return true;}
     if(dialog==='manage-sites'){finishSiteSettings();return true;}
-    if(dialog==='tiles' || dialog==='update' || dialog==='alerts' || dialog==='metadata-settings'){settings();return true;}
+    if(dialog==='tiles' && tab==='settings'){settings();return true;}
     if(dialog){closeDialog();return true;}
+    if(tab==='settings'){
+        const previous=settingsReturn || {tab:'home',category:'Все'};
+        settingsReturn=null;category=previous.category;navigate(previous.tab);
+        if(mode==='tv')focus(entry());
+        return true;
+    }
     if(currentItem){
         const url=currentItem.url,scroll=returnScroll;currentItem=null;detail=null;navigate(tab);
         requestAnimationFrame(()=>{window.scrollTo(0,scroll);const b=[...root.querySelectorAll('.card')].find(n=>n.dataset.url===url || (titleButton && titleButton.dataset.focusId && titleButton.dataset.focusId===n.dataset.focusId));focus(b || entry());});

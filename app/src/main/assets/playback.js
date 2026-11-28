@@ -33,7 +33,8 @@ function seriesContext() {
     const part=episodes.find(e=>e.url===activeEpisode);
     const season=partNumber(seasons.find(s=>s.url===sectionPage)) || Number(part && part.season) || 0;
     const episode=partNumber(part);
-    const id=kinopoiskId(currentItem,detail);
+    const id=kinopoiskId(currentItem,detail) ||
+        (detail.seriesCatalogBase && kinopoiskId({url:detail.seriesCatalogBase},null)) || '';
     return {item:currentItem, detail, season, episode, activeEpisode,
         id,seasonKey:String(season || sectionPage || 'series'),
         episodeKey:String(episode || activeEpisode || 'series')};
@@ -67,7 +68,7 @@ function sameRoute(a,b) {
     return !!a && !!b && a.method===b.method && a.base===b.base && a.label===b.label && a.type===b.type;
 }
 async function episodePage(ctx,base) {
-    if(base===ctx.item.url)return ctx.detail.page;
+    if(base===(ctx.detail.seriesCatalogBase || ctx.item.url))return ctx.detail.page;
     const show=await getDetail(base);
     if(!ctx.episode)return !ctx.activeEpisode && !show.episodes.length && !show.seasons.length ? show.page : '';
     let section=show;

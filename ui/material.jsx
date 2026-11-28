@@ -5,6 +5,7 @@ import createCache from '@emotion/cache';
 import {CacheProvider} from '@emotion/react';
 import {ThemeProvider, createTheme} from '@mui/material/styles';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import CardActionArea from '@mui/material/CardActionArea';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
@@ -62,7 +63,7 @@ function updateRegion(host,view){
 }
 
 // Sections of the bottom bar (phone) and of the side menu (both modes); opened through window.openSection.
-const sections=[['home','Главная',HomeIcon],['search','Поиск',SearchIcon],['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon]];
+const sections=[['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon],['home','Главная',HomeIcon],['search','Поиск',SearchIcon]];
 const menu=[['home','Главная',HomeIcon],['catalog','Каталог',ListIcon],['movies','Фильмы',MovieIcon],['series','Сериалы',SeriesIcon],
     ['continue','Досмотреть',ResumeIcon],['search','Поиск',SearchIcon],['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon]];
 // The logo: a ticket-shaped play button and the name beside it.
@@ -140,12 +141,15 @@ function ModeOptions({choose}){
             <span><strong>{label}</strong><small>{hint}</small></span>
         </Button>);
 }
-function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,tiles,changeTiles}){
+function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,tiles,changeTiles,betaUpdates,setBetaUpdates}){
     const [enabled,setEnabled]=useState(maximum);
+    const [beta,setBeta]=useState(betaUpdates);
     return <>
         <Button variant="outlined" startIcon={tv?<TvIcon/>:<PhoneIcon/>} onClick={changeMode}>Режим · {tv?'Телевизор':'Телефон'}</Button>
         <FormControlLabel className="quality-switch" labelPlacement="start" label="Всегда максимальное качество"
             control={<Switch checked={enabled} onChange={(_,value)=>{setMaximum(value);setEnabled(value);}}/>}/>
+        <FormControlLabel className="quality-switch" labelPlacement="start" label="Участвовать в бета-тестировании"
+            control={<Checkbox checked={beta} onChange={(_,value)=>{setBeta(value);setBetaUpdates(value);}}/>}/>
         <Button variant="outlined" onClick={changeSites}>Источники поиска · {sites}</Button>
         <Button variant="outlined" startIcon={<ListIcon/>} onClick={changeTiles}>Плитки · {tiles}</Button>
     </>;
