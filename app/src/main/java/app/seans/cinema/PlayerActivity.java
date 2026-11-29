@@ -473,7 +473,7 @@ public class PlayerActivity extends Activity {
                 }
                 if (state==Player.STATE_ENDED) {
                     completed=true; seek=0; record();
-                    if (detail.optBoolean("seriesChoice")) nextEpisodeCountdown(); else playerView.showController();
+                    if (detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext")) nextEpisodeCountdown(); else playerView.showController();
                 }
             }
             @Override public void onIsPlayingChanged(boolean playing){
@@ -526,7 +526,7 @@ public class PlayerActivity extends Activity {
         screen.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END){{setMargins(0,0,dp(32),dp(48));}});
         final int[] left={10};
         Runnable[] tick=new Runnable[1];
-        Runnable go=()->{setResult(RESULT_OK,new Intent().putExtra("nextEpisode",true));finish();};
+        Runnable go=()->{setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();};
         tick[0]=()->{
             if(isFinishing())return;
             if(left[0]<=0){go.run();return;}

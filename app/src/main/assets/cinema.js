@@ -825,6 +825,16 @@ function showDetail(moveFocus=false) {
     const series=seriesContext();
     const movie=item.kind!=='Сериал' && !hasEpisodeList;
     const tmdb=tmdbTitle(item.url);
+    if(item.kind==='Сериал'){
+        const saved=!prefersExternal('torrent') && savedTorrent(item);
+        const hint={season:series?.season || partNumber(seasons.find(entry=>entry.url===sectionPage))};
+        const openReleases=()=>torrentDialog(item,item.year || d.year,hint);
+        const torrentButton=btn(saved?'Выбранная раздача':'Раздачи',()=>{
+            if(saved)localTorrentDialog(item,saved,openReleases,hint);
+            else openReleases();
+        },'secondary');
+        actions.after(torrentButton);
+    }
     if(movie || tmdb && !hasEpisodeList){
         actions.append(SeansUI.playActions('Смотреть',false,()=>otherSites()));
         primary=actions.querySelector('.primary');

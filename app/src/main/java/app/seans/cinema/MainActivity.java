@@ -425,6 +425,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript(script,null);});
             });
         }
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextTorrentEpisode",false))
+            web.evaluateJavascript("window.playNextTorrentEpisode && playNextTorrentEpisode()",null);
         else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextEpisode",false))
             web.evaluateJavascript("window.playNextEpisode && playNextEpisode()",null);
     }

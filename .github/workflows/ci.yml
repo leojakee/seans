@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: '22'
       - name: Page tests
-        run: node --test tests/series-source.cjs tests/web-quality.cjs tests/catalog-server.test.mjs
+        run: node --test tests/series-source.cjs tests/web-quality.cjs tests/torrent-episodes.cjs tests/catalog-server.test.mjs
       - name: Page scripts parse
         run: for f in app/src/main/assets/*.js; do node --check "$f"; done
       - uses: actions/setup-java@v4
