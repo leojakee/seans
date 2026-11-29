@@ -72,9 +72,16 @@ function Logo(){
     const fill=useId();
     return <div className="brand" aria-label="Сеанс">
         <svg className="logo-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <defs><linearGradient id={fill} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe45c"/><stop offset="1" stopColor="#ffb020"/></linearGradient></defs>
-            <path fill={'url(#'+fill+')'} d="M8 3h16a5 5 0 0 1 5 5v5a3 3 0 0 0 0 6v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-5a3 3 0 0 0 0-6V8a5 5 0 0 1 5-5z"/>
-            <path fill="#17191a" d="M13 10.5v11a1 1 0 0 0 1.5.86l9-5.5a1 1 0 0 0 0-1.72l-9-5.5A1 1 0 0 0 13 10.5z"/>
+            <defs>
+                <linearGradient id={fill} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0" stopColor="#ffd08a"/>
+                    <stop offset=".46" stopColor="#ff9b39"/>
+                    <stop offset="1" stopColor="#ee661f"/>
+                </linearGradient>
+            </defs>
+            <path fill={'url(#'+fill+')'} fillRule="evenodd"
+                d="M9 3h14a6 6 0 0 1 6 6v3.8a3.2 3.2 0 0 0 0 6.4V23a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6v-3.8a3.2 3.2 0 0 0 0-6.4V9a6 6 0 0 1 6-6zm3.5 8.2v9.6a1.3 1.3 0 0 0 2 1.1l8-4.8a1.3 1.3 0 0 0 0-2.2l-8-4.8a1.3 1.3 0 0 0-2 1.1z"/>
+            <path d="M9 4.25h14" fill="none" stroke="#fff1d6" strokeOpacity=".55" strokeWidth=".75" strokeLinecap="round"/>
         </svg>
         <span className="logo-text">Сеанс</span>
     </div>;

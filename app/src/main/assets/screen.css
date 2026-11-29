@@ -287,9 +287,8 @@ body.tv.tiles-l .grid .card small{font-size:17px}
 body.menu-open main,body.menu-open #tabs{opacity:1}
 .brand{display:flex;align-items:center;gap:9px;margin:0 6px 0 12px}
 .topbar .brand{font:inherit;letter-spacing:0;margin:0 6px 0 12px}
-.logo-mark{width:30px;height:30px;flex:none;filter:drop-shadow(0 2px 6px #ffb02055)}
+.logo-mark{width:30px;height:30px;flex:none;filter:drop-shadow(0 2px 5px #f179273a)}
 .logo-text{font:800 23px/1 Roboto,Arial,sans-serif;letter-spacing:-.6px;color:#fff}
-.logo-text:after{content:"";display:inline-block;width:6px;height:6px;margin-left:3px;border-radius:50%;background:#ffc93a;vertical-align:baseline}
 .menu-head{padding:2px 6px 18px;margin-bottom:6px;border-bottom:1px solid #ffffff14}
 .menu-head .brand{margin:0}
 #sidemenu{padding-top:22px;z-index:9}
