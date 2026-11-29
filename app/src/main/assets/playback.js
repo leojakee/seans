@@ -98,7 +98,7 @@ function launchSeries(ctx,route,option,external,explicit) {
     rememberPlayer(ctx,route,explicit);
     closeDialog();
     const data={page:ctx.detail.page,sourcePage:option.page,title:ctx.activeEpisode?ctx.detail.title:ctx.item.title,
-        players:[option.p],seriesChoice:true,reusedSource:!explicit,
+        players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline:typeof consumeSave==='function' && consumeSave(),
         qualitySeason:qualitySeason(ctx)};
     Cinema.play(JSON.stringify(ctx.item),JSON.stringify(data),0,external);
 }

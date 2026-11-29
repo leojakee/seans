@@ -530,6 +530,9 @@ function downloadLabel(job){
     const state=job.phase==='waiting' && job.unmetered?'Ждёт Wi-Fi':downloadStates[job.phase] || job.phase;
     return state+pct+size;
 }
+// Set by «Смотреть и скачать»; the next player launch asks to save the video offline.
+let saveNext=false;
+function consumeSave(){const value=saveNext;saveNext=false;return value;}
 function playDownload(id,status){
     request('offlineDownload',{action:'play',id}).catch(error=>{if(status)status.textContent=error.message;});
 }
@@ -884,12 +887,16 @@ function showDetail(moveFocus=false) {
             }));
         }
     }
-    if(mode!=='tv')actions.append(btn('Скачать',()=>{
-        beginDialog('title-download','Скачать');
-        modal.append(el('p','note','Загрузка из карточки пока недоступна. Если у вас есть прямая HTTPS-ссылка на MP4, её можно добавить в «Загрузках».'),
-            btn('Открыть загрузки',()=>{closeDialog();openSection('downloads');},'primary section'));
-        focus(modal.querySelector('.primary'));
+    // Watch and keep: the same start as «Смотреть», but the player also puts a plain MP4 into the download queue.
+    if(primary || movie || series)actions.append(btn('Смотреть и скачать',()=>{
+        saveNext=true;
+        if(movie || tmdb && !hasEpisodeList)otherSites();else if(series)playSeries(false);else play(false);
     },'secondary detail-download'));
+    // Already downloaded: offer the local copy first.
+    request('offlineDownload',{}).then(data=>{
+        const job=(data.jobs || []).find(j=>j.phase==='ready' && (j.page===d.page || j.item && j.item.url===item.url && !hasEpisodeList));
+        if(job && actions.isConnected)actions.prepend(btn('▶ Смотреть скачанное',()=>playDownload(job.id),'primary downloaded'));
+    }).catch(()=>{});
     const resume=viewings.find(x=>!x.finished && (x.page===d.page || (x.item && x.item.url===item.url)));
     if(resume){
         const drop=btn('Убрать из «Досмотреть»',()=>{
@@ -924,7 +931,7 @@ function showDetail(moveFocus=false) {
     body.append(about);
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
-    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players}),selected,external);}
+    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
 }
 async function appendSeriesParts(item,original,body){
     const section=el('section','section');
