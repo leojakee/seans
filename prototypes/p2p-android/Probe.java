@@ -54,6 +54,7 @@ public final class Probe extends Instrumentation {
         Arrays.fill(priorities, Priority.IGNORE);
         video.prioritizePieces(priorities);
         video.resume();
+        checkCancelledRead(video, to.resolve("fixture.mp4"), info, output);
         MediaExtractor extractor = new MediaExtractor();
         try (TorrentMediaInput input = new TorrentMediaInput(video, to.resolve("fixture.mp4"), info)) {
             extractor.setDataSource(input);
@@ -79,20 +80,60 @@ public final class Probe extends Instrumentation {
         }
     }
 
+    private static void checkCancelledRead(TorrentHandle video, Path file, TorrentInfo info, Bundle output)
+            throws Exception {
+        int piece = info.numPieces() / 2;
+        if (video.havePiece(piece)) throw new AssertionError("Cancellation needs a missing piece");
+        try (TorrentMediaInput input = new TorrentMediaInput(video, file, info, false)) {
+            CompletableFuture<Boolean> cancelled = new CompletableFuture<>();
+            Thread reader = new Thread(() -> {
+                try {
+                    input.readAt((long) piece * info.pieceLength(), new byte[32], 0, 32);
+                    cancelled.complete(false);
+                } catch (java.io.InterruptedIOException expected) {
+                    cancelled.complete(true);
+                } catch (IOException e) {
+                    cancelled.completeExceptionally(e);
+                }
+            }, "pending-piece");
+            reader.start();
+            try {
+                if (!input.pendingRead.await(5, TimeUnit.SECONDS))
+                    throw new AssertionError("Read did not enter missing-piece wait");
+                long start = System.nanoTime();
+                input.close();
+                if (!cancelled.get(1, TimeUnit.SECONDS) || video.havePiece(piece))
+                    throw new AssertionError("Read returned data after cancellation");
+                output.putLong("cancel_wait_ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+            } finally {
+                input.close();
+                reader.join(1500);
+            }
+        }
+    }
+
     private static final class TorrentMediaInput extends MediaDataSource {
         private final TorrentHandle video;
         private final Path file;
         private final TorrentInfo info;
         private volatile boolean closed;
+        private final boolean connectPeer;
+        final java.util.concurrent.CountDownLatch pendingRead = new java.util.concurrent.CountDownLatch(1);
         volatile int waits;
 
         TorrentMediaInput(TorrentHandle video, Path file, TorrentInfo info) {
+            this(video, file, info, true);
+        }
+
+        TorrentMediaInput(TorrentHandle video, Path file, TorrentInfo info, boolean connectPeer) {
             this.video = video;
             this.file = file;
             this.info = info;
+            this.connectPeer = connectPeer;
         }
 
         @Override public int readAt(long position, byte[] buffer, int offset, int size) throws IOException {
+            if (closed) throw new java.io.InterruptedIOException("Read cancelled");
             if (size == 0) return 0;
             if (position >= info.totalSize()) return -1;
             int first = (int) (position / info.pieceLength());
@@ -105,16 +146,24 @@ public final class Probe extends Instrumentation {
                 video.setPieceDeadline(piece, 0);
             }
             for (int piece = first; piece <= last; piece++) {
+                if (!video.havePiece(piece)) pendingRead.countDown();
                 long deadline = System.nanoTime() + 12_000_000_000L;
                 while (!closed && !video.havePiece(piece) && System.nanoTime() < deadline) {
-                    video.swig().connect_peer(new TcpEndpoint("127.0.0.1", 17841).swig());
+                    if (connectPeer) video.swig().connect_peer(new TcpEndpoint("127.0.0.1", 17841).swig());
                     try { Thread.sleep(50); }
                     catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                         throw new IOException("Read interrupted", e);
                     }
                 }
-                if (closed || !video.havePiece(piece)) {
+                if (closed) {
+                    for (int pending = first; pending <= last; pending++) {
+                        video.resetPieceDeadline(pending);
+                        if (!video.havePiece(pending)) video.piecePriority(pending, Priority.IGNORE);
+                    }
+                    throw new java.io.InterruptedIOException("Read cancelled");
+                }
+                if (!video.havePiece(piece)) {
                     android.util.Log.e("SeansP2PProbe", "Missing piece "+piece+" for offset "+position+" length "+length);
                     throw new IOException("Piece unavailable: " + piece);
                 }
