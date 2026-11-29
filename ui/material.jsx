@@ -156,7 +156,7 @@ function SettingsRow({label,value,onClick}){
     </Button>;
 }
 function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,tiles,changeTiles,betaUpdates,setBetaUpdates,
-    alerts,setAlerts,openUpdates,available,openMetadata,metadataConnected,openCatalog}){
+    alerts,setAlerts,openUpdates,available,openMetadata,metadataConnected,openCatalog,videoPlayer,torrentPlayer,changeVideoPlayer,changeTorrentPlayer}){
     const [enabled,setEnabled]=useState(maximum);
     const [beta,setBeta]=useState(betaUpdates);
     const [notifications,setNotifications]=useState(alerts);
@@ -166,6 +166,8 @@ function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,til
             <h2>Интерфейс и просмотр</h2>
             <SettingsRow label="Режим" value={tv?'Телевизор':'Телефон'} onClick={changeMode}/>
             <SettingsRow label="Плитки" value={tiles} onClick={changeTiles}/>
+            <SettingsRow label="Видеоплеер" value={videoPlayer} onClick={changeVideoPlayer}/>
+            <SettingsRow label="Открытие торрентов" value={torrentPlayer} onClick={changeTorrentPlayer}/>
             <FormControlLabel className="settings-row" labelPlacement="start" label="Всегда максимальное качество"
                 control={<Switch checked={enabled} onChange={(_,value)=>{setMaximum(value);setEnabled(value);}}/>}/>
             <FormControlLabel className="settings-row" labelPlacement="start" label="Уведомления о новых сериях"
@@ -239,9 +241,9 @@ window.SeansUI={
     grid:(entries,placeholders)=>region(<PosterGrid entries={entries} placeholders={placeholders}/>,'grid'),
     updateGrid:(host,entries,placeholders)=>updateRegion(host,<PosterGrid entries={entries} placeholders={placeholders}/>),
     modes:choose=>region(<ModeOptions choose={choose}/>,'mui-modes'),
-    playActions:(label,external,play)=>region(<>
-        <Button variant="contained" className="primary" startIcon={<PlayIcon/>} onClick={()=>play(false)}>{label}</Button>
-        {external && <Button variant="outlined" onClick={()=>play(true)}>В другом плеере</Button>}
+    playActions:(label,alternate,play,externalByDefault=false)=>region(<>
+        <Button variant="contained" className="primary" startIcon={<PlayIcon/>} onClick={()=>play(externalByDefault)}>{label}</Button>
+        {alternate && <Button variant="outlined" onClick={()=>play(!externalByDefault)}>{externalByDefault?'Во встроенном плеере':'В другом плеере'}</Button>}
     </>,'mui-play-actions'),
     parts:(items,active,isSeason,choose)=>region(items.map(part=>
         <Chip key={part.url} component="button" type="button" clickable label={part.label}

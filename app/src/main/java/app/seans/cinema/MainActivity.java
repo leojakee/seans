@@ -306,13 +306,15 @@ public class MainActivity extends Activity {
                 startActivityForResult(i,42);
             });
         }
-        @JavascriptInterface public void openTorrent(String magnet) {
+        @JavascriptInterface public void openTorrent(String magnet) { launchTorrent(magnet, true); }
+        @JavascriptInterface public void openDefaultTorrent(String magnet) { launchTorrent(magnet, false); }
+        private void launchTorrent(String magnet, boolean chooser) {
             if (!PlaybackSources.validMagnet(magnet)) return;
             runOnUiThread(() -> {
                 Intent target = new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(magnet));
                 try {
                     if (target.resolveActivity(getPackageManager()) != null) {
-                        startActivity(Intent.createChooser(target,"Открыть раздачу"));
+                        startActivity(chooser ? Intent.createChooser(target,"Открыть раздачу") : target);
                         return;
                     }
                 } catch (android.content.ActivityNotFoundException ignored) { }

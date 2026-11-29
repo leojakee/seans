@@ -79,12 +79,43 @@ function settings() {
     if(dialog)closeDialog();
     if(tab==='settings')showSettings();else navigate('settings');
 }
+const playbackDefaults={
+    video:{key:'defaultVideoPlayer',title:'Видеоплеер',builtIn:'Встроенный Media3',external:'Внешнее приложение',
+        description:'Выбор применяется к прямым видеопотокам. Внешний плеер выбирает Android.'},
+    torrent:{key:'defaultTorrentPlayer',title:'Открытие торрентов',builtIn:'В «Сеансе» через TorrServe',external:'Внешнее приложение',
+        description:'Для просмотра в «Сеансе» нужен запущенный локальный сервер TorrServe. Внешнее приложение выбирает Android.'}
+};
+function prefersExternal(type){
+    return localStorage.getItem(playbackDefaults[type].key)==='external';
+}
+function playbackDefaultLabel(type){
+    const config=playbackDefaults[type];
+    return prefersExternal(type)?config.external:config.builtIn;
+}
+function playbackDefaultDialog(type){
+    const config=playbackDefaults[type];
+    const selected=prefersExternal(type)?'external':'builtIn';
+    beginDialog('playback-default',config.title);
+    modal.append(el('p','note',config.description));
+    for(const key of ['builtIn','external']){
+        const choice=btn(config[key],()=>{
+            localStorage.setItem(config.key,key);
+            settings();
+            focus([...root.querySelectorAll('.settings-row')].find(row=>row.firstElementChild?.textContent===config.title));
+        },'option');
+        choice.setAttribute('aria-pressed',String(selected===key));
+        modal.append(choice);
+    }
+    focus(modal.querySelector('[aria-pressed=true]'));
+}
 function showSettings() {
     const page=el('section','settings-page');
     root.replaceChildren(page);
     const available=()=>updateInfo?.newer?updateInfo.latest:'';
     page.append(el('h1','','Настройки'),SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
         changeMode:()=>modePicker(false),changeSites:manageSearchSites,setMaximum:value=>Cinema.setMaximumQuality(value),tiles:tileLabel(),changeTiles:()=>tilesDialog(),
+        videoPlayer:playbackDefaultLabel('video'),torrentPlayer:playbackDefaultLabel('torrent'),
+        changeVideoPlayer:()=>playbackDefaultDialog('video'),changeTorrentPlayer:()=>playbackDefaultDialog('torrent'),
         alerts:Cinema.episodeAlerts(),setAlerts:value=>Cinema.setEpisodeAlerts(value),openUpdates:updateDialog,available:available(),
         openMetadata:metadataSettings,metadataConnected:Cinema.metadataEnabled(),openCatalog:catalogSettings,
         betaUpdates:Cinema.betaUpdates(),setBetaUpdates:async value=>{
@@ -179,8 +210,8 @@ function titlesAt(site,term) {
     pending.then(()=>setTimeout(clear,60000),clear);
     return pending;
 }
-function otherSites(external=false,reason=''){
-    external=external===true;
+function otherSites(external,reason=''){
+    if(typeof external!=='boolean')external=prefersExternal('video');
     const item=currentItem;if(!item)return;
     const tmdb=tmdbTitle(item.url);
     const current=new URL(item.url).origin;
@@ -373,10 +404,12 @@ function otherSites(external=false,reason=''){
     scan(remaining);
 }
 
-function torrentDialog(item,year,hint){
+function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
     const info=el('p','note'),list=el('div'),backButton=btn('‹ Источники',otherSites,'subtle section');
-    modal.append(info,list,backButton);focus(backButton);
+    const switchMode=btn(external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
+        ()=>torrentDialog(item,year,hint,!external),'secondary');
+    modal.append(info,switchMode,list,backButton);focus(backButton);
     async function load(){
         info.textContent='Ищу раздачи в JacRed…';list.replaceChildren();
         try{
@@ -384,14 +417,17 @@ function torrentDialog(item,year,hint){
             if(!list.isConnected)return;
             const context=hint.season?' · сезон '+hint.season:'';
             info.textContent=data.items.length?'JacRed · найдено: '+data.items.length+context+
-                (item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
+                (external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             let count=0;
             function more(){
                 const slice=data.items.slice(count,count+12);
                 const old=list.querySelector('[data-more]');if(old)old.remove();
                 let first;
                 slice.forEach(r=>{
-                    const b=btn('',()=>localTorrentDialog(item,r,()=>torrentDialog(item,year,hint)),'option');
+                    const b=btn('',()=>{
+                        if(external)Cinema.openDefaultTorrent(r.magnet);
+                        else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false));
+                    },'option');
                     b.append(el('strong','',r.title),el('span','',[r.size,'Раздают: '+r.seeds,r.tracker].filter(Boolean).join(' · ')));
                     list.append(b);if(!first)first=b;
                 });

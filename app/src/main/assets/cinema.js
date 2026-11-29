@@ -775,7 +775,7 @@ async function playNextEpisode(){
         if(!next)return;
     }
     await selectPart(next,false,{quiet:true});
-    if(seriesContext())playSeries(false);
+    if(seriesContext())playSeries(prefersExternal('video'));
 }
 async function selectPart(part,isSeason,options={}) {
     const token=++version;
@@ -832,7 +832,7 @@ function showDetail(moveFocus=false) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
         const website=!series && isWebsite(d.players[selected]);
         const label=website?'Открыть плеер сайта':past?'Продолжить с '+clock(past.position):'Смотреть';
-        actions.append(SeansUI.playActions(label,!website,play));primary=actions.querySelector('.primary');
+        actions.append(SeansUI.playActions(label,!website,play,!website && prefersExternal('video')));primary=actions.querySelector('.primary');
         if(!series && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
     }else if(selectable)body.append(el('p','section note','На этой странице не найден поддерживаемый плеер.'));
     else if(episodes.length){
