@@ -46,3 +46,27 @@
 | [Jellyfin](https://github.com/jellyfin/jellyfin) | Активный сервер, GPL-2.0 по репозиторию. Интеграция серверного стека нарушила бы локальность и резко увеличила сложность. Использовать идеи индекса и сопоставления; дельта APK нулевая. |
 
 Перед выбором версии собрать инвентарь прямых и транзитивных Maven, pnpm и NDK-компонентов с SPDX, ссылками на исходники, версиями, опциями и хешами поставляемых бинарников. Сверить лицензии с фактическим APK, добавить применимые notices, проверить уязвимости по выбранным версиям и upstream advisories, утвердить условия распространения Seans. Для JNI измерить универсальный APK и каждый ABI, проверить выравнивание ELF и ZIP, прогнать устройство с 16 КБ и проверить доступность ARM64/x86_64. [Android: размер страниц 16 КБ](https://developer.android.com/guide/practices/page-sizes)
+
+## FrostWire jLibtorrent 2.1.3.0 для Android
+
+Для следующего изолированного прототипа выбран FrostWire. На эмуляторе Android 8 прошли передача, fast-resume и вывод кадра Media3 из ещё не завершённой копии. В сборочном скрипте закреплены libtorrent `f29e8b53368ea475a36d9d293d063b61f82bfb59`, Boost 1.92.0 и OpenSSL 4.1.0. Версия OpenSSL подтверждена строкой из x86_64 SO. [Сборочные параметры](https://github.com/frostwire/frostwire-jlibtorrent/blob/release/2.1.3.0/swig/build-utils.shinc) · [Артефакты выпуска](https://github.com/frostwire/frostwire-jlibtorrent/releases/tag/release%2F2.1.3.0)
+
+| Компонент | Лицензия и материал для комплекта распространения |
+| --- | --- |
+| FrostWire jLibtorrent | MIT. [Текст и copyright](https://github.com/frostwire/frostwire-jlibtorrent/blob/release/2.1.3.0/LICENSE.md) |
+| libtorrent | BSD-3-Clause. [COPYING закреплённой ревизии](https://github.com/arvidn/libtorrent/blob/f29e8b53368ea475a36d9d293d063b61f82bfb59/COPYING) |
+| Boost 1.92.0 | BSL-1.0. [Условия Boost](https://www.boost.org/doc/user-guide/bsl.html) |
+| OpenSSL 4.1.0 | Apache-2.0. [Лицензия исходной версии](https://github.com/openssl/openssl/blob/openssl-4.1.0/LICENSE.txt) |
+| libdatachannel и libjuice | MPL-2.0. Подготовить доступ к соответствующим исходникам покрытых файлов и уведомление для получателей APK. [libdatachannel](https://github.com/paullouisageneau/libdatachannel/blob/6c50b6d88fd691957f1d7df0d80875e9cd57606b/LICENSE) · [libjuice](https://github.com/paullouisageneau/libjuice/blob/4fa015bb029c254443e01f1ead24360df40ceb2e/LICENSE) |
+| usrsctp и try_signal | BSD-3-Clause. [usrsctp](https://github.com/sctplab/usrsctp/blob/6a768c4618ca2442cfda21064075f84ff94c1863/LICENSE.md) · [try_signal](https://github.com/arvidn/try_signal/blob/105cce59972f925a33aa6b1c3109e4cd3caf583d/LICENSE) |
+| ed25519 в libtorrent | Public domain по файлу поставщика. [Лицензия и атрибуция](https://github.com/arvidn/libtorrent/blob/f29e8b53368ea475a36d9d293d063b61f82bfb59/src/ed25519/LICENSE) |
+
+В опубликованном x86_64 JAR есть только SO и каталоги. В SO найдены идентификаторы libdatachannel, libjuice, usrsctp, try_signal и ed25519. Идентификаторы дают положительное подтверждение для дальнейшей проверки, но полноту состава устанавливает карта линковки. Вложенные исходники libdatachannel содержат также plog, JSON и libsrtp. Уточнить выбранные параметры сборки, статус этих компонентов и уведомления Android NDK/libc++ перед упаковкой. [Вложенные версии](https://github.com/paullouisageneau/libdatachannel/tree/6c50b6d88fd691957f1d7df0d80875e9cd57606b/deps)
+
+| Артефакт 2.1.3.0 | SHA-256 |
+| --- | --- |
+| jlibtorrent.jar | `2d31222543d1eafde8334fc896a53282db3f18d8f9e87a0ce6b90dcac5881f33` |
+| Android ARM64 JAR | `1b5944378b305f3e98c94e8c556910f2c497a883d2513d040a273640bfa20a5c` |
+| Android x86_64 JAR | `757e2dd0962654c8a34e8e4637b2610e8a6f91b9597601d3b0b5c3ccf36bfa91` |
+
+Открыты проверка известной уязвимости для точных ревизий, карта статически связанных компонентов, пакет уведомлений и фактический запуск на ARM64. В текущем окружении доступны эмуляторы x86_64. Проверка ELF для ARM64 уже подтверждает выравнивание сегментов на 16 КБ. Сборка приложения пока не зависит от FrostWire.
