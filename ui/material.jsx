@@ -1,11 +1,10 @@
-import React, {useState, useId} from 'react';
+import React, {useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import createCache from '@emotion/cache';
 import {CacheProvider} from '@emotion/react';
 import {ThemeProvider, createTheme} from '@mui/material/styles';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
 import CardActionArea from '@mui/material/CardActionArea';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
@@ -69,19 +68,10 @@ const menu=[['home','Главная',HomeIcon],['catalog','Каталог',ListI
     ['continue','Досмотреть',ResumeIcon],['downloads','Загрузки',DownloadIcon],['search','Поиск',SearchIcon],['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon]];
 // The logo: a ticket-shaped play button and the name beside it.
 function Logo(){
-    const fill=useId();
     return <div className="brand" aria-label="Сеанс">
         <svg className="logo-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <defs>
-                <linearGradient id={fill} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0" stopColor="#ffd08a"/>
-                    <stop offset=".46" stopColor="#ff9b39"/>
-                    <stop offset="1" stopColor="#ee661f"/>
-                </linearGradient>
-            </defs>
-            <path fill={'url(#'+fill+')'} fillRule="evenodd"
+            <path fill="#ff8a1f" fillRule="evenodd"
                 d="M9 3h14a6 6 0 0 1 6 6v3.8a3.2 3.2 0 0 0 0 6.4V23a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6v-3.8a3.2 3.2 0 0 0 0-6.4V9a6 6 0 0 1 6-6zm3.5 8.2v9.6a1.3 1.3 0 0 0 2 1.1l8-4.8a1.3 1.3 0 0 0 0-2.2l-8-4.8a1.3 1.3 0 0 0-2 1.1z"/>
-            <path d="M9 4.25h14" fill="none" stroke="#fff1d6" strokeOpacity=".55" strokeWidth=".75" strokeLinecap="round"/>
         </svg>
         <span className="logo-text">Сеанс</span>
     </div>;
@@ -181,9 +171,9 @@ function SettingsChoices({tv,maximum,sites,changeMode,changeSites,setMaximum,til
         </section>
         <section className="settings-group">
             <h2>Обновления</h2>
-            <SettingsRow label="Проверить обновления" value={latest} onClick={openUpdates}/>
-            <FormControlLabel className="settings-row" labelPlacement="start" label="Участвовать в бета-тестировании"
-                control={<Checkbox checked={beta} onChange={async(_,value)=>{
+            <SettingsRow label="Проверить обновления" value={latest?'есть '+latest:''} onClick={openUpdates}/>
+            <FormControlLabel className="settings-row" labelPlacement="start" label="Бета-версии"
+                control={<Switch checked={beta} onChange={async(_,value)=>{
                     setBeta(value);setLatest('');
                     const next=await setBetaUpdates(value);
                     if(next!==null)setLatest(next);
@@ -246,7 +236,7 @@ window.SeansUI={
         {alternate && <Button variant="outlined" onClick={()=>play(!externalByDefault)}>{externalByDefault?'Во встроенном плеере':'В другом плеере'}</Button>}
     </>,'mui-play-actions'),
     parts:(items,active,isSeason,choose)=>region(items.map(part=>
-        <Chip key={part.url} component="button" type="button" clickable label={part.label}
+        <Chip key={part.url} component="button" type="button" clickable label={part.label} className={part.seen?'seen-'+part.seen:undefined}
             color={active===part.url?'primary':'default'} aria-pressed={active===part.url}
             data-episode={isSeason?undefined:part.url} onClick={()=>choose(part,isSeason)}/>),'wrap mui-parts'),
     settings:props=>region(<SettingsChoices {...props}/>,'mui-settings'),

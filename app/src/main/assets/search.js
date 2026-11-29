@@ -191,7 +191,7 @@ function voiceResult(text){
     startSearch(text);
 }
 function showSearch() {
-    root.replaceChildren(el('h1','','Поиск'));
+    root.replaceChildren(pageHeader('Поиск'));
     const fields=[
         {key:'kind',label:'Тип',choices:[['','Все'],['Фильм','Фильмы'],['Сериал','Сериалы']]},
         {key:'from',label:'Год от'},{key:'to',label:'Год до'},

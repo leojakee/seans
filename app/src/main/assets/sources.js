@@ -13,7 +13,7 @@ function searchSites() {
 function manageSearchSites() {
     beginDialog('manage-sites','Источники поиска');
     const disabled=new Set(readJson(localStorage.getItem('disabledSites'),'[]'));
-    const choices=el('div');modal.append(choices,btn('Готово',finishSiteSettings,'subtle section'));
+    const choices=el('div');modal.append(el('p','note','Где искать фильмы. Хотя бы один источник остаётся включённым.'),choices,btn('Готово',finishSiteSettings,'primary section'));
     function render(focusSite) {
         choices.replaceChildren();
         const enabled=searchSites();
@@ -112,7 +112,7 @@ function showSettings() {
     const page=el('section','settings-page');
     root.replaceChildren(page);
     const available=()=>updateInfo?.newer?updateInfo.latest:'';
-    page.append(el('h1','','Настройки'),SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
+    page.append(pageHeader('Настройки'),SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
         changeMode:()=>modePicker(false),changeSites:manageSearchSites,setMaximum:value=>Cinema.setMaximumQuality(value),tiles:tileLabel(),changeTiles:()=>tilesDialog(),
         videoPlayer:playbackDefaultLabel('video'),torrentPlayer:playbackDefaultLabel('torrent'),
         changeVideoPlayer:()=>playbackDefaultDialog('video'),changeTorrentPlayer:()=>playbackDefaultDialog('torrent'),
@@ -124,10 +124,10 @@ function showSettings() {
             return Cinema.betaUpdates()===value?available():null;
         }}));
     if(Cinema.tmdbEnabled()){
-        const credits=el('section','section');
+        const credits=el('section','credits');
         const logo=img('https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg');
         logo.width=86;logo.alt='TMDB';
-        credits.append(el('h3','','О приложении'),logo,el('p','note','This product uses the TMDB API but is not endorsed or certified by TMDB.'));
+        credits.append(el('h3','','Данные о фильмах'),logo,el('p','note','This product uses the TMDB API but is not endorsed or certified by TMDB.'));
         page.append(credits);
     }
     if(mode==='tv')focus(page.querySelector('.mui-settings button'));
@@ -192,7 +192,7 @@ function metadataSettings(){
         Cinema.setMetadataKey(key);movieMetadata.clear();settings();
     },'primary'));
     if(Cinema.metadataEnabled())actions.append(btn('Отключить',()=>{Cinema.setMetadataKey('');movieMetadata.clear();settings();}));
-    actions.append(btn('Назад',settings,'subtle'));
+    actions.append(btn('Отмена',settings,'subtle'));
     modal.append(status,input,actions);focus(mode==='tv'?actions.querySelector('button'):input);
 }
 
@@ -222,11 +222,11 @@ function otherSites(external,reason=''){
         {season:partNumber(seasons.find(s=>s.url===sectionPage)),episode:partNumber(episodes.find(e=>e.url===activeEpisode))};
     const suggested=ctx && sourcePreferences(ctx).suggestion;
     beginDialog('other-sites',ctx?'Выберите озвучку':movie || tmdb?'Выберите источник':item.title);
-    const list=el('div'),status=el('p','note'),done=btn('Закрыть',closeDialog,'subtle');
+    const list=el('div','source-options'),status=el('p','note'),done=btn('Закрыть',closeDialog,'subtle');
     const players=el('div','source-options'), retryList=el('div','wrap source-retries');
-    const torrents=btn('Смотреть через торрент',()=>torrentDialog(item,releaseYear,hint),'secondary');
+    const torrents=ibtn('torrent','Через торрент',()=>torrentDialog(item,releaseYear,hint),'secondary');
     const extras=el('div','wrap source-extras');
-    extras.append(torrents,btn(external?'Встроенный плеер':'В другом плеере',()=>otherSites(!external),'subtle'),done);
+    extras.append(torrents,ibtn('external',external?'Встроенный плеер':'В другом плеере',()=>otherSites(!external),'secondary'));
     if(ctx){
         const heading=[item.title,hint.season?'Сезон '+hint.season:'',hint.episode?'Серия '+hint.episode:''].filter(Boolean).join(' · ');
         modal.append(el('p','',heading));
@@ -260,11 +260,12 @@ function otherSites(external,reason=''){
         b.dataset.route=key;b.dataset.provider=p.label;
         b.dataset.website=String(isWebsite(p));
         if(previous)b.dataset.previous='';
-        b.append(el('strong','',p.label+(previous?' · прошлый выбор':'')));
+        b.append(el('strong','',p.label));
+        if(previous)b.setAttribute('aria-current','true');
         const catalog=route.method==='detail'?sourceName(route.base):route.method==='vibix'?'Kinonox':'';
         const quality=external?'Качество выбирается во внешнем плеере':
             isWebsite(p) && p.type!=='widgetMenu' && p.label!=='Collaps'?'Качество в меню сайта':'';
-        b.append(el('span','',[catalog,isWebsite(p)?'Плеер сайта':external?'Внешний плеер':'Встроенный плеер',quality].filter(Boolean).join(' · ')));
+        b.append(el('span','',[previous?'Прошлый выбор':'',catalog,isWebsite(p)?'Плеер сайта':external?'Внешний плеер':'Встроенный плеер',quality].filter(Boolean).join(' · ')));
         const note=editionNote(p);if(note)b.append(el('span','edition-note',note+' · полнота этой копии не проверена'));
         const firstWebsite=!isWebsite(p) && players.querySelector('[data-website=true]:not([data-previous])');
         if(previous)players.prepend(b);
@@ -346,11 +347,12 @@ function otherSites(external,reason=''){
             localStorage.setItem('preferredSite',site);openItem(candidate,candidate.url,titleButton,releaseYear && releaseYear===candidate.year?hint:null);
         },'option');
         button.dataset.site=site;
-        button.append(el('strong','',(chosen?'✓ ':'')+sourceName(site)),el('span','',site==='https://antenna-tv.com'?'Плеер сайта':meta(candidate)));
+        button.append(el('strong','',sourceName(site)),el('span','',[chosen?'Открыт сейчас':'',site==='https://antenna-tv.com'?'Плеер сайта':meta(candidate)].filter(Boolean).join(' · ')));
+        if(chosen)button.setAttribute('aria-current','true');
         list.append(button);
         if(site==='https://rukino.ru'){
             const info=chosen && detail?Promise.resolve(detail):getDetail(candidate.url);
-            info.then(d=>{if(button.isConnected && d.players.some(editionNote))button.append(el('span','edition-note','RUTUBE · ✂ Возможны сокращения'));}).catch(()=>{});
+            info.then(d=>{if(button.isConnected && d.players.some(editionNote))button.append(el('span','edition-note','RUTUBE · возможны сокращения'));}).catch(()=>{});
         }
     }
     function add(candidate) {
@@ -417,7 +419,7 @@ function rememberTorrent(item,release){
 }
 function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
-    const info=el('p','note'),list=el('div'),backButton=btn('‹ Источники',otherSites,'subtle section');
+    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','К источникам',otherSites,'subtle section');
     const switchMode=btn(external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
         ()=>torrentDialog(item,year,hint,!external),'secondary');
     const saved=savedTorrent(item);
@@ -504,8 +506,8 @@ function localTorrentDialog(item,release,backToList,hint={}){
     const seasons=el('div','chips section');
     const files=el('div','source-options');
     const actions=el('div','wrap source-extras');
-    const external=btn('Открыть в TorrServe',()=>Cinema.openTorrent(release.magnet),'secondary');
-    const goBack=btn('‹ Раздачи',backToList,'subtle');
+    const external=ibtn('external','Открыть в TorrServe',()=>Cinema.openTorrent(release.magnet),'secondary');
+    const goBack=ibtn('back','К раздачам',backToList,'subtle');
     actions.append(external,goBack);
     modal.append(status,seasons,files,actions);
     focus(goBack);
