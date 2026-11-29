@@ -581,6 +581,14 @@ public class PlayerActivity extends Activity {
         if(gate){playerView.setUseController(false);tools.setVisibility(View.GONE);}
         player.addListener(new Player.Listener() {
             private boolean qualityRequested;
+            @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition,
+                                                          int reason) {
+                if (completed && reason == Player.DISCONTINUITY_REASON_SEEK
+                        && newPosition.positionMs < oldPosition.positionMs) {
+                    completed=false;
+                    dismissNextEpisodePrompt();
+                }
+            }
             @Override public void onPlaybackStateChanged(int state) {
                 if(state==Player.STATE_READY && gate && !qualityRequested){
                     qualityRequested=true;nativeQuality(false);

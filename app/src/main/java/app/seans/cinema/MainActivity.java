@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -241,24 +242,19 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void pickLocalVideo() {
-            runOnUiThread(()->{
-                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*");
-                try { startActivityForResult(pick,PICK_LOCAL_VIDEO); }
-                catch (ActivityNotFoundException e) { localVideoError("На устройстве нет выбора видеофайлов."); }
-            });
+            runOnUiThread(MainActivity.this::chooseLocalVideo);
         }
         @JavascriptInterface public void resumeLocalVideo(String raw,String title) {
-            runOnUiThread(()->{
+            details.execute(()->{
                 Uri uri=Uri.parse(raw);
                 boolean ownDownload = (getPackageName() + ".updates").equals(uri.getAuthority());
-                boolean readable = ownDownload ? OfflineDownload.isOwnVideo(MainActivity.this,uri)
-                        : getContentResolver().getPersistedUriPermissions().stream()
-                                .anyMatch(permission->permission.isReadPermission() && uri.equals(permission.getUri()));
-                if(!"content".equals(uri.getScheme()) || !readable){
-                    localVideoError("Доступ к файлу утрачен. Откройте видео с устройства снова.");
-                    return;
-                }
-                openLocalVideo(uri,title);
+                boolean readable = "content".equals(uri.getScheme()) && (ownDownload
+                        ? OfflineDownload.isOwnVideo(MainActivity.this,uri) : canReadSavedVideo(uri));
+                runOnUiThread(()->{
+                    if(isFinishing() || isDestroyed())return;
+                    if(readable)openLocalVideo(uri,title);
+                    else showLocalVideoRecovery(ownDownload);
+                });
             });
         }
         /** A title opened from the Android TV "Play next" row, handed to the page once. */
@@ -437,6 +433,41 @@ public class MainActivity extends Activity {
     private void localVideoError(String message) {
         android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
     }
+    private void chooseLocalVideo() {
+        if (getPackageManager().hasSystemFeature("android.software.leanback") && android.os.Build.VERSION.SDK_INT >= 33) {
+            Intent media = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("video/*").putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+            try {
+                startActivityForResult(media,PICK_LOCAL_VIDEO);
+                return;
+            } catch (ActivityNotFoundException ignored) { /* Use the document picker on this device. */ }
+        }
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*");
+        try { startActivityForResult(pick,PICK_LOCAL_VIDEO); }
+        catch (ActivityNotFoundException e) { localVideoError("На устройстве нет выбора видеофайлов."); }
+    }
+
+    private boolean canReadSavedVideo(Uri uri) {
+        boolean granted = getContentResolver().getPersistedUriPermissions().stream()
+                .anyMatch(permission -> permission.isReadPermission() && uri.equals(permission.getUri()));
+        if (!granted) return false;
+        try (android.content.res.AssetFileDescriptor file = getContentResolver().openAssetFileDescriptor(uri,"r")) {
+            return file != null;
+        } catch (IOException | SecurityException e) { return false; }
+    }
+
+    private void showLocalVideoRecovery(boolean ownDownload) {
+        PlayerDesign.Panel dialog = new PlayerDesign(this,tvMode).beginDialog("Видео недоступно");
+        dialog.note(ownDownload ? "Файл больше не доступен в скачанном." : "Доступ к файлу утрачен. Выберите видео ещё раз.");
+        dialog.addAction(ownDownload ? R.drawable.player_download : R.drawable.player_folder,
+                ownDownload ? "К загрузкам" : "Выбрать файл",true,()->{
+                    dialog.dismiss();
+                    if (ownDownload) {
+                        if (web != null) web.evaluateJavascript("openSection('downloads')",null);
+                    } else chooseLocalVideo();
+                });
+        dialog.show();
+    }
+
     private void openLocalVideo(Uri uri,String title) {
         if(!"content".equals(uri.getScheme())){localVideoError("Выберите видеофайл с устройства.");return;}
         try {
