@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
             "rutube.ru","www.rutube.ru","vk.com","vkvideo.ru","www.youtube.com","youtube.com","youtu.be"));
     private final ExecutorService network = Executors.newFixedThreadPool(8);
     private final ExecutorService details = Executors.newFixedThreadPool(2);
+    private final ExecutorService offline = Executors.newSingleThreadExecutor();
     private WebView web;
     private boolean tvMode;
     private volatile String pendingLaunch;
@@ -237,7 +238,9 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void request(int id,String method,String data) {
-            (method.equals("detail") || method.equals("kinopoisk") ? details : network).execute(() -> {
+            ExecutorService executor = method.equals("offlineDownload") ? offline
+                    : method.equals("detail") || method.equals("kinopoisk") ? details : network;
+            executor.execute(() -> {
                 JSONObject result = null;
                 String error = "";
                 try {
@@ -273,7 +276,8 @@ public class MainActivity extends Activity {
                         if ("play".equals(a.optString("action"))) {
                             Uri uri = OfflineDownload.videoUri(MainActivity.this);
                             if (uri == null) throw new IOException("Видео ещё не скачано.");
-                            runOnUiThread(() -> { if (!isDestroyed()) openLocalVideo(uri, "Скачанное видео"); });
+                            String title = OfflineDownload.title(MainActivity.this);
+                            runOnUiThread(() -> { if (!isDestroyed()) openLocalVideo(uri, title); });
                         }
                         result = OfflineDownload.command(MainActivity.this, a);
                     }
@@ -431,6 +435,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         network.shutdownNow();
         details.shutdownNow();
+        offline.shutdownNow();
         web.removeJavascriptInterface("Cinema");
         web.destroy();
         super.onDestroy();

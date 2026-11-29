@@ -476,6 +476,25 @@ function showContinue() {
     root.append(continueGrid(continued),el('p','note section','Чтобы убрать что-то из списка, откройте карточку и нажмите «Убрать из „Досмотреть“».'));
     settleFocus();
 }
+function downloadSize(bytes){
+    return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(bytes/1048576)+' МБ';
+}
+function renderOfflineShelf(shelf,data){
+    if(!shelf?.isConnected)return;
+    if(data.phase!=='ready'){shelf.hidden=true;shelf.replaceChildren();return;}
+    if(shelf.dataset.title===data.title && shelf.dataset.size===String(data.total) && !shelf.hidden)return;
+    shelf.dataset.title=data.title;
+    shelf.dataset.size=String(data.total);
+    const item=el('div','offline-file');
+    const status=el('p','note');
+    status.setAttribute('role','status');
+    item.append(el('h3','',data.title),el('p','note',downloadSize(data.total)),
+        btn('Смотреть офлайн',()=>request('offlineDownload',{action:'play'}).catch(error=>{
+            status.textContent=error.message;
+        }),'primary'),status);
+    shelf.replaceChildren(el('h2','shelf titleline','Скачанное'),item);
+    shelf.hidden=false;
+}
 function offlineDownloadDialog(){
     beginDialog('offline-download','Офлайн-загрузка');
     const status=el('p','note','Проверяю загрузку…');
@@ -483,20 +502,32 @@ function offlineDownloadDialog(){
     const report=el('p','note');
     report.setAttribute('role','status');
     const done=btn('Закрыть',closeDialog,'subtle section');
-    modal.append(status,fields,report,done);
-    let phase='',busy=false;
+    const name=el('p','');
+    modal.append(name,status,fields,report,done);
+    let phase='',pending=null,acting=false;
     const states={empty:'Вставьте прямую HTTPS-ссылку на MP4, который можно скачать.',
         waiting:'Ожидает сеть без тарификации',running:'Скачиваю',pausing:'Останавливаю',
         paused:'На паузе',error:'Загрузка прервана',restart:'Сервер изменил файл или контрольная точка повреждена',ready:'Готово к просмотру без интернета'};
-    async function refresh(action='',url='',allowMetered=false){
-        if(!status.isConnected || busy)return;
-        busy=true;
+    async function refresh(action='',url='',allowMetered=false,title=''){
+        if(!status.isConnected || acting || (pending && !action))return;
+        if(action)acting=true;
         try{
-            const data=await request('offlineDownload',{action,url,allowMetered});
+            if(pending)await pending;
             if(!status.isConnected)return;
+            pending=loadState(action,url,allowMetered,title);
+            await pending;
+        }finally{if(action)acting=false;}
+    }
+    async function loadState(action,url,allowMetered,title){
+        try{
+            const data=await request('offlineDownload',{action,url,allowMetered,title});
+            if(!status.isConnected)return;
+            renderOfflineShelf($('offline-shelf'),data);
+            name.textContent=data.phase==='empty'?'':data.title;
             const pct=data.total && data.phase!=='empty'? ' · '+Math.floor(data.bytes*100/data.total)+'%':'';
             const label=data.phase==='waiting' && !data.unmetered?'Ожидает подключения к сети':states[data.phase];
-            status.textContent=label+pct;
+            const size=data.total?' · '+downloadSize(data.bytes)+(data.phase==='ready'?'':' из '+downloadSize(data.total)):'';
+            status.textContent=label+pct+size;
             if(action || data.error)report.textContent=data.error || '';
             if(phase===data.phase)return;
             phase=data.phase;
@@ -507,7 +538,11 @@ function offlineDownloadDialog(){
                 const network=el('label','note');
                 const metered=el('input');metered.type='checkbox';
                 network.append(metered,document.createTextNode(' Разрешить мобильную сеть'));
-                fields.append(input,network,btn('Скачать',()=>refresh('start',input.value,metered.checked),'primary'));
+                const titleInput=el('input');
+                titleInput.type='text';titleInput.maxLength=120;titleInput.placeholder='Название видео';
+                titleInput.setAttribute('aria-label','Название видео');
+                fields.append(titleInput,input,network,
+                    btn('Скачать',()=>refresh('start',input.value,metered.checked,titleInput.value),'primary'));
             }
             if(phase==='ready')fields.append(btn('Смотреть офлайн',()=>refresh('play'),'primary'));
             if(phase==='paused'||phase==='error')fields.append(btn('Продолжить',()=>refresh('resume'),'primary'));
@@ -519,11 +554,11 @@ function offlineDownloadDialog(){
             if(phase==='running'||phase==='waiting')fields.append(btn('Пауза',()=>refresh('pause'),'secondary'));
             if(phase==='paused'||phase==='error'||phase==='restart'||phase==='ready')fields.append(btn('Удалить загрузку',()=>{
                 const confirm=btn('Подтвердить удаление',()=>refresh('delete'),'secondary');
-                fields.append(confirm);focus(confirm);
+                fields.replaceChildren(confirm,btn('Отмена',()=>{phase='';refresh();},'subtle'));focus(confirm);
             },'subtle'));
             focus(fields.querySelector('.primary,button')||done);
         }catch(e){if(status.isConnected)report.textContent=e.message;}
-        finally{busy=false;}
+        finally{pending=null;}
     }
     refresh();
     const poll=setInterval(()=>{
@@ -535,6 +570,11 @@ function showLibrary() {
     root.replaceChildren(profileCard());
     root.append(btn('Открыть видео с устройства',()=>Cinema.pickLocalVideo(),'secondary section'),
         btn('Офлайн-загрузка',offlineDownloadDialog,'secondary section'));
+    const offline=el('section','section');
+    offline.id='offline-shelf';
+    offline.hidden=true;
+    root.append(offline);
+    request('offlineDownload',{}).then(data=>renderOfflineShelf(offline,data)).catch(()=>{});
     const continued=viewings.filter(it=>!it.finished);
     if(continued.length) {
         root.append(el('h2','shelf titleline','Досмотреть'),continueGrid(continued));

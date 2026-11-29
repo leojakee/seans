@@ -372,3 +372,6 @@ body:not(.tv) #sidemenu .MuiButton-root{flex:none}
 .release-entry summary{cursor:pointer}
 .release-entry button{justify-self:start}
 .release-entry p:empty{display:none}
+
+.offline-file{display:grid;justify-items:start;gap:8px;padding:14px;border:1px solid var(--line,#48494d);border-radius:14px}
+.offline-file p:empty{display:none}
