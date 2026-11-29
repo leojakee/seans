@@ -79,12 +79,43 @@ function settings() {
     if(dialog)closeDialog();
     if(tab==='settings')showSettings();else navigate('settings');
 }
+const playbackDefaults={
+    video:{key:'defaultVideoPlayer',title:'Видеоплеер',builtIn:'Встроенный Media3',external:'Внешнее приложение',
+        description:'Выбор применяется к прямым видеопотокам. Внешний плеер выбирает Android.'},
+    torrent:{key:'defaultTorrentPlayer',title:'Открытие торрентов',builtIn:'В «Сеансе» через TorrServe',external:'Внешнее приложение',
+        description:'Для просмотра в «Сеансе» нужен запущенный локальный сервер TorrServe. Внешнее приложение выбирает Android.'}
+};
+function prefersExternal(type){
+    return localStorage.getItem(playbackDefaults[type].key)==='external';
+}
+function playbackDefaultLabel(type){
+    const config=playbackDefaults[type];
+    return prefersExternal(type)?config.external:config.builtIn;
+}
+function playbackDefaultDialog(type){
+    const config=playbackDefaults[type];
+    const selected=prefersExternal(type)?'external':'builtIn';
+    beginDialog('playback-default',config.title);
+    modal.append(el('p','note',config.description));
+    for(const key of ['builtIn','external']){
+        const choice=btn(config[key],()=>{
+            localStorage.setItem(config.key,key);
+            settings();
+            focus([...root.querySelectorAll('.settings-row')].find(row=>row.firstElementChild?.textContent===config.title));
+        },'option');
+        choice.setAttribute('aria-pressed',String(selected===key));
+        modal.append(choice);
+    }
+    focus(modal.querySelector('[aria-pressed=true]'));
+}
 function showSettings() {
     const page=el('section','settings-page');
     root.replaceChildren(page);
     const available=()=>updateInfo?.newer?updateInfo.latest:'';
     page.append(el('h1','','Настройки'),SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
         changeMode:()=>modePicker(false),changeSites:manageSearchSites,setMaximum:value=>Cinema.setMaximumQuality(value),tiles:tileLabel(),changeTiles:()=>tilesDialog(),
+        videoPlayer:playbackDefaultLabel('video'),torrentPlayer:playbackDefaultLabel('torrent'),
+        changeVideoPlayer:()=>playbackDefaultDialog('video'),changeTorrentPlayer:()=>playbackDefaultDialog('torrent'),
         alerts:Cinema.episodeAlerts(),setAlerts:value=>Cinema.setEpisodeAlerts(value),openUpdates:updateDialog,available:available(),
         openMetadata:metadataSettings,metadataConnected:Cinema.metadataEnabled(),openCatalog:catalogSettings,
         betaUpdates:Cinema.betaUpdates(),setBetaUpdates:async value=>{
@@ -179,8 +210,8 @@ function titlesAt(site,term) {
     pending.then(()=>setTimeout(clear,60000),clear);
     return pending;
 }
-function otherSites(external=false,reason=''){
-    external=external===true;
+function otherSites(external,reason=''){
+    if(typeof external!=='boolean')external=prefersExternal('video');
     const item=currentItem;if(!item)return;
     const tmdb=tmdbTitle(item.url);
     const current=new URL(item.url).origin;
@@ -373,10 +404,27 @@ function otherSites(external=false,reason=''){
     scan(remaining);
 }
 
-function torrentDialog(item,year,hint){
+function savedTorrent(item){
+    if(item.kind!=='Сериал')return null;
+    return readJson(localStorage.getItem(storeKey('seriesTorrents')),'[]').find(row=>row.url===item.url) || null;
+}
+function rememberTorrent(item,release){
+    if(item.kind!=='Сериал')return;
+    const key=storeKey('seriesTorrents');
+    const previous=readJson(localStorage.getItem(key),'[]');
+    const current={url:item.url,title:release.title,magnet:release.magnet};
+    localStorage.setItem(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
+}
+function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
     const info=el('p','note'),list=el('div'),backButton=btn('‹ Источники',otherSites,'subtle section');
-    modal.append(info,list,backButton);focus(backButton);
+    const switchMode=btn(external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
+        ()=>torrentDialog(item,year,hint,!external),'secondary');
+    const saved=savedTorrent(item);
+    if(saved && !external)modal.append(btn('Продолжить с выбранной раздачей',()=>{
+        localTorrentDialog(item,saved,()=>torrentDialog(item,year,hint,false),hint);
+    },'primary'));
+    modal.append(info,switchMode,list,backButton);focus(backButton);
     async function load(){
         info.textContent='Ищу раздачи в JacRed…';list.replaceChildren();
         try{
@@ -384,14 +432,17 @@ function torrentDialog(item,year,hint){
             if(!list.isConnected)return;
             const context=hint.season?' · сезон '+hint.season:'';
             info.textContent=data.items.length?'JacRed · найдено: '+data.items.length+context+
-                (item.kind==='Сериал'?'. Серию можно выбрать в торрент-клиенте.':'. Откроется в торрент-клиенте.'):'Раздач для этого названия'+context+' не найдено.';
+                (external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             let count=0;
             function more(){
                 const slice=data.items.slice(count,count+12);
                 const old=list.querySelector('[data-more]');if(old)old.remove();
                 let first;
                 slice.forEach(r=>{
-                    const b=btn('',()=>Cinema.openTorrent(r.magnet),'option');
+                    const b=btn('',()=>{
+                        if(external)Cinema.openDefaultTorrent(r.magnet);
+                        else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false),hint);
+                    },'option');
                     b.append(el('strong','',r.title),el('span','',[r.size,'Раздают: '+r.seeds,r.tracker].filter(Boolean).join(' · ')));
                     list.append(b);if(!first)first=b;
                 });
@@ -405,4 +456,111 @@ function torrentDialog(item,year,hint){
         }catch(e){if(list.isConnected){info.textContent=e.message;list.append(btn('Повторить',load));}}
     }
     load();
+}
+
+function torrentEpisodeEntries(files){
+    const collator=new Intl.Collator('ru',{numeric:true});
+    return files.slice().sort((a,b)=>collator.compare(a.path,b.path)).map(file=>{
+        const name=file.path.split(/[\\/]/).pop();
+        const range=/(?:S\d{1,2}[. _-]*E|\d{1,2}x)\d{1,3}(?:[. _-]*E\d|[. _]*-\d{1,3}(?![a-z0-9]))/i;
+        const match=!range.test(name) && name.match(/(?:^|[^a-z0-9])(?:S(\d{1,2})[. _-]*E|(\d{1,2})x)(\d{1,3})(?!\d)/i);
+        return {file,name,season:match?Number(match[1]||match[2]):null,episode:match?Number(match[3]):null};
+    });
+}
+function nextTorrentEntry(entries,current){
+    if(current.season===null || current.episode<1)return null;
+    const matches=(season,episode)=>entries.filter(row=>row.season===season && row.episode===episode);
+    if(matches(current.season,current.episode).length!==1)return null;
+    const same=matches(current.season,current.episode+1);
+    if(same.length || entries.some(row=>row.season===current.season && row.episode>current.episode))
+        return same.length===1?same[0]:null;
+    const nextSeason=matches(current.season+1,1);
+    return nextSeason.length===1?nextSeason[0]:null;
+}
+
+let torrentContinuation=null, torrentPickerReturn=null;
+function reopenTorrentFiles(){
+    if(torrentPickerReturn)torrentPickerReturn.open();
+}
+function playNextTorrentEpisode(){
+    const pending=torrentContinuation;
+    torrentContinuation=null;
+    if(pending)launchTorrentEntry(pending.item,pending.torrent,pending.entries,pending.entry);
+}
+function launchTorrentEntry(item,torrent,entries,entry){
+    if(torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===torrent.hash)
+        torrentPickerReturn.season=entry.season;
+    const next=item.kind==='Сериал' && nextTorrentEntry(entries,entry);
+    const filename=entry.episode===null?entry.name:'Сезон '+entry.season+' · серия '+entry.episode;
+    const page=item.url+'#torrent-'+torrent.hash+'-'+entry.file.id;
+    playLocalTorrent(item,page,item.title+' · '+filename,torrent.hash,entry.file.id,
+        next?{item,torrent,entries,entry:next}:null);
+}
+
+function localTorrentDialog(item,release,backToList,hint={}){
+    beginDialog('torrent-files',release.title);
+    const status=el('p','note','Получаю список файлов через локальный TorrServe…');
+    status.setAttribute('role','status');
+    const seasons=el('div','chips section');
+    const files=el('div','source-options');
+    const actions=el('div','wrap source-extras');
+    const external=btn('Открыть в TorrServe',()=>Cinema.openTorrent(release.magnet),'secondary');
+    const goBack=btn('‹ Раздачи',backToList,'subtle');
+    actions.append(external,goBack);
+    modal.append(status,seasons,files,actions);
+    focus(goBack);
+    async function load(){
+        try{
+            const torrent=await request('torrentFiles',{magnet:release.magnet});
+            if(!files.isConnected)return;
+            if(!torrent.files.length){status.textContent='В раздаче не найдено видео.';return;}
+            const series=item.kind==='Сериал';
+            status.textContent=series?'Выберите серию':'Выберите файл';
+            const entries=torrentEpisodeEntries(torrent.files);
+            const available=[...new Set(entries.map(row=>row.season))].filter(season=>season!==null).sort((a,b)=>a-b);
+            if(entries.some(row=>row.season===null))available.push(null);
+            const first=available.includes(hint.season)?hint.season:available[0];
+            function render(season){
+                files.replaceChildren();
+                for(const entry of entries){
+                    if(series && entry.season!==season)continue;
+                    const {file,name,episode}=entry;
+                    const caption=series && episode!==null?'Серия '+episode:name;
+                    const open=btn('',()=>{
+                        rememberTorrent(item,release);
+                        torrentPickerReturn={url:item.url,hash:torrent.hash,season:entry.season,
+                            open(){localTorrentDialog(item,release,backToList,{season:this.season});}};
+                        closeDialog();
+                        launchTorrentEntry(item,torrent,entries,entry);
+                    },'option');
+                    open.append(el('strong','',caption),
+                        el('span','',[caption!==name?name:'',file.bytes>0?downloadSize(file.bytes):''].filter(Boolean).join(' · ')));
+                    files.append(open);
+                }
+            }
+            if(series && available.length>1)for(const season of available){
+                const chip=btn(season===null?'Файлы':'Сезон '+season,()=>{
+                    for(const button of seasons.children)button.setAttribute('aria-pressed',String(button===chip));
+                    render(season);
+                },'chip');
+                chip.setAttribute('aria-pressed',String(first===season));
+                seasons.append(chip);
+            }
+            render(first);
+            if(mode==='tv')focus(seasons.querySelector('[aria-pressed=true]') || files.querySelector('button'));
+        }catch(e){
+            if(!files.isConnected)return;
+            status.textContent=e.message;
+            files.replaceChildren(btn('Повторить',()=>{files.replaceChildren();status.textContent='Получаю список файлов…';load();},'secondary section'));
+        }
+    }
+    load();
+}
+
+function playLocalTorrent(item,page,title,hash,index,next=null){
+    torrentContinuation=next;
+    const source={type:'torrentLocal',label:'TorrServe',hash,index};
+    const canReopen=torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===hash;
+    Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source],
+        torrentNext:!!next,torrentPicker:canReopen}),0,false);
 }

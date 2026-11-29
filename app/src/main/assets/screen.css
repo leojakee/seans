@@ -410,10 +410,10 @@ body:not(.tv) .detail-page .title-poster{width:clamp(88px,26vw,128px)}
 body:not(.tv) .detail-page .title-info h1{font-size:clamp(26px,7vw,40px)}
 body:not(.tv) .detail-page .actions .MuiButton-root,body:not(.tv) .detail-page .actions>button{border-radius:11px}
 body:not(.tv) .detail-page .detail-download{min-height:44px}
-body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=torrent-list],[data-kind=title-download]){
+body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=torrent-list],[data-kind=torrent-files],[data-kind=title-download]){
     align-items:end;justify-items:center;padding:0;background:#060709a6
 }
-body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=torrent-list],[data-kind=title-download]) .modal{
+body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=torrent-list],[data-kind=torrent-files],[data-kind=title-download]) .modal{
     border-radius:22px 22px 0 0;border-bottom:0;max-height:84dvh;padding-bottom:24px;background:#202124
 }
 @media(max-width:600px){
@@ -428,7 +428,7 @@ body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=to
 .search-quick button[aria-pressed=true],.library-sections button[aria-pressed=true]{background:var(--accent);color:#1c1006}
 body:not(.tv) main.detail-page{position:relative;isolation:isolate}
 body:not(.tv) .detail-page .title-bg{z-index:-1}
-body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=torrent-list],[data-kind=title-download]) .modal{max-height:84vh;max-height:84dvh}
+body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=torrent-list],[data-kind=torrent-files],[data-kind=title-download]) .modal{max-height:84vh;max-height:84dvh}
 
 .home-categories{margin:8px 0 14px}
 .home-categories button[aria-pressed=true]{background:var(--accent);color:#1c1006}

@@ -699,6 +699,12 @@ function partNumber(part) {
     return match ? +match[0] : 0;
 }
 async function openItem(item,page,from,hint=null) {
+    const torrent=page?.match(/#torrent-([a-f0-9]{40})-(\d+)$/i);
+    if(torrent){
+        const saved=viewings.find(row=>row.page===page);
+        playLocalTorrent(item,page,saved?.title||item.title,torrent[1],Number(torrent[2]));
+        return;
+    }
     if(item.kind==='Видео' && item.url.startsWith('content://')){
         Cinema.resumeLocalVideo(item.url,item.title);
         return;
@@ -769,7 +775,7 @@ async function playNextEpisode(){
         if(!next)return;
     }
     await selectPart(next,false,{quiet:true});
-    if(seriesContext())playSeries(false);
+    if(seriesContext())playSeries(prefersExternal('video'));
 }
 async function selectPart(part,isSeason,options={}) {
     const token=++version;
@@ -819,6 +825,16 @@ function showDetail(moveFocus=false) {
     const series=seriesContext();
     const movie=item.kind!=='Сериал' && !hasEpisodeList;
     const tmdb=tmdbTitle(item.url);
+    if(item.kind==='Сериал'){
+        const saved=!prefersExternal('torrent') && savedTorrent(item);
+        const hint={season:series?.season || partNumber(seasons.find(entry=>entry.url===sectionPage))};
+        const openReleases=()=>torrentDialog(item,item.year || d.year,hint);
+        const torrentButton=btn(saved?'Выбранная раздача':'Раздачи',()=>{
+            if(saved)localTorrentDialog(item,saved,openReleases,hint);
+            else openReleases();
+        },'secondary');
+        actions.after(torrentButton);
+    }
     if(movie || tmdb && !hasEpisodeList){
         actions.append(SeansUI.playActions('Смотреть',false,()=>otherSites()));
         primary=actions.querySelector('.primary');
@@ -826,7 +842,7 @@ function showDetail(moveFocus=false) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
         const website=!series && isWebsite(d.players[selected]);
         const label=website?'Открыть плеер сайта':past?'Продолжить с '+clock(past.position):'Смотреть';
-        actions.append(SeansUI.playActions(label,!website,play));primary=actions.querySelector('.primary');
+        actions.append(SeansUI.playActions(label,!website,play,!website && prefersExternal('video')));primary=actions.querySelector('.primary');
         if(!series && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
     }else if(selectable)body.append(el('p','section note','На этой странице не найден поддерживаемый плеер.'));
     else if(episodes.length){

@@ -271,6 +271,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("collaps")) result = PlaybackSources.collaps(a);
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
+                    else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
                     else if (method.equals("offlineDownload")) {
                         if ("play".equals(a.optString("action"))) {
@@ -305,13 +306,15 @@ public class MainActivity extends Activity {
                 startActivityForResult(i,42);
             });
         }
-        @JavascriptInterface public void openTorrent(String magnet) {
+        @JavascriptInterface public void openTorrent(String magnet) { launchTorrent(magnet, true); }
+        @JavascriptInterface public void openDefaultTorrent(String magnet) { launchTorrent(magnet, false); }
+        private void launchTorrent(String magnet, boolean chooser) {
             if (!PlaybackSources.validMagnet(magnet)) return;
             runOnUiThread(() -> {
                 Intent target = new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(magnet));
                 try {
                     if (target.resolveActivity(getPackageManager()) != null) {
-                        startActivity(Intent.createChooser(target,"Открыть раздачу"));
+                        startActivity(chooser ? Intent.createChooser(target,"Открыть раздачу") : target);
                         return;
                     }
                 } catch (android.content.ActivityNotFoundException ignored) { }
@@ -398,7 +401,9 @@ public class MainActivity extends Activity {
             if(torrServeApk!=null && getPackageManager().canRequestPackageInstalls())installTorrServe();
             return;
         }
-        if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("otherSites",false))
+        if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("torrentFiles",false))
+            web.evaluateJavascript("window.reopenTorrentFiles && reopenTorrentFiles()",null);
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("otherSites",false))
             web.evaluateJavascript("window.otherSites && otherSites("+data.getBooleanExtra("external",false)+")",null);
         else if (requestCode==43 && resultCode==RESULT_OK && data!=null) {
             java.util.ArrayList<String> heard = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
@@ -422,6 +427,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript(script,null);});
             });
         }
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextTorrentEpisode",false))
+            web.evaluateJavascript("window.playNextTorrentEpisode && playNextTorrentEpisode()",null);
         else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextEpisode",false))
             web.evaluateJavascript("window.playNextEpisode && playNextEpisode()",null);
     }
