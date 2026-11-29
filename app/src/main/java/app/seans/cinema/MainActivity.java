@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -17,6 +18,12 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.view.WindowInsetsController;
 import android.view.WindowInsets;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.webkit.WebViewCompat;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -28,6 +35,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String BASE = "https://appassets.androidplatform.net/";
     private static final int TORRSERVE_INSTALL_PERMISSION = 46;
+    private static final int MIN_WEBVIEW = 80;
     private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","material.js","sources.js","playback.js","search.js","feed.js","cinema.js"));
     private static final Set<String> TRAILER_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(
             "rutube.ru","www.rutube.ru","vk.com","vkvideo.ru","www.youtube.com","youtube.com","youtu.be"));
@@ -56,6 +64,11 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         readLaunch(getIntent());
+        PackageInfo provider = WebViewCompat.getCurrentWebViewPackage(this);
+        if (provider == null || webViewMajor(provider) < MIN_WEBVIEW) {
+            showWebViewRecovery(provider);
+            return;
+        }
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(18,20,19));
         web.getSettings().setJavaScriptEnabled(true);
@@ -104,28 +117,68 @@ public class MainActivity extends Activity {
         setContentView(surface);
         surface.requestApplyInsets();
         web.loadUrl(BASE + "index.html");
-        warnOldWebView();
     }
 
-    /** The interface needs Chrome 80+ syntax; an old system WebView shows a blank screen, so say why and how to fix it. */
-    private static final int MIN_WEBVIEW = 80;
-    private void warnOldWebView() {
-        android.content.pm.PackageInfo info = android.os.Build.VERSION.SDK_INT >= 26 ? WebView.getCurrentWebViewPackage() : null;
-        if (info == null || info.versionName == null) return;
-        int major;
-        try { major = Integer.parseInt(info.versionName.split("\\.")[0]); } catch (NumberFormatException e) { return; }
-        if (major >= MIN_WEBVIEW) return;
-        String pkg = info.packageName;
-        new AlertDialog.Builder(this).setTitle("Нужно обновить WebView")
-                .setMessage("Интерфейс «Сеанса» требует Android System WebView " + MIN_WEBVIEW + " или новее, на устройстве версия " + major
-                        + ". Обновите «" + pkg + "» в магазине приложений, иначе часть экранов может не открыться.")
-                .setPositiveButton("Обновить", (d, w) -> {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg))); }
-                    catch (ActivityNotFoundException e) {
-                        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)));
-                    }
-                })
-                .setNegativeButton("Продолжить", null).show();
+    private static int webViewMajor(PackageInfo provider) {
+        if (provider.versionName == null) return Integer.MAX_VALUE;
+        try { return Integer.parseInt(provider.versionName.split("\\.", 2)[0]); }
+        catch (NumberFormatException ignored) { return Integer.MAX_VALUE; }
+    }
+
+    private void showWebViewRecovery(PackageInfo provider) {
+        boolean tv = getPackageManager().hasSystemFeature("android.software.leanback");
+        PlayerDesign design = new PlayerDesign(this,tv);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER_VERTICAL);
+        int inset = design.dp(tv ? 40 : 24);
+        content.setPadding(inset,inset,inset,inset);
+
+        TextView title = new TextView(this);
+        title.setText(provider == null ? R.string.webview_missing_title : R.string.webview_old_title);
+        title.setTextColor(PlayerDesign.TEXT);
+        title.setTextSize(tv ? 30 : 26);
+        content.addView(title);
+        TextView help = new TextView(this);
+        help.setText(provider == null
+                ? getString(R.string.webview_missing_help)
+                : getString(R.string.webview_old_help,MIN_WEBVIEW,webViewMajor(provider)));
+        help.setTextColor(PlayerDesign.MUTED);
+        help.setTextSize(tv ? 19 : 15);
+        help.setPadding(0,design.dp(10),0,design.dp(16));
+        content.addView(help);
+
+        View action = design.action(R.drawable.player_external,
+                getString(provider == null ? R.string.webview_app_settings : R.string.webview_update),true,true);
+        action.setOnClickListener(view -> {
+            if (provider == null || !openProviderStore(provider.packageName)) openApplicationSettings();
+        });
+        content.addView(action,new LinearLayout.LayoutParams(-2,-2));
+        ScrollView page = new ScrollView(this);
+        page.setFillViewport(true);
+        page.setBackgroundColor(PlayerDesign.BACKGROUND);
+        page.addView(content);
+        setContentView(page);
+        if (tv) action.requestFocus();
+    }
+
+    private boolean openProviderStore(String packageName) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("market://details?id=" + packageName)));
+            return true;
+        } catch (ActivityNotFoundException noMarket) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://play.google.com/store/apps/details?id=" + packageName)));
+                return true;
+            } catch (ActivityNotFoundException noBrowser) { return false; }
+        }
+    }
+
+    private void openApplicationSettings() {
+        try { startActivity(new Intent(Settings.ACTION_APPLICATION_SETTINGS)); }
+        catch (ActivityNotFoundException noSettings) {
+            android.widget.Toast.makeText(this,R.string.webview_settings_unavailable,android.widget.Toast.LENGTH_LONG).show();
+        }
     }
     final class Bridge {
         @JavascriptInterface public boolean isTelevision() {
@@ -401,6 +454,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
+        if (web == null) return;
         if(requestCode==PICK_LOCAL_VIDEO){
             if(resultCode!=RESULT_OK || data==null || data.getData()==null)return;
             Uri uri=data.getData();
@@ -454,18 +508,26 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.playNextEpisode && playNextEpisode()",null);
     }
     @Override public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("typeof back==='function' && back()", value -> { if (!"true".equals(value)) super.onBackPressed(); });
     }
     @Override protected void onResume() {
         super.onResume();
-        if (web != null) web.evaluateJavascript("window.refreshHistory && refreshHistory()",null);
+        if (web != null) {
+            web.evaluateJavascript("window.refreshHistory && refreshHistory()",null);
+        } else {
+            PackageInfo provider = WebViewCompat.getCurrentWebViewPackage(this);
+            if (provider != null && webViewMajor(provider) >= MIN_WEBVIEW) recreate();
+        }
     }
     @Override protected void onDestroy() {
         network.shutdownNow();
         details.shutdownNow();
         offline.shutdownNow();
-        web.removeJavascriptInterface("Cinema");
-        web.destroy();
+        if (web != null) {
+            web.removeJavascriptInterface("Cinema");
+            web.destroy();
+        }
         super.onDestroy();
     }
 }
