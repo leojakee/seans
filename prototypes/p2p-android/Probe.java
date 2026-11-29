@@ -3,6 +3,9 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.os.Bundle;
 import org.libtorrent4j.*;
+import org.libtorrent4j.alerts.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.nio.file.*;
 import java.util.*;
 
@@ -48,6 +51,48 @@ public final class Probe extends Instrumentation {
             if (!source.status().isSeeding()) throw new IllegalStateException("Seed not ready");
             receive.download(info, to.toFile());
             TorrentHandle download = await(receive, info.infoHash());
+            int lastPiece = info.numPieces() - 1;
+            Priority[] priorities = new Priority[info.numPieces()];
+            Arrays.fill(priorities, Priority.IGNORE);
+            priorities[lastPiece] = Priority.DEFAULT;
+            download.unsetFlags(TorrentFlags.AUTO_MANAGED);
+            download.pause();
+            download.prioritizePieces(priorities);
+            download.swig().connect_peer(new TcpEndpoint("127.0.0.1", 17841).swig());
+            Thread.sleep(750);
+            if (download.havePiece(lastPiece)) throw new AssertionError("Received a piece while paused");
+            download.resume();
+            download.setPieceDeadline(lastPiece, 0);
+            deadline = System.nanoTime() + 15_000_000_000L;
+            while (!download.havePiece(lastPiece) && System.nanoTime() < deadline) {
+                download.swig().connect_peer(new TcpEndpoint("127.0.0.1", 17841).swig());
+                Thread.sleep(200);
+            }
+            if (!download.havePiece(lastPiece) || download.havePiece(0))
+                throw new AssertionError("Tail piece did not arrive independently");
+            output.putInt("tail_piece_before_first", lastPiece);
+            CompletableFuture<byte[]> saved = new CompletableFuture<>();
+            receive.addListener(new AlertListener() {
+                @Override public int[] types() { return new int[]{AlertType.SAVE_RESUME_DATA.swig()}; }
+                @Override public void alert(Alert<?> alert) {
+                    saved.complete(AddTorrentParams.writeResumeDataBuf(((SaveResumeDataAlert) alert).params()));
+                }
+            });
+            download.saveResumeData(TorrentHandle.FLUSH_DISK_CACHE);
+            Path resume = Files.write(root.resolve("fixture.resume"), saved.get(10, TimeUnit.SECONDS));
+            receive.stop();
+            receive = startSession(17843);
+            receive.download(info, to.toFile(), resume.toFile(), null, Collections.emptyList(), TorrentFlags.PAUSED);
+            download = await(receive, info.infoHash());
+            deadline = System.nanoTime() + 10_000_000_000L;
+            while (!download.havePiece(lastPiece) && System.nanoTime() < deadline) Thread.sleep(100);
+            if (!download.havePiece(lastPiece) || download.havePiece(0))
+                throw new AssertionError("Saved piece was not restored before connecting");
+            output.putLong("resume_bytes", Files.size(resume));
+            download.unsetFlags(TorrentFlags.AUTO_MANAGED);
+            download.resume();
+            Arrays.fill(priorities, Priority.DEFAULT);
+            download.prioritizePieces(priorities);
             deadline = System.nanoTime() + 30_000_000_000L;
             while (!download.status().isSeeding() && System.nanoTime() < deadline) {
                 download.swig().connect_peer(new TcpEndpoint("127.0.0.1", 17841).swig());
