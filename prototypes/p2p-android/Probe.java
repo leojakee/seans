@@ -2,6 +2,10 @@ package app.seans.p2pprobe;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.os.Bundle;
+import android.media.MediaDataSource;
+import android.media.MediaExtractor;
+import java.io.IOException;
+import java.io.RandomAccessFile;
 import org.libtorrent4j.*;
 import org.libtorrent4j.alerts.*;
 import java.util.concurrent.CompletableFuture;
@@ -15,6 +19,8 @@ public final class Probe extends Instrumentation {
         SettingsPack settings = new SettingsPack().listenInterfaces("127.0.0.1:" + port);
         settings.setEnableDht(false);
         settings.setEnableLsd(false);
+        settings.setInteger(org.libtorrent4j.swig.settings_pack.int_types.min_reconnect_time.swigValue(), 1);
+        settings.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.close_redundant_connections.swigValue(), false);
         SessionManager session = new SessionManager();
         session.start(new SessionParams(settings));
         return session;
@@ -29,6 +35,101 @@ public final class Probe extends Instrumentation {
         } while (System.nanoTime() < deadline);
         throw new IllegalStateException("Could not add torrent");
     }
+    private static void checkVideoSeek(Path root, SessionManager seed, SessionManager receive, byte[] fixture,
+                                       Bundle output) throws Exception {
+        Path from = Files.createDirectories(root.resolve("video-seed"));
+        Path to = Files.createDirectories(root.resolve("video-received"));
+        Path source = Files.write(from.resolve("fixture.mp4"), fixture);
+        TorrentInfo info = new TorrentInfo(new TorrentBuilder().path(source.toFile()).pieceSize(16384)
+                .setPrivate(true).flags(TorrentBuilder.V1_ONLY).generate().entry().bencode());
+        seed.download(info, from.toFile());
+        TorrentHandle publisher = await(seed, info.infoHash());
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (!publisher.status().isSeeding() && System.nanoTime() < deadline) Thread.sleep(100);
+        if (!publisher.status().isSeeding()) throw new AssertionError("Video seed not ready");
+        receive.download(info, to.toFile());
+        TorrentHandle video = await(receive, info.infoHash());
+        video.unsetFlags(TorrentFlags.AUTO_MANAGED);
+        Priority[] priorities = new Priority[info.numPieces()];
+        Arrays.fill(priorities, Priority.IGNORE);
+        video.prioritizePieces(priorities);
+        video.resume();
+        MediaExtractor extractor = new MediaExtractor();
+        try (TorrentMediaInput input = new TorrentMediaInput(video, to.resolve("fixture.mp4"), info)) {
+            extractor.setDataSource(input);
+            for (int track = 0; track < extractor.getTrackCount(); track++) {
+                String mime = extractor.getTrackFormat(track).getString("mime");
+                if (mime != null && mime.startsWith("video/")) {
+                    extractor.selectTrack(track);
+                    break;
+                }
+            }
+            int wantedBefore = input.waits;
+            extractor.seekTo(15_000_000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+            while (extractor.getSampleTime() >= 0 && extractor.getSampleTime() < 15_000_000L) extractor.advance();
+            java.nio.ByteBuffer sample = java.nio.ByteBuffer.allocate(256 * 1024);
+            if (extractor.getSampleTime() < 15_000_000L || extractor.readSampleData(sample, 0) <= 0)
+                throw new AssertionError("No video frame after seek");
+            if (input.waits <= wantedBefore || video.status().isSeeding())
+                throw new AssertionError("Seek did not request missing pieces before full download");
+            output.putLong("video_seek_sample_us", extractor.getSampleTime());
+            output.putInt("video_seek_missing_piece_waits", input.waits - wantedBefore);
+        } finally {
+            extractor.release();
+        }
+    }
+
+    private static final class TorrentMediaInput extends MediaDataSource {
+        private final TorrentHandle video;
+        private final Path file;
+        private final TorrentInfo info;
+        private volatile boolean closed;
+        volatile int waits;
+
+        TorrentMediaInput(TorrentHandle video, Path file, TorrentInfo info) {
+            this.video = video;
+            this.file = file;
+            this.info = info;
+        }
+
+        @Override public int readAt(long position, byte[] buffer, int offset, int size) throws IOException {
+            if (size == 0) return 0;
+            if (position >= info.totalSize()) return -1;
+            int first = (int) (position / info.pieceLength());
+            int length = (int) Math.min(size, info.totalSize() - position);
+            int last = (int) ((position + length - 1) / info.pieceLength());
+            for (int piece = first; piece <= last; piece++) {
+                if (video.havePiece(piece)) continue;
+                waits++;
+                video.piecePriority(piece, Priority.DEFAULT);
+                video.setPieceDeadline(piece, 0);
+            }
+            for (int piece = first; piece <= last; piece++) {
+                long deadline = System.nanoTime() + 12_000_000_000L;
+                while (!closed && !video.havePiece(piece) && System.nanoTime() < deadline) {
+                    video.swig().connect_peer(new TcpEndpoint("127.0.0.1", 17841).swig());
+                    try { Thread.sleep(50); }
+                    catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("Read interrupted", e);
+                    }
+                }
+                if (closed || !video.havePiece(piece)) {
+                    android.util.Log.e("SeansP2PProbe", "Missing piece "+piece+" for offset "+position+" length "+length);
+                    throw new IOException("Piece unavailable: " + piece);
+                }
+            }
+            try (RandomAccessFile input = new RandomAccessFile(file.toFile(), "r")) {
+                input.seek(position);
+                input.readFully(buffer, offset, length);
+            }
+            return length;
+        }
+
+        @Override public long getSize() { return info.totalSize(); }
+        @Override public void close() { closed = true; }
+    }
+
     @Override public void onStart() {
         Bundle output = new Bundle();
         int result = Activity.RESULT_OK;
@@ -102,6 +203,13 @@ public final class Probe extends Instrumentation {
                     !Arrays.equals(expected, Files.readAllBytes(to.resolve("fixture.bin"))))
                 throw new AssertionError("Loopback file mismatch");
             output.putInt("bytes_verified", expected.length);
+            try (java.io.InputStream fixture = getTargetContext().getAssets().open("fixture.mp4");
+                 java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[32768];
+                int count;
+                while ((count = fixture.read(buffer)) != -1) data.write(buffer, 0, count);
+                checkVideoSeek(root, seed, receive, data.toByteArray(), output);
+            }
         } catch (Throwable failure) {
             output.putString("failure", android.util.Log.getStackTraceString(failure));
             result = Activity.RESULT_CANCELED;
