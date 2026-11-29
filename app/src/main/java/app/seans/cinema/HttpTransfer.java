@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 /** Single progressive HTTP transfer. The caller owns scheduling and durable checkpoints. */
 final class HttpTransfer {
     private static final Pattern RANGE = Pattern.compile("bytes ([0-9]+)-([0-9]+)/([0-9]+)");
+    private static final int MAX_REDIRECTS = 5;
 
     static final class Checkpoint {
         final long bytes;
@@ -43,15 +44,7 @@ final class HttpTransfer {
         long offset = previous == null ? 0 : previous.bytes;
         if (offset < 0 || (previous != null && (offset >= previous.total || !strong(previous.etag)))
                 || partial.length() < offset) throw new RestartRequired();
-        HttpURLConnection connection = (HttpURLConnection) source.toURL().openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(15000);
-        connection.setInstanceFollowRedirects(false);
-        connection.setRequestProperty("Accept-Encoding", "identity");
-        if (previous != null) {
-            connection.setRequestProperty("Range", "bytes=" + offset + "-");
-            connection.setRequestProperty("If-Range", previous.etag);
-        }
+        HttpURLConnection connection = open(source, previous);
         try {
             int status = connection.getResponseCode();
             String etag = connection.getHeaderField("ETag");
@@ -95,6 +88,51 @@ final class HttpTransfer {
             }
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static HttpURLConnection open(URI source, Checkpoint previous) throws IOException {
+        for (int redirects = 0; ; redirects++) {
+            HttpURLConnection connection = (HttpURLConnection) source.toURL().openConnection();
+            boolean keep = false;
+            try {
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Accept-Encoding", "identity");
+                if (previous != null) {
+                    connection.setRequestProperty("Range", "bytes=" + previous.bytes + "-");
+                    connection.setRequestProperty("If-Range", previous.etag);
+                }
+                int status = connection.getResponseCode();
+                if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+                    keep = true;
+                    return connection;
+                }
+                if (redirects == MAX_REDIRECTS)
+                    throw new IOException("Слишком много перенаправлений при загрузке.");
+                source = redirectTarget(source, connection.getHeaderField("Location"));
+            } finally {
+                if (!keep) connection.disconnect();
+            }
+        }
+    }
+
+    private static URI redirectTarget(URI source, String location) throws IOException {
+        if (location == null || location.trim().isEmpty())
+            throw new IOException("Сервер не указал адрес перенаправления.");
+        try {
+            String address = location.trim();
+            // A query-only Location keeps the current file path (including escapes).
+            URI target = address.startsWith("?")
+                    ? URI.create(source.toString().split("[?#]", 2)[0] + address)
+                    : source.resolve(address);
+            if (!"https".equalsIgnoreCase(target.getScheme()) || target.getHost() == null
+                    || target.getUserInfo() != null)
+                throw new IOException("Для перенаправления загрузки нужен адрес HTTPS без учётных данных.");
+            return target;
+        } catch (IllegalArgumentException error) {
+            throw new IOException("Сервер указал недопустимый адрес перенаправления.", error);
         }
     }
 
