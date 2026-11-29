@@ -570,9 +570,10 @@ function updateBanner(){
 // Opened from the Android TV "Play next" row: go straight to that title.
 function openLaunch(){
     const raw=Cinema.takeLaunch();if(!raw)return;
-    const launch=readJson(raw,'null');if(!launch || !launch.item)return;
+    const launch=readJson(raw,'null');if(!launch)return;
     closeMenu(false);if(dialog && dialog!=='first')closeDialog();
-    openItem(launch.item,launch.page,null);
+    if(launch.section==='downloads')openSection('downloads');
+    else if(launch.item)openItem(launch.item,launch.page,null);
 }
 function showContinue() {
     root.replaceChildren(pageHeader('Досмотреть'));
@@ -599,8 +600,8 @@ function thumb(item,fallback='movie'){
     return box;
 }
 // Offline downloads: a queue of files. The page asks the native queue for a snapshot and redraws rows in place.
-const downloadStates={waiting:'Ждёт сеть',running:'Скачивается',pausing:'Останавливаю',paused:'На паузе',
-    error:'Ошибка',restart:'Файл на сервере изменился',ready:'Скачано'};
+const downloadStates={waiting:'Ждёт сеть',running:'Скачивается',pausing:'Останавливаю',paused:'На паузе',deleting:'Удаляется',
+    waitingStorage:'Ждёт свободного места',noSpace:'Недостаточно места',error:'Ошибка',restart:'Файл на сервере изменился',ready:'Скачано'};
 function downloadLabel(job){
     const pct=job.total && job.phase!=='ready'?' · '+Math.floor(job.bytes*100/job.total)+'%':'';
     const size=job.total?' · '+downloadSize(job.bytes)+(job.phase==='ready'?'':' из '+downloadSize(job.total)):'';
@@ -670,7 +671,8 @@ function showDownloads(){
     const storage=el('p','storage');
     const list=el('div','list download-list');
     const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой со скрепкой вверху.');
-    root.append(storage,list,hint);
+    const notifications=ibtn('settings','Уведомления о загрузках',()=>Cinema.downloadNotificationSettings(),'subtle');
+    root.append(storage,list,hint,notifications);
     const rows=new Map();
     let busy=false;
     async function act(id,action){
@@ -688,17 +690,24 @@ function showDownloads(){
         }
         r.name.textContent=job.title;
         r.status.textContent=downloadLabel(job);
-        r.progress.hidden=!job.total || job.phase==='ready';
+        r.progress.hidden=!job.total || job.phase==='ready' || job.phase==='deleting';
         if(!r.progress.hidden){r.progress.max=job.total;r.progress.value=Math.min(job.bytes,job.total);}
-        if(job.error && job.phase!=='ready')r.report.textContent=job.error;
+        if(job.error && job.phase!=='ready' && job.phase!=='noSpace')r.report.textContent=job.error;
         if(r.phase===job.phase)return r.box;
         r.phase=job.phase;
         const keepFocus=r.box.contains(document.activeElement);
         r.buttons.replaceChildren();r.box.querySelector('.confirm-row')?.remove();
+        if(!job.error || job.phase==='noSpace')r.report.textContent='';
+        if(job.phase==='deleting'){
+            r.report.textContent='';
+            if(keepFocus)focus(addLink);
+            return r.box;
+        }
         if(job.phase==='ready')r.buttons.append(ibtn('play','',()=>playDownload(job.id,r.report),'accent','Смотреть'));
-        if(job.phase==='paused'||job.phase==='error')r.buttons.append(ibtn('download','',()=>act(job.id,'resume'),'','Продолжить'));
+        if(job.phase==='paused'||job.phase==='error'||job.phase==='noSpace')r.buttons.append(ibtn('download','',()=>act(job.id,'resume'),'','Продолжить'));
         if(job.phase==='restart')r.buttons.append(ibtn('retry','',()=>act(job.id,'restart'),'','Скачать заново'));
-        if(job.phase==='running'||job.phase==='waiting')r.buttons.append(ibtn('pause','',()=>act(job.id,'pause'),'','Пауза'));
+        if(job.phase==='running'||job.phase==='waiting'||job.phase==='waitingStorage')r.buttons.append(ibtn('pause','',()=>act(job.id,'pause'),'','Пауза'));
+        if(job.phase==='waitingStorage'||job.phase==='noSpace')r.buttons.append(ibtn('storage','',()=>Cinema.downloadStorageSettings(),'','Освободить место'));
         const remove=ibtn('delete','',()=>{
             if(r.box.querySelector('.confirm-row'))return;
             const confirmRow=el('div','confirm-row');
@@ -734,7 +743,7 @@ function showDownloads(){
     refresh();
     const poll=setInterval(()=>{
         if(!list.isConnected){clearInterval(poll);return;}
-        if([...rows.values()].some(r=>r.phase!=='ready' && r.phase!=='paused' && r.phase!=='error' && r.phase!=='restart'))refresh();
+        if([...rows.values()].some(r=>!['ready','paused','error','restart','noSpace'].includes(r.phase)))refresh();
     },1500);
 }
 function downloadLinkDialog(done){

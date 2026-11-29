@@ -6,8 +6,12 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.system.ErrnoException;
+import android.system.OsConstants;
 import androidx.annotation.NonNull;
+import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
 import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
@@ -34,8 +38,10 @@ import org.json.JSONObject;
 public final class OfflineDownload extends Worker {
     private static final String STORE = "offline-video";
     private static final String CHANNEL = "offline-downloads";
+    static final String OPEN_DOWNLOADS = "app.seans.cinema.OPEN_DOWNLOADS";
     private static final String WORK_PREFIX = "offline-video:";
     private static final String LEGACY_WORK = "offline-video";
+    private static final String DELETE_PREFIX = "offline-delete:";
     private static final long LIMIT = 8L * 1024 * 1024 * 1024;
     private static final int MAX_JOBS = 50;
 
@@ -136,7 +142,11 @@ public final class OfflineDownload extends Worker {
     private static String workName(String id) { return "legacy".equals(id) ? LEGACY_WORK : WORK_PREFIX + id; }
 
     private static WorkInfo active(Context context, String id) throws Exception {
-        List<WorkInfo> work = WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName(id)).get(5, TimeUnit.SECONDS);
+        return activeWork(context,workName(id));
+    }
+
+    private static WorkInfo activeWork(Context context, String name) throws Exception {
+        List<WorkInfo> work = WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get(5, TimeUnit.SECONDS);
         for (WorkInfo candidate : work) if (!candidate.getState().isFinished()) return candidate;
         return null;
     }
@@ -155,13 +165,14 @@ public final class OfflineDownload extends Worker {
             }
             case "resume": {
                 JSONObject job = find(jobs(context), id);
-                if (job != null && active(context, id) == null && !video(context, job).isFile() && !job.optBoolean("restartRequired"))
+                if (job != null && !job.optBoolean("deleting") && active(context, id) == null
+                        && !video(context, job).isFile() && !job.optBoolean("restartRequired"))
                     enqueue(context, id, job.optBoolean("unmetered", true));
                 break;
             }
             case "restart": {
                 JSONObject job = find(jobs(context), id);
-                if (job == null || active(context, id) != null || !job.optBoolean("restartRequired"))
+                if (job == null || job.optBoolean("deleting") || active(context, id) != null || !job.optBoolean("restartRequired"))
                     throw new IOException("Загрузка сейчас не требует перезапуска.");
                 new HttpDownloadFile(folder(context, job).toPath()).delete();
                 update(context, id, j -> j.put("bytes", 0).put("total", 0).put("restartRequired", false).put("key", UUID.randomUUID().toString()));
@@ -170,33 +181,50 @@ public final class OfflineDownload extends Worker {
             }
             case "delete": {
                 JSONObject job = find(jobs(context), id);
-                if (job == null) break;
+                if (job == null || job.optBoolean("deleting")) break;
                 WorkInfo work = active(context, id);
                 if (work != null) {
                     update(context, id, j -> j.put("pause", true));
                     WorkManager.getInstance(context).cancelUniqueWork(workName(id)).getResult().get(5, TimeUnit.SECONDS);
                 }
-                new HttpDownloadFile(folder(context, job).toPath()).delete();
-                if (!job.optString("folder").isEmpty()) {
-                    File dir = folder(context, job);
-                    File[] rest = dir.listFiles();
-                    if (rest != null) for (File f : rest) f.delete();
-                    dir.delete();
+                try {
+                    deleteFilesAndJob(context,id,job);
+                } catch (HttpDownloadFile.Busy busy) {
+                    update(context,id,j -> j.put("deleting",true).put("pause",true).put("error",""));
+                    enqueueDelete(context,id);
                 }
-                synchronized (OfflineDownload.class) {
-                    JSONArray list = jobs(context), kept = new JSONArray();
-                    for (int i = 0; i < list.length(); i++) {
-                        JSONObject other = list.optJSONObject(i);
-                        if (other != null && !id.equals(other.optString("id"))) kept.put(other);
-                    }
-                    save(context, kept);
-                }
-                NotificationManager notifications = context.getSystemService(NotificationManager.class);
-                if (notifications != null) notifications.cancel(id.hashCode());
                 break;
             }
         }
         return snapshot(context).put("started", "start".equals(action) ? id : "");
+    }
+
+    private static void deleteFilesAndJob(Context context, String id, JSONObject job) throws IOException {
+        File dir = folder(context,job);
+        new HttpDownloadFile(dir.toPath()).delete();
+        if (!job.optString("folder").isEmpty()) {
+            java.nio.file.Files.deleteIfExists(dir.toPath().resolve("transfer.lock"));
+            java.nio.file.Files.deleteIfExists(dir.toPath());
+        }
+        synchronized (OfflineDownload.class) {
+            JSONArray list = jobs(context), kept = new JSONArray();
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject other = list.optJSONObject(i);
+                if (other != null && !id.equals(other.optString("id"))) kept.put(other);
+            }
+            save(context,kept);
+        }
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (notifications != null) notifications.cancel(id.hashCode());
+    }
+
+    private static void enqueueDelete(Context context, String id) throws Exception {
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(OfflineDownload.class)
+                .setInputData(new Data.Builder().putString("id",id).putBoolean("delete",true).build())
+                .setBackoffCriteria(BackoffPolicy.LINEAR,10,TimeUnit.SECONDS)
+                .build();
+        WorkManager.getInstance(context).enqueueUniqueWork(DELETE_PREFIX + id,ExistingWorkPolicy.KEEP,request)
+                .getResult().get(5,TimeUnit.SECONDS);
     }
 
     private static String start(Context context, JSONObject input) throws Exception {
@@ -226,8 +254,6 @@ public final class OfflineDownload extends Worker {
             list.put(job);
             save(context, list);
         }
-        long free = context.getFilesDir().getUsableSpace();
-        if (free < 500L * 1024 * 1024) update(context, id, j -> j.put("error", "Мало свободного места: " + free / 1048576 + " МБ."));
         enqueue(context, id, unmetered);
         return id;
     }
@@ -235,17 +261,20 @@ public final class OfflineDownload extends Worker {
     /** All jobs with their visible phase, newest first. */
     static JSONObject snapshot(Context context) throws Exception {
         JSONArray list = jobs(context), out = new JSONArray();
+        boolean storageLow = list.length() > 0 && isStorageLow(context);
         for (int i = list.length() - 1; i >= 0; i--) {
             JSONObject job = list.optJSONObject(i);
             if (job == null) continue;
             String id = job.optString("id");
-            WorkInfo work = active(context, id);
+            boolean deleting = job.optBoolean("deleting");
+            // Restore cleanup if the process died between saving the deletion flag and enqueueing it.
+            if (deleting && activeWork(context,DELETE_PREFIX + id) == null) enqueueDelete(context,id);
+            WorkInfo work = deleting ? null : active(context, id);
             File file = video(context, job);
-            String phase = file.isFile() ? "ready"
-                    : work == null ? job.optBoolean("restartRequired") ? "restart" : !job.optString("error").isEmpty() ? "error" : "paused"
-                    : job.optBoolean("pause") ? "pausing" : work.getState() == WorkInfo.State.RUNNING ? "running" : "waiting";
-            long size = file.isFile() ? file.length() : 0;
-            JSONObject row = new JSONObject().put("id", id).put("phase", phase).put("title", job.optString("title"))
+            boolean ready = file.isFile();
+            long size = ready ? file.length() : 0;
+            JSONObject row = new JSONObject().put("id", id).put("phase", phase(job,work,ready,storageLow))
+                    .put("title", job.optString("title"))
                     .put("bytes", size > 0 ? size : job.optLong("bytes")).put("total", size > 0 ? size : job.optLong("total"))
                     .put("error", job.optString("error")).put("unmetered", job.optBoolean("unmetered", true))
                     .put("created", job.optLong("created"));
@@ -255,8 +284,26 @@ public final class OfflineDownload extends Worker {
         return new JSONObject().put("jobs", out).put("free", context.getFilesDir().getUsableSpace());
     }
 
+    private static String phase(JSONObject job, WorkInfo work, boolean ready, boolean storageLow) {
+        if (job.optBoolean("deleting")) return "deleting";
+        if (ready) return "ready";
+        if (work != null) {
+            if (job.optBoolean("pause")) return "pausing";
+            if (work.getState() == WorkInfo.State.RUNNING) return "running";
+            return storageLow ? "waitingStorage" : "waiting";
+        }
+        if (job.optBoolean("restartRequired")) return "restart";
+        if (job.optBoolean("noSpace")) return "noSpace";
+        return job.optString("error").isEmpty() ? "paused" : "error";
+    }
+
+    @SuppressWarnings("deprecation") // WorkManager uses the same protected storage signal.
+    private static boolean isStorageLow(Context context) {
+        return context.registerReceiver(null,new IntentFilter(Intent.ACTION_DEVICE_STORAGE_LOW)) != null;
+    }
+
     private static void enqueue(Context context, String id, boolean unmetered) throws Exception {
-        update(context, id, job -> job.put("pause", false).put("error", ""));
+        update(context, id, job -> job.put("pause", false).put("error", "").put("noSpace", false));
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(OfflineDownload.class)
                 .setInputData(new Data.Builder().putString("id", id).build())
                 .setConstraints(new Constraints.Builder().setRequiredNetworkType(unmetered ? NetworkType.UNMETERED : NetworkType.CONNECTED)
@@ -266,11 +313,28 @@ public final class OfflineDownload extends Worker {
                 .getResult().get(5, TimeUnit.SECONDS);
     }
 
+    static Intent settingsForNotifications(Context context) {
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        if (notifications != null && notifications.areNotificationsEnabled()) {
+            ensureChannel(notifications);
+            return new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.getPackageName())
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,CHANNEL);
+        }
+        return new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,context.getPackageName());
+    }
+
+    private static void ensureChannel(NotificationManager notifications) {
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"Загрузки",NotificationManager.IMPORTANCE_DEFAULT));
+    }
+
     private static void notifyReady(Context context, String id, String title) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()) return;
-        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Загрузки", NotificationManager.IMPORTANCE_DEFAULT));
-        PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
+        ensureChannel(notifications);
+        Intent downloads = new Intent(context,MainActivity.class).setAction(OPEN_DOWNLOADS);
+        PendingIntent open = PendingIntent.getActivity(context, 0, downloads,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification notification = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -286,7 +350,9 @@ public final class OfflineDownload extends Worker {
         String id = getInputData().getString("id");
         if (id == null) id = "legacy"; // A task queued by the single-slot version before the update.
         JSONObject job = find(jobs(context), id);
-        if (isStopped() || job == null || job.optBoolean("pause")) return Result.success();
+        if (isStopped() || job == null) return Result.success();
+        if (getInputData().getBoolean("delete",false)) return finishDeletion(context,id,job);
+        if (job.optBoolean("pause")) return Result.success();
         String jobId = id;
         try {
             HttpTransfer.Checkpoint result = new HttpDownloadFile(folder(context, job).toPath())
@@ -294,7 +360,7 @@ public final class OfflineDownload extends Worker {
                         if (isStopped()) return false;
                         JSONObject now = update(context, jobId, j -> j.put("bytes", checkpoint.bytes).put("total", checkpoint.total));
                         return now != null && !isStopped() && !now.optBoolean("pause");
-                    });
+                    },this::isStopped);
             JSONObject now = update(context, jobId, j -> j.put("bytes", result.bytes).put("total", result.total).put("error", ""));
             if (now != null && !isStopped() && result.bytes == result.total) notifyReady(context, jobId, now.optString("title"));
             return Result.success();
@@ -304,7 +370,32 @@ public final class OfflineDownload extends Worker {
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
         } catch (IOException | IllegalArgumentException | JSONException e) {
-            if (!isStopped()) try { update(context, jobId, j -> j.put("error", String.valueOf(e.getMessage()))); } catch (IOException ignored) { }
+            boolean noSpace = hasNoSpace(e);
+            if (!isStopped()) try {
+                update(context,jobId,j -> j.put("noSpace",noSpace)
+                        .put("error",noSpace ? "Недостаточно места для загрузки." : String.valueOf(e.getMessage())));
+            } catch (IOException ignored) { }
+            return Result.failure();
+        }
+    }
+
+    private static boolean hasNoSpace(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpTransfer.NoSpace || cause instanceof ErrnoException
+                    && ((ErrnoException) cause).errno == OsConstants.ENOSPC) return true;
+        }
+        return false;
+    }
+
+    private Result finishDeletion(Context context, String id, JSONObject job) {
+        try {
+            deleteFilesAndJob(context,id,job);
+            return Result.success();
+        } catch (HttpDownloadFile.Busy busy) {
+            return Result.retry();
+        } catch (IOException error) {
+            try { update(context,id,j -> j.put("deleting",false).put("error","Не удалось удалить файл: " + error.getMessage())); }
+            catch (IOException ignored) { }
             return Result.failure();
         }
     }

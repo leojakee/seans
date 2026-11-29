@@ -1,13 +1,10 @@
 package app.seans.cinema;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.widget.ArrayAdapter;
-import android.widget.CheckBox;
+import android.widget.Switch;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.Player;
@@ -25,9 +22,10 @@ final class VideoQuality {
     static final int ASK=-2;
     private static final int BEST=-1;
     private final Activity activity;
+    private final PlayerDesign design;
     private final String season;
     private final SharedPreferences prefs;
-    private AlertDialog dialog;
+    private PlayerDesign.Panel dialog;
 
     static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("video-quality",Context.MODE_PRIVATE);
@@ -35,8 +33,9 @@ final class VideoQuality {
     static boolean maximum(Context context) { return preferences(context).getBoolean(MAXIMUM,false); }
     static String seasonKey(String key) { return "season:"+key; }
 
-    VideoQuality(Activity activity, JSONObject detail) {
+    VideoQuality(Activity activity, JSONObject detail, PlayerDesign design) {
         this.activity=activity;
+        this.design=design;
         String key=detail.optString("qualitySeason");
         season=key.isEmpty()?"":seasonKey(key);
         prefs=preferences(activity);
@@ -63,34 +62,33 @@ final class VideoQuality {
             values.add(BEST);labels.add("Максимальное ("+highest+"p)");
             for(int h:heights){values.add(h);labels.add(h+"p");}
         }
-        LinearLayout content=new LinearLayout(activity);content.setOrientation(LinearLayout.VERTICAL);
-        ListView list=new ListView(activity);list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-        list.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_list_item_single_choice,labels));
-        content.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         int index=values.indexOf(manual?current:preferred);
         if(index<0)index=Math.max(0,values.indexOf(current));
-        list.setItemChecked(index,true);
-        CheckBox remember=new CheckBox(activity);remember.setText("Запомнить для этого сезона");
+        int[] selected={index};
+        PlayerDesign.Panel panel=design.beginDialog("Качество видео");
+        if(saved>0 && !heights.contains(saved) && !manual)
+            panel.note("Сохранённое качество "+saved+"p недоступно для этой серии.");
+        panel.options(labels,index,choice -> selected[0]=choice);
+        Switch remember=new Switch(activity);
+        remember.setText("Запомнить для этого сезона");
+        remember.setMinHeight(design.dp(44));
         remember.setChecked(saved!=ASK);
-        if(!season.isEmpty())content.addView(remember);
-        AlertDialog.Builder builder=new AlertDialog.Builder(activity).setTitle("Качество видео").setView(content);
-        if(saved>0 && !heights.contains(saved) && !manual)builder.setMessage("Сохранённое качество "+saved+"p недоступно для этой серии.");
-        dialog=builder.setPositiveButton(manual?"Применить":"Смотреть",(d,w)->{
-            int choice=values.get(list.getCheckedItemPosition());
+        design.styleSwitch(remember);
+        if(!season.isEmpty())panel.body.addView(remember,new LinearLayout.LayoutParams(-1,-2));
+        panel.addAction(manual ? R.drawable.player_check : R.drawable.player_play,manual?"Применить":"Смотреть",true,()->{
+            int choice=values.get(selected[0]);
             if(!season.isEmpty()){
                 SharedPreferences.Editor edit=prefs.edit();
                 if(remember.isChecked())edit.putInt(season,choice);else edit.remove(season);
                 edit.apply();
             }
+            panel.dismiss();
             apply.accept(choice==BEST?highest:choice);
-        }).setNegativeButton("Назад",(d,w)->cancel.run()).setOnCancelListener(d->cancel.run()).create();
-        dialog.setOnDismissListener(d->dialog=null);
-        dialog.show();
-        // Bound the list on a handset in landscape and keep the checkbox and buttons reachable.
-        int height=activity.getResources().getDisplayMetrics().heightPixels;
-        int row=Math.round(52*activity.getResources().getDisplayMetrics().density);
-        list.setLayoutParams(new LinearLayout.LayoutParams(-1,Math.min(row*values.size(),Math.round(height*0.42f))));
-        list.requestFocus();list.setSelection(index);
+        });
+        panel.setOnCancelListener(d->cancel.run());
+        panel.setOnDismissListener(d->{if(dialog==panel)dialog=null;});
+        dialog=panel;
+        panel.show();
     }
     void close() {
         if(dialog!=null){dialog.dismiss();dialog=null;}

@@ -1,8 +1,6 @@
 package app.seans.cinema;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -25,18 +23,19 @@ final class WebQuality {
     private final Activity activity;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final VideoQuality quality;
+    private final PlayerDesign design;
     private final TextView cover;
     private final FrameLayout screen;
     private final Runnable otherSources,timeout=this::failed;
     private JavaScriptReplyProxy provider;
     private int selected=-1;
     private boolean finished,waitingForChoice,startPending,resumed;
-    private AlertDialog error;
+    private PlayerDesign.Panel error;
 
-    WebQuality(Activity activity,FrameLayout screen,VideoQuality quality,Runnable otherSources) {
-        this.activity=activity;this.screen=screen;this.quality=quality;this.otherSources=otherSources;
-        cover=new TextView(activity);cover.setGravity(Gravity.CENTER);cover.setTextColor(Color.WHITE);
-        cover.setBackgroundColor(Color.BLACK);cover.setText("Проверяю доступное качество…");
+    WebQuality(Activity activity,FrameLayout screen,VideoQuality quality,PlayerDesign design,Runnable otherSources) {
+        this.activity=activity;this.screen=screen;this.quality=quality;this.design=design;this.otherSources=otherSources;
+        cover=new TextView(activity);cover.setGravity(Gravity.CENTER);cover.setTextColor(PlayerDesign.TEXT);
+        cover.setBackgroundColor(PlayerDesign.BACKGROUND);cover.setText("Проверяю доступное качество…");
         cover.setClickable(true);cover.setFocusableInTouchMode(true);
         screen.addView(cover,new FrameLayout.LayoutParams(-1,-1));cover.requestFocus();
     }
@@ -97,13 +96,19 @@ final class WebQuality {
     private void failed(){
         if(finished || error!=null || activity.isFinishing() || activity.isDestroyed())return;
         finished=true;handler.removeCallbacks(timeout);
-        error=new AlertDialog.Builder(activity).setTitle("Качество выбирается в плеере сайта")
-                .setMessage("Плеер не подтвердил доступные настройки видео.")
-                .setPositiveButton("Открыть плеер",(d,w)->{
-                    if(provider!=null)provider.postMessage("{\"action\":\"release\"}");
-                    screen.removeView(cover);
-                }).setNeutralButton("Другой источник",(d,w)->otherSources.run())
-                .setNegativeButton("Назад",(d,w)->activity.finish()).setOnCancelListener(d->activity.finish()).show();
+        error=design.beginDialog("Качество выбирается в плеере сайта");
+        error.note("Плеер не подтвердил доступные настройки видео.");
+        error.addAction(R.drawable.player_play,"Открыть плеер",true,()->{
+            error.dismiss();
+            if(provider!=null)provider.postMessage("{\"action\":\"release\"}");
+            screen.removeView(cover);
+        });
+        error.addAction(R.drawable.player_source,"Другой источник",false,()->{
+            error.dismiss();
+            otherSources.run();
+        });
+        error.setOnCancelListener(dialog -> activity.finish());
+        error.show();
     }
     void close(){
         finished=true;startPending=false;handler.removeCallbacksAndMessages(null);

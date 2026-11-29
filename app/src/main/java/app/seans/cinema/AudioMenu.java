@@ -1,7 +1,6 @@
 package app.seans.cinema;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.media3.common.C;
@@ -12,10 +11,11 @@ import androidx.media3.common.Tracks;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Locale;
 
 final class AudioMenu {
-    static void nativeTracks(Activity activity,Player player) {
+    static void nativeTracks(Activity activity,Player player,PlayerDesign design) {
         if(player==null)return;
         ArrayList<String> names=new ArrayList<>();
         ArrayList<TrackSelectionOverride> choices=new ArrayList<>();
@@ -34,12 +34,14 @@ final class AudioMenu {
             }
         }
         if(names.isEmpty()){unavailable(activity);return;}
-        new AlertDialog.Builder(activity).setTitle("Озвучка").setSingleChoiceItems(names.toArray(new String[0]),selected,(d,i)->{
+        PlayerDesign.Panel dialog=design.beginDialog("Озвучка");
+        dialog.options(names,selected,i->{
             player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setOverrideForType(choices.get(i)).build());
-            d.dismiss();
-        }).setNegativeButton("Закрыть",null).show();
+            dialog.dismiss();
+        });
+        dialog.show();
     }
-    static void collaps(Activity activity,WebView web) {
+    static void collaps(Activity activity,WebView web,PlayerDesign design) {
         String script;
         try(java.io.InputStream in=activity.getAssets().open("web-audio.js"); java.util.Scanner scanner=new java.util.Scanner(in,"UTF-8")){
             script=scanner.useDelimiter("\\A").next();
@@ -53,9 +55,12 @@ final class AudioMenu {
                     JSONObject row=rows.getJSONObject(i);labels[i]=row.getString("name");
                     if(row.optBoolean("active"))selected=i;
                 }
-                new AlertDialog.Builder(activity).setTitle("Озвучка").setSingleChoiceItems(labels,selected,(d,i)->{
-                    web.evaluateJavascript(script+"("+JSONObject.quote(labels[i])+")",null);d.dismiss();
-                }).setNegativeButton("Закрыть",null).show();
+                PlayerDesign.Panel dialog=design.beginDialog("Озвучка");
+                dialog.options(Arrays.asList(labels),selected,i->{
+                    web.evaluateJavascript(script+"("+JSONObject.quote(labels[i])+")",null);
+                    dialog.dismiss();
+                });
+                dialog.show();
             }catch(Exception e){unavailable(activity);}
         });
     }

@@ -4,14 +4,17 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Single progressive HTTP transfer. The caller owns scheduling and durable checkpoints. */
 final class HttpTransfer {
     private static final Pattern RANGE = Pattern.compile("bytes ([0-9]+)-([0-9]+)/([0-9]+)");
+    private static final int MAX_REDIRECTS = 5;
 
     static final class Checkpoint {
         final long bytes;
@@ -34,8 +37,17 @@ final class HttpTransfer {
         RestartRequired() { super("Сервер не подтвердил версию и диапазон недокачанного файла."); }
     }
 
+    static final class NoSpace extends IOException {
+        NoSpace() { super("Недостаточно места для загрузки."); }
+    }
+
     static Checkpoint transfer(URI source, File partial, Checkpoint previous, long maxBytes,
                                Progress progress) throws IOException {
+        return transfer(source,partial,previous,maxBytes,progress,()->false);
+    }
+
+    static Checkpoint transfer(URI source, File partial, Checkpoint previous, long maxBytes,
+                               Progress progress, BooleanSupplier stopped) throws IOException {
         if (!"http".equalsIgnoreCase(source.getScheme()) && !"https".equalsIgnoreCase(source.getScheme()))
             throw new IOException("Для загрузки нужен HTTP или HTTPS.");
         if (source.getHost() == null || source.getUserInfo() != null)
@@ -43,15 +55,7 @@ final class HttpTransfer {
         long offset = previous == null ? 0 : previous.bytes;
         if (offset < 0 || (previous != null && (offset >= previous.total || !strong(previous.etag)))
                 || partial.length() < offset) throw new RestartRequired();
-        HttpURLConnection connection = (HttpURLConnection) source.toURL().openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(15000);
-        connection.setInstanceFollowRedirects(false);
-        connection.setRequestProperty("Accept-Encoding", "identity");
-        if (previous != null) {
-            connection.setRequestProperty("Range", "bytes=" + offset + "-");
-            connection.setRequestProperty("If-Range", previous.etag);
-        }
+        HttpURLConnection connection = open(source, previous, stopped);
         try {
             int status = connection.getResponseCode();
             String etag = connection.getHeaderField("ETag");
@@ -69,7 +73,7 @@ final class HttpTransfer {
             long remaining = total - offset;
             long growth = Math.max(0, total - partial.length());
             if (partial.getParentFile().getUsableSpace() < growth)
-                throw new IOException("Недостаточно места для загрузки.");
+                throw new NoSpace();
             try (InputStream input = connection.getInputStream();
                  FileOutputStream output = new FileOutputStream(partial, true)) {
                 output.getChannel().truncate(offset);
@@ -77,6 +81,7 @@ final class HttpTransfer {
                 long received = 0;
                 long lastSaved = 0;
                 while (received < remaining) {
+                    checkStopped(stopped);
                     int count = input.read(buffer, 0, (int) Math.min(buffer.length, remaining - received));
                     if (count < 0) throw new IOException("Загрузка прервана до конца файла.");
                     output.write(buffer, 0, count);
@@ -95,6 +100,56 @@ final class HttpTransfer {
             }
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static void checkStopped(BooleanSupplier stopped) throws InterruptedIOException {
+        if (stopped.getAsBoolean()) throw new InterruptedIOException("Загрузка остановлена.");
+    }
+
+    private static HttpURLConnection open(URI source, Checkpoint previous, BooleanSupplier stopped) throws IOException {
+        for (int redirects = 0; ; redirects++) {
+            checkStopped(stopped);
+            HttpURLConnection connection = (HttpURLConnection) source.toURL().openConnection();
+            boolean keep = false;
+            try {
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(15000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Accept-Encoding", "identity");
+                if (previous != null) {
+                    connection.setRequestProperty("Range", "bytes=" + previous.bytes + "-");
+                    connection.setRequestProperty("If-Range", previous.etag);
+                }
+                int status = connection.getResponseCode();
+                if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {
+                    keep = true;
+                    return connection;
+                }
+                if (redirects == MAX_REDIRECTS)
+                    throw new IOException("Слишком много перенаправлений при загрузке.");
+                source = redirectTarget(source, connection.getHeaderField("Location"));
+            } finally {
+                if (!keep) connection.disconnect();
+            }
+        }
+    }
+
+    private static URI redirectTarget(URI source, String location) throws IOException {
+        if (location == null || location.trim().isEmpty())
+            throw new IOException("Сервер не указал адрес перенаправления.");
+        try {
+            String address = location.trim();
+            // A query-only Location keeps the current file path (including escapes).
+            URI target = address.startsWith("?")
+                    ? URI.create(source.toString().split("[?#]", 2)[0] + address)
+                    : source.resolve(address);
+            if (!"https".equalsIgnoreCase(target.getScheme()) || target.getHost() == null
+                    || target.getUserInfo() != null)
+                throw new IOException("Для перенаправления загрузки нужен адрес HTTPS без учётных данных.");
+            return target;
+        } catch (IllegalArgumentException error) {
+            throw new IOException("Сервер указал недопустимый адрес перенаправления.", error);
         }
     }
 

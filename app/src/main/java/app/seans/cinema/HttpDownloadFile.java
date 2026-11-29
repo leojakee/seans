@@ -15,6 +15,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.function.BooleanSupplier;
 import java.nio.charset.StandardCharsets;
 
 /** Durable files for one task in an app-private directory. */
@@ -45,6 +46,11 @@ final class HttpDownloadFile {
     }
 
     HttpTransfer.Checkpoint run(URI source, long maxBytes, HttpTransfer.Progress progress) throws IOException {
+        return run(source,maxBytes,progress,()->false);
+    }
+
+    HttpTransfer.Checkpoint run(URI source, long maxBytes, HttpTransfer.Progress progress,
+                                BooleanSupplier stopped) throws IOException {
         Files.createDirectories(directory);
         Path partial = directory.resolve("video.part");
         Path finished = directory.resolve("video.mp4");
@@ -67,7 +73,7 @@ final class HttpDownloadFile {
                     checkpoint, maxBytes, update -> {
                         write(state, sourceKey, update);
                         return progress.save(update);
-                    });
+                    }, stopped);
             if (result.bytes == result.total) publish(partial, finished, result.total);
             return result;
         } catch (OverlappingFileLockException e) {
