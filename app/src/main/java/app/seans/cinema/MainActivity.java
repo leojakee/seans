@@ -271,6 +271,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("collaps")) result = PlaybackSources.collaps(a);
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
+                    else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
                     else if (method.equals("offlineDownload")) {
                         if ("play".equals(a.optString("action"))) {

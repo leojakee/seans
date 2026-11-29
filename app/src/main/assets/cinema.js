@@ -699,6 +699,12 @@ function partNumber(part) {
     return match ? +match[0] : 0;
 }
 async function openItem(item,page,from,hint=null) {
+    const torrent=page?.match(/#torrent-([a-f0-9]{40})-(\d+)$/i);
+    if(torrent){
+        const saved=viewings.find(row=>row.page===page);
+        playLocalTorrent(item,page,saved?.title||item.title,torrent[1],Number(torrent[2]));
+        return;
+    }
     if(item.kind==='Видео' && item.url.startsWith('content://')){
         Cinema.resumeLocalVideo(item.url,item.title);
         return;

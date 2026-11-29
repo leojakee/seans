@@ -384,14 +384,14 @@ function torrentDialog(item,year,hint){
             if(!list.isConnected)return;
             const context=hint.season?' · сезон '+hint.season:'';
             info.textContent=data.items.length?'JacRed · найдено: '+data.items.length+context+
-                (item.kind==='Сериал'?'. Серию можно выбрать в торрент-клиенте.':'. Откроется в торрент-клиенте.'):'Раздач для этого названия'+context+' не найдено.';
+                (item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             let count=0;
             function more(){
                 const slice=data.items.slice(count,count+12);
                 const old=list.querySelector('[data-more]');if(old)old.remove();
                 let first;
                 slice.forEach(r=>{
-                    const b=btn('',()=>Cinema.openTorrent(r.magnet),'option');
+                    const b=btn('',()=>localTorrentDialog(item,r,()=>torrentDialog(item,year,hint)),'option');
                     b.append(el('strong','',r.title),el('span','',[r.size,'Раздают: '+r.seeds,r.tracker].filter(Boolean).join(' · ')));
                     list.append(b);if(!first)first=b;
                 });
@@ -405,4 +405,59 @@ function torrentDialog(item,year,hint){
         }catch(e){if(list.isConnected){info.textContent=e.message;list.append(btn('Повторить',load));}}
     }
     load();
+}
+
+function localTorrentDialog(item,release,backToList){
+    beginDialog('torrent-files',release.title);
+    const status=el('p','note','Получаю список файлов через локальный TorrServe…');
+    status.setAttribute('role','status');
+    const files=el('div','source-options');
+    const actions=el('div','wrap source-extras');
+    const external=btn('Открыть в TorrServe',()=>Cinema.openTorrent(release.magnet),'secondary');
+    const goBack=btn('‹ Раздачи',backToList,'subtle');
+    actions.append(external,goBack);
+    modal.append(status,files,actions);
+    focus(goBack);
+    async function load(){
+        try{
+            const torrent=await request('torrentFiles',{magnet:release.magnet});
+            if(!files.isConnected)return;
+            if(!torrent.files.length){status.textContent='В раздаче не найдено видео.';return;}
+            status.textContent=item.kind==='Сериал'?'Выберите серию':'Выберите файл';
+            const collator=new Intl.Collator('ru',{numeric:true});
+            const entries=torrent.files.slice().sort((a,b)=>collator.compare(a.path,b.path));
+            const groups=new Map();
+            for(const file of entries){
+                const name=file.path.split(/[\\/]/).pop();
+                const match=name.match(/(?:^|[^a-z0-9])S(\d{1,2})[. _-]*E(\d{1,3})(?!\d)/i);
+                const season=match?Number(match[1]):null;
+                const filename=match?'Серия '+Number(match[2]):name;
+                if(!groups.has(season))groups.set(season,[]);
+                groups.get(season).push({file,name,filename});
+            }
+            for(const [season,group] of groups){
+                if(item.kind==='Сериал')files.append(el('h3','section',season===null?'Файлы':'Сезон '+season));
+                for(const {file,name,filename} of group){
+                    const open=btn('',()=>{
+                        const page=item.url+'#torrent-'+torrent.hash+'-'+file.id;
+                        closeDialog();
+                        playLocalTorrent(item,page,item.title+' · '+filename,torrent.hash,file.id);
+                    },'option');
+                    open.append(el('strong','',filename),el('span','',[filename!==name?name:'',file.bytes>0?downloadSize(file.bytes):''].filter(Boolean).join(' · ')));
+                    files.append(open);
+                }
+            }
+            if(mode==='tv')focus(files.querySelector('button'));
+        }catch(e){
+            if(!files.isConnected)return;
+            status.textContent=e.message;
+            files.replaceChildren(btn('Повторить',()=>{files.replaceChildren();status.textContent='Получаю список файлов…';load();},'secondary section'));
+        }
+    }
+    load();
+}
+
+function playLocalTorrent(item,page,title,hash,index){
+    const source={type:'torrentLocal',label:'TorrServe',hash,index};
+    Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source]}),0,false);
 }

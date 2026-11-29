@@ -154,6 +154,13 @@ public class PlayerActivity extends Activity {
             accept(attempt,uri.toString(),"",new HashMap<>());
             return;
         }
+        if ("torrentLocal".equals(source.optString("type"))) {
+            String streamUrl = LocalTorrServe.stream(source.optString("hash"), source.optInt("index", -1));
+            toolbar(true);
+            if (streamUrl.isEmpty()) { status.setText("Файл раздачи недоступен"); return; }
+            accept(attempt, streamUrl, "", new HashMap<>());
+            return;
+        }
         String url=Catalog.https(source.optString("url"));
         if (url.isEmpty()) { toolbar(true); status.setText("Источник недоступен"); return; }
         if ("direct".equals(source.optString("type"))) {
