@@ -388,7 +388,7 @@ public class PlayerActivity extends Activity {
         playResolvedStream();
     }
     private void playResolvedStream() {
-        if(local){playNative();return;}
+        if (local || !external) { playNative(); return; }
         if (chooserOpened) return;
         Intent intent=new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(Uri.parse(stream),"video/*");

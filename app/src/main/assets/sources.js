@@ -194,15 +194,16 @@ function otherSites(external=false,reason=''){
     const list=el('div'),status=el('p','note'),done=btn('Закрыть',closeDialog,'subtle');
     const players=el('div','source-options'), retryList=el('div','wrap source-retries');
     const torrents=btn('Смотреть через торрент',()=>torrentDialog(item,releaseYear,hint),'secondary');
-    const extras=el('div','wrap source-extras');extras.append(torrents,done);
+    const extras=el('div','wrap source-extras');
+    extras.append(torrents,btn(external?'Встроенный плеер':'В другом плеере',()=>otherSites(!external),'subtle'),done);
     if(ctx){
         const heading=[item.title,hint.season?'Сезон '+hint.season:'',hint.episode?'Серия '+hint.episode:''].filter(Boolean).join(' · ');
         modal.append(el('p','',heading));
         if(reason)modal.append(el('p','note',reason));
-        if(external)modal.append(el('p','note','Для внешнего видеоплеера'));
         modal.append(players,list,status);
     }else if(movie || tmdb)modal.append(el('p','',item.title),players,list,status);
     else modal.append(list,status,players);
+    if(external)modal.append(el('p','note','Для внешнего видеоплеера'));
     modal.append(retryList,extras);
     status.setAttribute('role','status');
     const found=new Set([current]), shown=new Set([item.url]);
@@ -232,7 +233,7 @@ function otherSites(external=false,reason=''){
         const catalog=route.method==='detail'?sourceName(route.base):route.method==='vibix'?'Kinonox':'';
         const quality=external?'Качество выбирается во внешнем плеере':
             isWebsite(p) && p.type!=='widgetMenu' && p.label!=='Collaps'?'Качество в меню сайта':'';
-        b.append(el('span','',[catalog,isWebsite(p)?'Плеер сайта':'Внешний плеер при наличии',quality].filter(Boolean).join(' · ')));
+        b.append(el('span','',[catalog,isWebsite(p)?'Плеер сайта':external?'Внешний плеер':'Встроенный плеер',quality].filter(Boolean).join(' · ')));
         const note=editionNote(p);if(note)b.append(el('span','edition-note',note+' · полнота этой копии не проверена'));
         const firstWebsite=!isWebsite(p) && players.querySelector('[data-website=true]:not([data-previous])');
         if(previous)players.prepend(b);
