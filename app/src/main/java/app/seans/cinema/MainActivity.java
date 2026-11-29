@@ -49,7 +49,12 @@ public class MainActivity extends Activity {
     private int pendingImport;
     private static final int PICK_LOCAL_VIDEO=47;
     private void readLaunch(Intent intent) {
-        if (intent == null || intent.getStringExtra("page") == null || intent.getStringExtra("item") == null) return;
+        if (intent == null) return;
+        if (OfflineDownload.OPEN_DOWNLOADS.equals(intent.getAction())) {
+            pendingLaunch = "{\"section\":\"downloads\"}";
+            return;
+        }
+        if (intent.getStringExtra("page") == null || intent.getStringExtra("item") == null) return;
         try {
             pendingLaunch = new JSONObject().put("page", intent.getStringExtra("page"))
                     .put("item", new JSONObject(intent.getStringExtra("item"))).toString();
@@ -182,6 +187,12 @@ public class MainActivity extends Activity {
         }
     }
     final class Bridge {
+        @JavascriptInterface public void downloadNotificationSettings() {
+            runOnUiThread(() -> openSettings(OfflineDownload.settingsForNotifications(MainActivity.this)));
+        }
+        @JavascriptInterface public void downloadStorageSettings() {
+            runOnUiThread(() -> openSettings(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)));
+        }
         @JavascriptInterface public boolean isTelevision() {
             return getPackageManager().hasSystemFeature("android.software.leanback");
         }
@@ -432,6 +443,10 @@ public class MainActivity extends Activity {
     }
     private void localVideoError(String message) {
         android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
+    }
+    private void openSettings(Intent intent) {
+        try { startActivity(intent); }
+        catch (ActivityNotFoundException unavailable) { openApplicationSettings(); }
     }
     private void chooseLocalVideo() {
         if (getPackageManager().hasSystemFeature("android.software.leanback") && android.os.Build.VERSION.SDK_INT >= 33) {

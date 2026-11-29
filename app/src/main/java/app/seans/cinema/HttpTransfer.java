@@ -37,6 +37,10 @@ final class HttpTransfer {
         RestartRequired() { super("Сервер не подтвердил версию и диапазон недокачанного файла."); }
     }
 
+    static final class NoSpace extends IOException {
+        NoSpace() { super("Недостаточно места для загрузки."); }
+    }
+
     static Checkpoint transfer(URI source, File partial, Checkpoint previous, long maxBytes,
                                Progress progress) throws IOException {
         return transfer(source,partial,previous,maxBytes,progress,()->false);
@@ -69,7 +73,7 @@ final class HttpTransfer {
             long remaining = total - offset;
             long growth = Math.max(0, total - partial.length());
             if (partial.getParentFile().getUsableSpace() < growth)
-                throw new IOException("Недостаточно места для загрузки.");
+                throw new NoSpace();
             try (InputStream input = connection.getInputStream();
                  FileOutputStream output = new FileOutputStream(partial, true)) {
                 output.getChannel().truncate(offset);
