@@ -457,6 +457,25 @@ public class PlayerActivity extends Activity {
         audio.setOnClickListener(v->AudioMenu.nativeTracks(this,player));
         Button skip=button("+85 с");tools.addView(skip,tools.getChildCount()-1);
         skip.setOnClickListener(v->{if(player!=null)player.seekTo(Math.min(player.getCurrentPosition()+85000,Math.max(0,player.getDuration()-1000)));});
+        // A plain MP4 over HTTPS can be kept for offline viewing; HLS/DASH and site players cannot be saved this way.
+        if(!local && stream.startsWith("https://") && MimeTypes.VIDEO_MP4.equals(mime)){
+            Button save=button("Скачать");tools.addView(save,tools.getChildCount()-1);
+            save.setOnClickListener(v->{
+                save.setEnabled(false);
+                new Thread(()->{
+                    String message;
+                    try{
+                        JSONObject request=new JSONObject().put("action","start").put("url",stream)
+                                .put("title",detail.optString("title",item.optString("title"))).put("allowMetered",false)
+                                .put("item",item).put("page",detail.optString("page"));
+                        OfflineDownload.command(this,request);
+                        message="Добавлено в «Загрузки». Скачивание начнётся при подключении к Wi-Fi.";
+                    }catch(Exception e){message=e.getMessage()!=null?e.getMessage():"Не удалось добавить загрузку.";}
+                    String text=message;
+                    runOnUiThread(()->{save.setEnabled(true);android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show();});
+                }).start();
+            });
+        }
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility-> tools.setVisibility(visibility));
         DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(headers.getOrDefault("User-Agent",Catalog.UA))
                 .setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(18000);

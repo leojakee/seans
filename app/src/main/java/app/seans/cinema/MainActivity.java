@@ -104,8 +104,29 @@ public class MainActivity extends Activity {
         setContentView(surface);
         surface.requestApplyInsets();
         web.loadUrl(BASE + "index.html");
+        warnOldWebView();
     }
 
+    /** The interface needs Chrome 80+ syntax; an old system WebView shows a blank screen, so say why and how to fix it. */
+    private static final int MIN_WEBVIEW = 80;
+    private void warnOldWebView() {
+        android.content.pm.PackageInfo info = android.os.Build.VERSION.SDK_INT >= 26 ? WebView.getCurrentWebViewPackage() : null;
+        if (info == null || info.versionName == null) return;
+        int major;
+        try { major = Integer.parseInt(info.versionName.split("\\.")[0]); } catch (NumberFormatException e) { return; }
+        if (major >= MIN_WEBVIEW) return;
+        String pkg = info.packageName;
+        new AlertDialog.Builder(this).setTitle("Нужно обновить WebView")
+                .setMessage("Интерфейс «Сеанса» требует Android System WebView " + MIN_WEBVIEW + " или новее, на устройстве версия " + major
+                        + ". Обновите «" + pkg + "» в магазине приложений, иначе часть экранов может не открыться.")
+                .setPositiveButton("Обновить", (d, w) -> {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg))); }
+                    catch (ActivityNotFoundException e) {
+                        startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)));
+                    }
+                })
+                .setNegativeButton("Продолжить", null).show();
+    }
     final class Bridge {
         @JavascriptInterface public boolean isTelevision() {
             return getPackageManager().hasSystemFeature("android.software.leanback");
@@ -177,7 +198,7 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{
                 Uri uri=Uri.parse(raw);
                 boolean ownDownload = (getPackageName() + ".updates").equals(uri.getAuthority());
-                boolean readable = ownDownload ? uri.equals(OfflineDownload.videoUri(MainActivity.this))
+                boolean readable = ownDownload ? OfflineDownload.isOwnVideo(MainActivity.this,uri)
                         : getContentResolver().getPersistedUriPermissions().stream()
                                 .anyMatch(permission->permission.isReadPermission() && uri.equals(permission.getUri()));
                 if(!"content".equals(uri.getScheme()) || !readable){
@@ -275,9 +296,9 @@ public class MainActivity extends Activity {
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
                     else if (method.equals("offlineDownload")) {
                         if ("play".equals(a.optString("action"))) {
-                            Uri uri = OfflineDownload.videoUri(MainActivity.this);
+                            Uri uri = OfflineDownload.videoUri(MainActivity.this, a.optString("id"));
                             if (uri == null) throw new IOException("Видео ещё не скачано.");
-                            String title = OfflineDownload.title(MainActivity.this);
+                            String title = OfflineDownload.title(MainActivity.this, a.optString("id"));
                             runOnUiThread(() -> { if (!isDestroyed()) openLocalVideo(uri, title); });
                         }
                         result = OfflineDownload.command(MainActivity.this, a);

@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.work.Constraints;
+import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
@@ -20,167 +21,290 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-/** One offline download slot backed by WorkManager and a durable file checkpoint. */
+/**
+ * Offline downloads: a queue of HTTP files, each with its own WorkManager task and durable checkpoint.
+ * The first version kept a single slot in the root folder; it is migrated into the queue as the job "legacy".
+ */
 public final class OfflineDownload extends Worker {
-    private static final String WORK = "offline-video";
+    private static final String STORE = "offline-video";
     private static final String CHANNEL = "offline-downloads";
-    private static final int READY_NOTIFICATION = 37;
-    private static final long LIMIT = 4L * 1024 * 1024 * 1024;
+    private static final String WORK_PREFIX = "offline-video:";
+    private static final String LEGACY_WORK = "offline-video";
+    private static final long LIMIT = 8L * 1024 * 1024 * 1024;
+    private static final int MAX_JOBS = 50;
 
     public OfflineDownload(@NonNull Context context, @NonNull WorkerParameters parameters) {
         super(context, parameters);
     }
 
     private static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences(WORK, Context.MODE_PRIVATE);
+        return context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
     }
 
-    private static File folder(Context context) {
-        return new File(context.getFilesDir(), WORK);
+    private static File root(Context context) {
+        return new File(context.getFilesDir(), STORE);
     }
 
-    static File video(Context context) {
-        return new File(folder(context), "video.mp4");
+    private static File folder(Context context, JSONObject job) {
+        String sub = job.optString("folder");
+        return sub.isEmpty() ? root(context) : new File(root(context), sub);
     }
 
-    static String title(Context context) {
-        return prefs(context).getString("title", "Скачанное видео");
+    static File video(Context context, JSONObject job) {
+        return new File(folder(context, job), "video.mp4");
     }
 
-    static android.net.Uri videoUri(Context context) {
-        File file = video(context);
-        String key = prefs(context).getString("id", "");
-        if (!file.isFile() || key.isEmpty()) return null;
+    // ---- job list -------------------------------------------------------------------------------
+
+    private static synchronized JSONArray jobs(Context context) {
+        SharedPreferences state = prefs(context);
+        if (state.contains("url") && !state.contains("jobs")) migrateLegacy(context, state);
+        try { return new JSONArray(state.getString("jobs", "[]")); }
+        catch (JSONException e) { return new JSONArray(); }
+    }
+
+    private static void migrateLegacy(Context context, SharedPreferences state) {
+        try {
+            JSONObject job = new JSONObject().put("id", "legacy").put("folder", "")
+                    .put("url", state.getString("url", "")).put("title", state.getString("title", "Скачанное видео"))
+                    .put("unmetered", state.getBoolean("unmetered", true)).put("pause", state.getBoolean("pause", false))
+                    .put("bytes", state.getLong("bytes", 0)).put("total", state.getLong("total", 0))
+                    .put("error", state.getString("error", "")).put("restartRequired", state.getBoolean("restartRequired", false))
+                    .put("key", state.getString("id", UUID.randomUUID().toString())).put("created", 0);
+            state.edit().clear().putString("jobs", new JSONArray().put(job).toString()).commit();
+        } catch (JSONException ignored) { }
+    }
+
+    private static synchronized void save(Context context, JSONArray list) throws IOException {
+        if (!prefs(context).edit().putString("jobs", list.toString()).commit())
+            throw new IOException("Не удалось сохранить состояние загрузок.");
+    }
+
+    private static JSONObject find(JSONArray list, String id) {
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject job = list.optJSONObject(i);
+            if (job != null && id.equals(job.optString("id"))) return job;
+        }
+        return null;
+    }
+
+    /** Applies a change to one job and stores the list; returns the updated job or null when it is gone. */
+    private interface Change { void apply(JSONObject job) throws JSONException; }
+    private static synchronized JSONObject update(Context context, String id, Change change) throws IOException {
+        JSONArray list = jobs(context);
+        JSONObject job = find(list, id);
+        if (job == null) return null;
+        try { change.apply(job); } catch (JSONException e) { throw new IOException(e.getMessage()); }
+        save(context, list);
+        return job;
+    }
+
+    // ---- public helpers ---------------------------------------------------------------------------
+
+    static android.net.Uri videoUri(Context context, String id) {
+        JSONObject job = find(jobs(context), id);
+        if (job == null) return null;
+        File file = video(context, job);
+        if (!file.isFile()) return null;
         return androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".updates", file)
-                .buildUpon().appendQueryParameter("download", key).build();
+                .buildUpon().appendQueryParameter("download", job.optString("key")).build();
     }
 
-    private static WorkInfo active(Context context) throws Exception {
-        List<WorkInfo> work = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK)
-                .get(5, TimeUnit.SECONDS);
+    static String title(Context context, String id) {
+        JSONObject job = find(jobs(context), id);
+        return job == null ? "Скачанное видео" : job.optString("title", "Скачанное видео");
+    }
+
+    /** True when the content URI points at one of the finished downloads (used to reopen them from history). */
+    static boolean isOwnVideo(Context context, android.net.Uri uri) {
+        JSONArray list = jobs(context);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject job = list.optJSONObject(i);
+            if (job != null && uri.equals(videoUri(context, job.optString("id")))) return true;
+        }
+        return false;
+    }
+
+    // ---- commands from the page ---------------------------------------------------------------------
+
+    private static String workName(String id) { return "legacy".equals(id) ? LEGACY_WORK : WORK_PREFIX + id; }
+
+    private static WorkInfo active(Context context, String id) throws Exception {
+        List<WorkInfo> work = WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName(id)).get(5, TimeUnit.SECONDS);
         for (WorkInfo candidate : work) if (!candidate.getState().isFinished()) return candidate;
         return null;
     }
 
-    static synchronized JSONObject command(Context context, JSONObject input) throws Exception {
-        SharedPreferences state = prefs(context);
-        WorkInfo work = active(context);
+    static JSONObject command(Context context, JSONObject input) throws Exception {
         String action = input.optString("action");
+        String id = input.optString("id");
         switch (action) {
-            case "start":
-                if (work != null || state.contains("url")) throw new IOException("Сначала удалите текущую загрузку.");
-                String url = input.getString("url").trim();
-                if (url.length() > 8192) throw new IOException("Ссылка слишком длинная.");
-                URI source = URI.create(url);
-                if (!"https".equalsIgnoreCase(source.getScheme()) || source.getHost() == null
-                        || source.getUserInfo() != null || source.getFragment() != null)
-                    throw new IOException("Вставьте прямую HTTPS-ссылку на MP4.");
-                boolean unmetered = !input.optBoolean("allowMetered");
-                String title = input.optString("title").trim();
-                if (title.length() > 120) throw new IOException("Название должно быть не длиннее 120 символов.");
-                if (title.isEmpty()) title = "Скачанное видео";
-                enqueue(context, state.edit().putString("url", url).putString("title", title).putBoolean("unmetered", unmetered)
-                        .putString("id", java.util.UUID.randomUUID().toString()), unmetered);
+            case "start": id = start(context, input); break;
+            case "pause": {
+                WorkInfo work = active(context, id);
+                update(context, id, job -> job.put("pause", true));
+                if (work != null && work.getState() == WorkInfo.State.ENQUEUED)
+                    WorkManager.getInstance(context).cancelWorkById(work.getId()).getResult().get(5, TimeUnit.SECONDS);
                 break;
-            case "pause":
-                if (work != null) {
-                    persist(state.edit().putBoolean("pause", true));
-                    if (work.getState() == WorkInfo.State.ENQUEUED) {
-                        WorkManager.getInstance(context).cancelWorkById(work.getId())
-                                .getResult().get(5, TimeUnit.SECONDS);
-                    }
-                }
+            }
+            case "resume": {
+                JSONObject job = find(jobs(context), id);
+                if (job != null && active(context, id) == null && !video(context, job).isFile() && !job.optBoolean("restartRequired"))
+                    enqueue(context, id, job.optBoolean("unmetered", true));
                 break;
-            case "resume":
-                if (work == null && state.contains("url") && !video(context).isFile()
-                        && !state.getBoolean("restartRequired", false))
-                    enqueue(context, state.edit(), state.getBoolean("unmetered", true));
-                break;
-            case "restart":
-                if (work != null || !state.getBoolean("restartRequired", false))
+            }
+            case "restart": {
+                JSONObject job = find(jobs(context), id);
+                if (job == null || active(context, id) != null || !job.optBoolean("restartRequired"))
                     throw new IOException("Загрузка сейчас не требует перезапуска.");
-                new HttpDownloadFile(folder(context).toPath()).delete();
-                enqueue(context, state.edit().remove("bytes").remove("total").remove("restartRequired")
-                        .putString("id", java.util.UUID.randomUUID().toString()), state.getBoolean("unmetered", true));
+                new HttpDownloadFile(folder(context, job).toPath()).delete();
+                update(context, id, j -> j.put("bytes", 0).put("total", 0).put("restartRequired", false).put("key", UUID.randomUUID().toString()));
+                enqueue(context, id, job.optBoolean("unmetered", true));
                 break;
-            case "delete":
-                if (work != null) throw new IOException("Сначала дождитесь паузы загрузки.");
-                new HttpDownloadFile(folder(context).toPath()).delete();
-                persist(state.edit().clear());
+            }
+            case "delete": {
+                JSONObject job = find(jobs(context), id);
+                if (job == null) break;
+                WorkInfo work = active(context, id);
+                if (work != null) {
+                    update(context, id, j -> j.put("pause", true));
+                    WorkManager.getInstance(context).cancelUniqueWork(workName(id)).getResult().get(5, TimeUnit.SECONDS);
+                }
+                new HttpDownloadFile(folder(context, job).toPath()).delete();
+                if (!job.optString("folder").isEmpty()) {
+                    File dir = folder(context, job);
+                    File[] rest = dir.listFiles();
+                    if (rest != null) for (File f : rest) f.delete();
+                    dir.delete();
+                }
+                synchronized (OfflineDownload.class) {
+                    JSONArray list = jobs(context), kept = new JSONArray();
+                    for (int i = 0; i < list.length(); i++) {
+                        JSONObject other = list.optJSONObject(i);
+                        if (other != null && !id.equals(other.optString("id"))) kept.put(other);
+                    }
+                    save(context, kept);
+                }
                 NotificationManager notifications = context.getSystemService(NotificationManager.class);
-                if (notifications != null) notifications.cancel(READY_NOTIFICATION);
+                if (notifications != null) notifications.cancel(id.hashCode());
                 break;
+            }
         }
-        work = active(context);
-        String phase = !state.contains("url") ? "empty" : video(context).isFile() ? "ready"
-                : work == null ? state.getBoolean("restartRequired", false) ? "restart"
-                        : state.contains("error") ? "error" : "paused"
-                : state.getBoolean("pause", false) ? "pausing"
-                : work.getState() == WorkInfo.State.RUNNING ? "running" : "waiting";
-        long size = "ready".equals(phase) ? video(context).length() : 0;
-        return new JSONObject().put("phase", phase).put("title", title(context))
-                .put("bytes", size > 0 ? size : state.getLong("bytes", 0))
-                .put("total", size > 0 ? size : state.getLong("total", 0)).put("error", state.getString("error", ""))
-                .put("unmetered", state.getBoolean("unmetered", true));
+        return snapshot(context).put("started", "start".equals(action) ? id : "");
     }
 
-    private static void enqueue(Context context, SharedPreferences.Editor editor, boolean unmetered) throws Exception {
-        persist(editor.putBoolean("pause", false).remove("error"));
+    private static String start(Context context, JSONObject input) throws Exception {
+        String url = input.optString("url").trim();
+        if (url.length() > 8192) throw new IOException("Ссылка слишком длинная.");
+        URI source;
+        try { source = URI.create(url); } catch (IllegalArgumentException e) { throw new IOException("Вставьте прямую HTTPS-ссылку на MP4."); }
+        if (!"https".equalsIgnoreCase(source.getScheme()) || source.getHost() == null || source.getUserInfo() != null || source.getFragment() != null)
+            throw new IOException("Вставьте прямую HTTPS-ссылку на MP4.");
+        String title = input.optString("title").trim();
+        if (title.length() > 120) title = title.substring(0, 120);
+        if (title.isEmpty()) title = "Скачанное видео";
+        boolean unmetered = !input.optBoolean("allowMetered");
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        synchronized (OfflineDownload.class) {
+            JSONArray list = jobs(context);
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject other = list.optJSONObject(i);
+                if (other != null && url.equals(other.optString("url"))) throw new IOException("Это видео уже есть в загрузках.");
+            }
+            if (list.length() >= MAX_JOBS) throw new IOException("В загрузках уже " + MAX_JOBS + " файлов. Удалите ненужные.");
+            JSONObject job = new JSONObject().put("id", id).put("folder", "jobs/" + id).put("url", url).put("title", title)
+                    .put("unmetered", unmetered).put("pause", false).put("bytes", 0).put("total", 0).put("error", "")
+                    .put("restartRequired", false).put("key", UUID.randomUUID().toString()).put("created", System.currentTimeMillis());
+            JSONObject item = input.optJSONObject("item");
+            if (item != null) job.put("item", item).put("page", input.optString("page"));
+            list.put(job);
+            save(context, list);
+        }
+        long free = context.getFilesDir().getUsableSpace();
+        if (free < 500L * 1024 * 1024) update(context, id, j -> j.put("error", "Мало свободного места: " + free / 1048576 + " МБ."));
+        enqueue(context, id, unmetered);
+        return id;
+    }
+
+    /** All jobs with their visible phase, newest first. */
+    static JSONObject snapshot(Context context) throws Exception {
+        JSONArray list = jobs(context), out = new JSONArray();
+        for (int i = list.length() - 1; i >= 0; i--) {
+            JSONObject job = list.optJSONObject(i);
+            if (job == null) continue;
+            String id = job.optString("id");
+            WorkInfo work = active(context, id);
+            File file = video(context, job);
+            String phase = file.isFile() ? "ready"
+                    : work == null ? job.optBoolean("restartRequired") ? "restart" : !job.optString("error").isEmpty() ? "error" : "paused"
+                    : job.optBoolean("pause") ? "pausing" : work.getState() == WorkInfo.State.RUNNING ? "running" : "waiting";
+            long size = file.isFile() ? file.length() : 0;
+            JSONObject row = new JSONObject().put("id", id).put("phase", phase).put("title", job.optString("title"))
+                    .put("bytes", size > 0 ? size : job.optLong("bytes")).put("total", size > 0 ? size : job.optLong("total"))
+                    .put("error", job.optString("error")).put("unmetered", job.optBoolean("unmetered", true))
+                    .put("created", job.optLong("created"));
+            if (job.has("item")) row.put("item", job.optJSONObject("item")).put("page", job.optString("page"));
+            out.put(row);
+        }
+        return new JSONObject().put("jobs", out).put("free", context.getFilesDir().getUsableSpace());
+    }
+
+    private static void enqueue(Context context, String id, boolean unmetered) throws Exception {
+        update(context, id, job -> job.put("pause", false).put("error", ""));
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(OfflineDownload.class)
-                .setConstraints(new Constraints.Builder().setRequiredNetworkType(unmetered ? NetworkType.UNMETERED : NetworkType.CONNECTED).build())
+                .setInputData(new Data.Builder().putString("id", id).build())
+                .setConstraints(new Constraints.Builder().setRequiredNetworkType(unmetered ? NetworkType.UNMETERED : NetworkType.CONNECTED)
+                        .setRequiresStorageNotLow(true).build())
                 .build();
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.KEEP, request)
                 .getResult().get(5, TimeUnit.SECONDS);
     }
 
-    private static void persist(SharedPreferences.Editor editor) throws IOException {
-        if (!editor.commit()) throw new IOException("Не удалось сохранить состояние загрузки.");
-    }
-
-    private static void notifyReady(Context context) {
+    private static void notifyReady(Context context, String id, String title) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()) return;
-        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Загрузки",
-                NotificationManager.IMPORTANCE_DEFAULT));
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL, "Загрузки", NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification notification = new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("Видео скачано")
-                .setContentText("Откройте «Избранное», чтобы смотреть без интернета.")
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build();
-        try { notifications.notify(READY_NOTIFICATION, notification); }
+                .setContentTitle("Скачано: " + title)
+                .setContentText("Смотрите без интернета в разделе «Загрузки».")
+                .setContentIntent(open).setAutoCancel(true).build();
+        try { notifications.notify(id.hashCode(), notification); }
         catch (SecurityException ignored) { /* Notification permission can change after the check. */ }
     }
 
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
-        SharedPreferences state = prefs(context);
-        String url = state.getString("url", "");
-        if (isStopped() || url.isEmpty() || state.getBoolean("pause", false)) return Result.success();
+        String id = getInputData().getString("id");
+        if (id == null) id = "legacy"; // A task queued by the single-slot version before the update.
+        JSONObject job = find(jobs(context), id);
+        if (isStopped() || job == null || job.optBoolean("pause")) return Result.success();
+        String jobId = id;
         try {
-            HttpTransfer.Checkpoint result = new HttpDownloadFile(folder(context).toPath())
-                    .run(URI.create(url), LIMIT, checkpoint -> {
+            HttpTransfer.Checkpoint result = new HttpDownloadFile(folder(context, job).toPath())
+                    .run(URI.create(job.getString("url")), LIMIT, checkpoint -> {
                         if (isStopped()) return false;
-                        persist(state.edit().putLong("bytes", checkpoint.bytes).putLong("total", checkpoint.total));
-                        return !isStopped() && !state.getBoolean("pause", false);
+                        JSONObject now = update(context, jobId, j -> j.put("bytes", checkpoint.bytes).put("total", checkpoint.total));
+                        return now != null && !isStopped() && !now.optBoolean("pause");
                     });
-            persist(state.edit().putLong("bytes", result.bytes).putLong("total", result.total).remove("error"));
-            if (!isStopped() && result.bytes == result.total) notifyReady(context);
+            JSONObject now = update(context, jobId, j -> j.put("bytes", result.bytes).put("total", result.total).put("error", ""));
+            if (now != null && !isStopped() && result.bytes == result.total) notifyReady(context, jobId, now.optString("title"));
             return Result.success();
         } catch (HttpTransfer.RestartRequired e) {
-            if (!isStopped()) state.edit().putString("error", e.getMessage())
-                    .putBoolean("restartRequired", true).commit();
+            if (!isStopped()) try { update(context, jobId, j -> j.put("error", e.getMessage()).put("restartRequired", true)); } catch (IOException ignored) { }
             return Result.failure();
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
-        } catch (IOException | IllegalArgumentException e) {
-            if (!isStopped()) state.edit().putString("error", e.getMessage()).commit();
+        } catch (IOException | IllegalArgumentException | JSONException e) {
+            if (!isStopped()) try { update(context, jobId, j -> j.put("error", String.valueOf(e.getMessage()))); } catch (IOException ignored) { }
             return Result.failure();
         }
     }
