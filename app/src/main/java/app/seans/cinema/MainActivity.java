@@ -36,6 +36,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private boolean tvMode;
     private volatile String pendingLaunch;
+    private int pendingImport;
+    private static final int PICK_LOCAL_VIDEO=47;
     private void readLaunch(Intent intent) {
         if (intent == null || intent.getStringExtra("page") == null || intent.getStringExtra("item") == null) return;
         try {
@@ -154,12 +156,34 @@ public class MainActivity extends Activity {
                 try { startActivity(Intent.createChooser(send,title)); } catch (android.content.ActivityNotFoundException ignored) { }
             });
         }
-        @JavascriptInterface public void pickImport() {
+        @JavascriptInterface public void pickImport(int token) {
             runOnUiThread(() -> {
+                pendingImport=token;
                 Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 try { startActivityForResult(pick,45); } catch (android.content.ActivityNotFoundException e) {
-                    web.evaluateJavascript("window.importResult && importResult('', 'На устройстве нет выбора файлов. Вставьте текст вручную.')",null);
+                    web.evaluateJavascript("window.finishFileImport && finishFileImport("+token+",'', 'На устройстве нет выбора файлов. Вставьте текст вручную.')",null);
                 }
+            });
+        }
+        @JavascriptInterface public void pickLocalVideo() {
+            runOnUiThread(()->{
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*");
+                try { startActivityForResult(pick,PICK_LOCAL_VIDEO); }
+                catch (ActivityNotFoundException e) { localVideoError("На устройстве нет выбора видеофайлов."); }
+            });
+        }
+        @JavascriptInterface public void resumeLocalVideo(String raw,String title) {
+            runOnUiThread(()->{
+                Uri uri=Uri.parse(raw);
+                boolean ownDownload = (getPackageName() + ".updates").equals(uri.getAuthority());
+                boolean readable = ownDownload ? uri.equals(OfflineDownload.videoUri(MainActivity.this))
+                        : getContentResolver().getPersistedUriPermissions().stream()
+                                .anyMatch(permission->permission.isReadPermission() && uri.equals(permission.getUri()));
+                if(!"content".equals(uri.getScheme()) || !readable){
+                    localVideoError("Доступ к файлу утрачен. Откройте видео с устройства снова.");
+                    return;
+                }
+                openLocalVideo(uri,title);
             });
         }
         /** A title opened from the Android TV "Play next" row, handed to the page once. */
@@ -245,6 +269,16 @@ public class MainActivity extends Activity {
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
+                    else if (method.equals("offlineDownload")) {
+                        if ("play".equals(a.optString("action"))) {
+                            Uri uri = OfflineDownload.videoUri(MainActivity.this);
+                            if (uri == null) throw new IOException("Видео ещё не скачано.");
+                            runOnUiThread(() -> { if (!isDestroyed()) openLocalVideo(uri, "Скачанное видео"); });
+                        }
+                        result = OfflineDownload.command(MainActivity.this, a);
+                    }
+                    else if (method.equals("releaseHistory")) result = Updater.history(MainActivity.this,a.getInt("page"));
+                    else if (method.equals("saveRelease")) { Updater.saveRelease(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else if (method.equals("install")) { Updater.install(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else result = Catalog.list(a.optString("mirror",mirror()),a.optString("page"),a.optString("query"));
                 } catch (Exception e) {
@@ -319,8 +353,43 @@ public class MainActivity extends Activity {
                     .setPositiveButton("Закрыть",null).show();
         }
     }
+    private void localVideoError(String message) {
+        android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
+    }
+    private void openLocalVideo(Uri uri,String title) {
+        if(!"content".equals(uri.getScheme())){localVideoError("Выберите видеофайл с устройства.");return;}
+        try {
+            JSONObject item=new JSONObject().put("url",uri.toString()).put("title",title).put("kind","Видео");
+            JSONObject source=new JSONObject().put("url",uri.toString()).put("type","local").put("label","Файл на устройстве");
+            JSONObject detail=new JSONObject().put("page",uri.toString()).put("title",title)
+                    .put("players",new org.json.JSONArray().put(source));
+            Intent intent=new Intent(this,PlayerActivity.class).setData(uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.putExtra("tv",tvMode).putExtra("item",item.toString()).putExtra("detail",detail.toString())
+                    .putExtra("local",true);
+            startActivityForResult(intent,42);
+        } catch (org.json.JSONException | SecurityException e) {
+            localVideoError("Не удалось открыть файл.");
+        }
+    }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==PICK_LOCAL_VIDEO){
+            if(resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+            Uri uri=data.getData();
+            if(!"content".equals(uri.getScheme())){localVideoError("Выберите видеофайл с устройства.");return;}
+            try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (SecurityException ignored) { /* The picker can give a temporary grant only. */ }
+            details.execute(()->{
+                String title="Видео с устройства";
+                String[] columns={android.provider.OpenableColumns.DISPLAY_NAME};
+                try(android.database.Cursor row=getContentResolver().query(uri,columns,null,null,null)){
+                    if(row!=null && row.moveToFirst() && !row.isNull(0)) title=row.getString(0);
+                }catch(RuntimeException ignored){}
+                String displayName=title;
+                runOnUiThread(()->{if(!isFinishing() && !isDestroyed())openLocalVideo(uri,displayName);});
+            });
+            return;
+        }
         if(requestCode==TORRSERVE_INSTALL_PERMISSION){
             if(torrServeApk!=null && getPackageManager().canRequestPackageInstalls())installTorrServe();
             return;
@@ -333,11 +402,21 @@ public class MainActivity extends Activity {
                 web.evaluateJavascript("window.voiceResult && voiceResult(" + JSONObject.quote(heard.get(0)) + ")", null);
         }
         else if (requestCode==45 && resultCode==RESULT_OK && data!=null && data.getData()!=null) {
-            String text = "";
-            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
-                byte[] bytes = in.readNBytes(2_000_000); text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-            } catch (Exception ignored) { }
-            web.evaluateJavascript("window.importResult && importResult(" + JSONObject.quote(text) + ",'')", null);
+            Uri uri = data.getData();
+            int token = pendingImport;
+            network.execute(()->{
+                String text = "", error = "";
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in==null) throw new IOException("Файл недоступен.");
+                    text=StreamIo.readUtf8(in,2_000_000);
+                } catch (StreamIo.LimitExceededException e) {
+                    error="Файл избранного слишком большой. Максимум 2 МБ.";
+                } catch (IOException | SecurityException e) {
+                    error="Не удалось прочитать файл избранного.";
+                }
+                String script="window.finishFileImport && finishFileImport("+token+","+JSONObject.quote(text)+","+JSONObject.quote(error)+")";
+                runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript(script,null);});
+            });
         }
         else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextEpisode",false))
             web.evaluateJavascript("window.playNextEpisode && playNextEpisode()",null);

@@ -82,24 +82,31 @@ function settings() {
 function showSettings() {
     const page=el('section','settings-page');
     root.replaceChildren(page);
-    const heading=el('div','settings-heading');
-    heading.append(el('h1','','Настройки'),btn('‹ Назад',()=>back(),'subtle'));
-    const updateLabel=()=> 'Обновления'+(updateInfo?.newer?' · доступна '+updateInfo.latest:'');
-    const updates=btn(updateLabel(),updateDialog,'secondary section');
-    page.append(heading,SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
+    const available=()=>updateInfo?.newer?updateInfo.latest:'';
+    page.append(el('h1','','Настройки'),SeansUI.settings({tv:mode==='tv',maximum:Cinema.maximumQuality(),sites:searchSites().length,
         changeMode:()=>modePicker(false),changeSites:manageSearchSites,setMaximum:value=>Cinema.setMaximumQuality(value),tiles:tileLabel(),changeTiles:()=>tilesDialog(),
-        betaUpdates:Cinema.betaUpdates(),setBetaUpdates:value=>{
-            Cinema.setBetaUpdates(value);updateInfo=null;updates.textContent=updateLabel();
-            checkUpdate(true).then(()=>{if(updates.isConnected)updates.textContent=updateLabel();}).catch(()=>{});
-        }}),
-        updates,
-        btn('ПоискКино · '+(Cinema.metadataEnabled()?'подключён':'подключить'),metadataSettings,'secondary section'),
-        btn('Новые серии в избранном · '+(Cinema.episodeAlerts()?'уведомлять':'выключено'),()=>{Cinema.setEpisodeAlerts(!Cinema.episodeAlerts());settings();},'secondary section'),
-        el('h3','section','Основной каталог'),
-        el('p','note',Cinema.tmdbEnabled()?'Резервный каталог для полки «Новое». Поиск использует все включённые источники.':
-            'Сайт, из которого заполняется полка «Новое в каталоге». Поиск использует все включённые источники.'));
+        alerts:Cinema.episodeAlerts(),setAlerts:value=>Cinema.setEpisodeAlerts(value),openUpdates:updateDialog,available:available(),
+        openMetadata:metadataSettings,metadataConnected:Cinema.metadataEnabled(),openCatalog:catalogSettings,
+        betaUpdates:Cinema.betaUpdates(),setBetaUpdates:async value=>{
+            Cinema.setBetaUpdates(value);updateInfo=null;
+            try{await checkUpdate(true);}catch(_){}
+            return Cinema.betaUpdates()===value?available():null;
+        }}));
+    if(Cinema.tmdbEnabled()){
+        const credits=el('section','section');
+        const logo=img('https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg');
+        logo.width=86;logo.alt='TMDB';
+        credits.append(el('h3','','О приложении'),logo,el('p','note','This product uses the TMDB API but is not endorsed or certified by TMDB.'));
+        page.append(credits);
+    }
+    if(mode==='tv')focus(page.querySelector('.mui-settings button'));
+}
+function catalogSettings(){
+    beginDialog('catalog-settings','Основной каталог');
+    modal.append(el('p','note',Cinema.tmdbEnabled()?'Резервный каталог для полки «Новое».':
+        'Сайт, из которого заполняется полка «Новое в каталоге». Поиск использует все включённые источники.'));
     const input=el('input','address');input.type='url';input.setAttribute('aria-label','Адрес зеркала');input.value=mirror;
-    const info=el('p','note');
+    const info=el('p','note');info.setAttribute('role','status');
     const save=btn('Проверить и сохранить',async()=>{
         let address;
         try {
@@ -140,15 +147,7 @@ function showSettings() {
         scan.disabled=false;
     });
     const actions=el('div','wrap');actions.append(save,scan);
-    page.append(input,actions,info,summary,checked);
-    if(Cinema.tmdbEnabled()){
-        const credits=el('section','section');
-        const logo=img('https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg');
-        logo.width=86;logo.alt='TMDB';
-        credits.append(el('h3','','О приложении'),logo,el('p','note','This product uses the TMDB API but is not endorsed or certified by TMDB.'));
-        page.append(credits);
-    }
-    if(mode==='tv')focus(page.querySelector('.mui-settings button'));
+    modal.append(input,actions,info,summary,checked);focus(save);
 }
 function metadataSettings(){
     beginDialog('metadata-settings','ПоискКино');
@@ -192,8 +191,10 @@ function otherSites(external=false,reason=''){
         {season:partNumber(seasons.find(s=>s.url===sectionPage)),episode:partNumber(episodes.find(e=>e.url===activeEpisode))};
     const suggested=ctx && sourcePreferences(ctx).suggestion;
     beginDialog('other-sites',ctx?'Выберите озвучку':movie || tmdb?'Выберите источник':item.title);
-    const list=el('div'),status=el('p','note section'),done=btn('Закрыть',closeDialog,'subtle');
-    const players=el('div'), torrents=btn('Смотреть через торрент',()=>torrentDialog(item,releaseYear,hint),'option');
+    const list=el('div'),status=el('p','note'),done=btn('Закрыть',closeDialog,'subtle');
+    const players=el('div','source-options'), retryList=el('div','wrap source-retries');
+    const torrents=btn('Смотреть через торрент',()=>torrentDialog(item,releaseYear,hint),'secondary');
+    const extras=el('div','wrap source-extras');extras.append(torrents,done);
     if(ctx){
         const heading=[item.title,hint.season?'Сезон '+hint.season:'',hint.episode?'Серия '+hint.episode:''].filter(Boolean).join(' · ');
         modal.append(el('p','',heading));
@@ -202,7 +203,8 @@ function otherSites(external=false,reason=''){
         modal.append(players,list,status);
     }else if(movie || tmdb)modal.append(el('p','',item.title),players,list,status);
     else modal.append(list,status,players);
-    modal.append(torrents,done);
+    modal.append(retryList,extras);
+    status.setAttribute('role','status');
     const found=new Set([current]), shown=new Set([item.url]);
     const checkedPlayers=new Set();
     let pendingPlayers=0,scanning=true;
@@ -224,13 +226,18 @@ function otherSites(external=false,reason=''){
             Cinema.play(JSON.stringify(item),JSON.stringify(data),0,external);
         },'option');
         b.dataset.route=key;b.dataset.provider=p.label;
+        b.dataset.website=String(isWebsite(p));
+        if(previous)b.dataset.previous='';
         b.append(el('strong','',p.label+(previous?' · прошлый выбор':'')));
         const catalog=route.method==='detail'?sourceName(route.base):route.method==='vibix'?'Kinonox':'';
         const quality=external?'Качество выбирается во внешнем плеере':
             isWebsite(p) && p.type!=='widgetMenu' && p.label!=='Collaps'?'Качество в меню сайта':'';
         b.append(el('span','',[catalog,isWebsite(p)?'Плеер сайта':'Внешний плеер при наличии',quality].filter(Boolean).join(' · ')));
         const note=editionNote(p);if(note)b.append(el('span','edition-note',note+' · полнота этой копии не проверена'));
-        if(previous)players.prepend(b);else players.append(b);
+        const firstWebsite=!isWebsite(p) && players.querySelector('[data-website=true]:not([data-previous])');
+        if(previous)players.prepend(b);
+        else if(firstWebsite)firstWebsite.before(b);
+        else players.append(b);
         if(mode==='tv' && document.activeElement===done && players.querySelectorAll('[data-route]').length===1)focus(b);
     }
     function checkCatalog(candidate){
@@ -253,7 +260,7 @@ function otherSites(external=false,reason=''){
     }
     function catalogRetry(candidate){
         const b=btn(sourceName(candidate.url)+' · повторить',()=>{b.remove();checkCatalog(candidate);},'chip');
-        list.append(b);
+        retryList.append(b);
     }
     function checkPlayer(provider,args){
         if(item.kind==='Сериал' && !ctx)return;
@@ -284,7 +291,10 @@ function otherSites(external=false,reason=''){
                 placeholder.replaceChildren(button);
             }catch(e){
                 if(placeholder.isConnected){
-                    const retry=btn(provider+' · повторить',load,'chip');retry.title=e.message;placeholder.replaceChildren(retry);
+                    const retry=btn(provider+' · повторить',()=>{
+                        retry.remove();players.append(placeholder);load();
+                    },'chip');retry.title=e.message;
+                    placeholder.remove();retryList.append(retry);
                 }
             }finally{pendingPlayers--;updateCount();}
         }
@@ -341,7 +351,12 @@ function otherSites(external=false,reason=''){
             status.replaceChildren();
             if(pending){status.textContent='Проверяю каталоги · осталось '+pending;return;}
             if(!ctx && found.size===1)status.append(el('span','','В других проверенных каталогах совпадений нет. '));
-            if(failed.length)status.append(btn('Повторить для недоступных · '+failed.length,()=>scan(failed.splice(0)),'chip'));
+            const previousRetry=retryList.querySelector('[data-catalog-retry]');
+            if(previousRetry)previousRetry.remove();
+            if(failed.length){
+                const retry=btn('Повторить для недоступных · '+failed.length,()=>{retry.remove();scan(failed.splice(0));},'chip');
+                retry.dataset.catalogRetry='';retryList.append(retry);
+            }
         }
         refresh();for(const site of sites){
             titlesAt(site,item.title).then(data=>{

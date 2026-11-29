@@ -111,7 +111,7 @@ function showFeed(category,token){
     const cleanup=setInterval(()=>{if(!host.isConnected){feed.listeners.delete(render);clearInterval(cleanup);}},2000);
 }
 // A home-screen shelf filled from the feed as sites answer.
-function feedShelf(category,title){
+function feedShelf(category,title,excluded=new Set()){
     const feed=feedFor(category);
     const initialSlots=8, limit=24;
     const host=SeansUI.grid([],initialSlots);
@@ -123,10 +123,12 @@ function feedShelf(category,title){
         if(!host.isConnected){if(attached)feed.listeners.delete(render);return;}
         attached=true;
         for(const group of feedGroups(feed)){
+            if(excluded.has(group.key))continue;
             if(visible.size<limit || visible.has(group.key))visible.set(group.key,group);
         }
         const loading=feedBusy(feed) || feed.sites.some(s=>!s.started && !s.done);
-        SeansUI.updateGrid(host,feedEntries([...visible.values()]),loading?Math.max(0,initialSlots-visible.size):0);
+        const entries=feedEntries([...visible.values()]).map(entry=>({...entry,meta:meta(entry.item)}));
+        SeansUI.updateGrid(host,entries,loading?Math.max(0,initialSlots-visible.size):0);
         block.hidden=!visible.size && !loading;
         settleFocus();
     }

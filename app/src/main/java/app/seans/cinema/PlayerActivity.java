@@ -38,6 +38,7 @@ import androidx.media3.common.Player;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
@@ -63,6 +64,7 @@ public class PlayerActivity extends Activity {
     private JSONObject item, detail;
     private JSONArray sources;
     private int selected, generation;
+    private boolean local;
     private boolean external, started, completed, resumePlay, foreground, chooserOpened;
     private boolean webPlaybackActivated, collapsPlayback, vibixStarted, webFailed;
     private final Runnable hideWebTools = () -> {
@@ -80,6 +82,7 @@ public class PlayerActivity extends Activity {
     };
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        local=getIntent().getBooleanExtra("local",false);
         if (getIntent().getBooleanExtra("tv",false)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
@@ -108,6 +111,7 @@ public class PlayerActivity extends Activity {
         status.setPadding(dp(8),0,dp(6),0);
         tools.addView(status,new LinearLayout.LayoutParams(0,-2,1));
         Button source = button("Источник"); source.setOnClickListener(v -> chooseSource()); tools.addView(source);
+        if(local)source.setVisibility(View.GONE);
         screen.addView(tools,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         status.setText(showStatus ? "Открываю плеер…" : detail.optString("title"));
     }
@@ -144,6 +148,12 @@ public class PlayerActivity extends Activity {
         final int attempt=++generation;
         JSONObject source=sources.optJSONObject(selected);
         if (source==null) { finish(); return; }
+        if(local){
+            Uri uri=getIntent().getData();
+            if(uri==null || !"content".equals(uri.getScheme())){finish();return;}
+            accept(attempt,uri.toString(),"",new HashMap<>());
+            return;
+        }
         String url=Catalog.https(source.optString("url"));
         if (url.isEmpty()) { toolbar(true); status.setText("Источник недоступен"); return; }
         if ("direct".equals(source.optString("type"))) {
@@ -378,6 +388,7 @@ public class PlayerActivity extends Activity {
         playResolvedStream();
     }
     private void playResolvedStream() {
+        if(local){playNative();return;}
         if (chooserOpened) return;
         Intent intent=new Intent(Intent.ACTION_VIEW);
         intent.setDataAndType(Uri.parse(stream),"video/*");
@@ -422,6 +433,7 @@ public class PlayerActivity extends Activity {
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         toolbar(false);
         Button resolution=button("Качество");tools.addView(resolution,tools.getChildCount()-1);
+        if(local)resolution.setVisibility(View.GONE);
         resolution.setOnClickListener(v->nativeQuality(true));
         Button audio=button("Озвучка");tools.addView(audio,tools.getChildCount()-1);
         audio.setOnClickListener(v->AudioMenu.nativeTracks(this,player));
@@ -430,14 +442,15 @@ public class PlayerActivity extends Activity {
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility-> tools.setVisibility(visibility));
         DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(headers.getOrDefault("User-Agent",Catalog.UA))
                 .setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(18000);
-        player=new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(http)).build();
+        player=new ExoPlayer.Builder(this).setMediaSourceFactory(
+                new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this,http))).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT,true);
         player.setHandleAudioBecomingNoisy(true);
         playerView.setPlayer(player);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if (!mime.isEmpty()) media.setMimeType(mime);
         player.setMediaItem(media.build(),seek);
-        boolean gate=quality.beforePlayback();
+        boolean gate=!local && quality.beforePlayback();
         if(gate){playerView.setUseController(false);tools.setVisibility(View.GONE);}
         player.addListener(new Player.Listener() {
             private boolean qualityRequested;
@@ -456,9 +469,11 @@ public class PlayerActivity extends Activity {
             @Override public void onPlayerError(PlaybackException e) {
                 if (isFinishing() || isDestroyed()) return;
                 if (!started && detail.optBoolean("reusedSource")) { otherSources(); return; }
-                new AlertDialog.Builder(PlayerActivity.this).setTitle("Не удалось воспроизвести видео")
-                        .setMessage("Видеосервер не отдал поток или формат недоступен. "+e.getErrorCodeName())
-                        .setPositiveButton("Другой источник",(d,w)->chooseSource())
+                AlertDialog.Builder error=new AlertDialog.Builder(PlayerActivity.this).setTitle("Не удалось воспроизвести видео")
+                        .setMessage((local?"Файл недоступен или его формат не поддерживается. ":
+                                "Видеосервер не отдал поток или формат недоступен. ")+e.getErrorCodeName());
+                if(!local)error.setPositiveButton("Другой источник",(d,w)->chooseSource());
+                error
                         .setNeutralButton("Повторить",(d,w)->resolve())
                         .setNegativeButton("Назад",(d,w)->finish()).show();
             }
@@ -486,6 +501,7 @@ public class PlayerActivity extends Activity {
         },()->{if(!manual)finish();});
     }
     // At the end of an episode: count down 10 seconds, then hand over to the catalogue to start the next one.
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private void nextEpisodeCountdown() {
         android.widget.LinearLayout box=new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);box.setPadding(dp(24),dp(18),dp(24),dp(18));

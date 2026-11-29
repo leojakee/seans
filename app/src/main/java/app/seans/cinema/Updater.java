@@ -3,7 +3,6 @@ package app.seans.cinema;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import org.json.JSONArray;
@@ -14,13 +13,14 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 
 /** Checks the GitHub releases of the app and installs a newer APK through the system installer. */
 final class Updater {
     static final String REPO = "leojakee/seans";
     private static final String API = "https://api.github.com/repos/" + REPO + "/releases";
     private static final String RELEASE_DOWNLOAD = "https://github.com/" + REPO + "/releases/download/";
+    private static final int MAX_RELEASE_JSON = 4 * 1024 * 1024;
+    private static final long MAX_APK_BYTES = 256 * 1024 * 1024L;
     private static final java.util.regex.Pattern VERSION = java.util.regex.Pattern.compile(
             "\\d{1,9}(?:\\.\\d{1,9}){1,2}(?:-beta(?:[.-]\\d{1,9})?)?");
     private static final String TORRSERVE_APK = "https://github.com/YouROK/TorrServe/releases/download/"
@@ -50,6 +50,43 @@ final class Updater {
                 .put("url",apk).put("notes",release.optString("body")).put("page",release.optString("html_url"));
     }
 
+    static JSONObject history(Activity activity, int page) throws Exception {
+        if (page < 1 || page > 100) throw new IllegalArgumentException("Неверная страница выпусков.");
+        String current = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        JSONArray releases = new JSONArray(releasesJson(API + "?per_page=30&page=" + page));
+        JSONArray entries = new JSONArray();
+        for (int i = 0; i < releases.length(); i++) {
+            JSONObject release = releases.optJSONObject(i);
+            if (release == null || release.optBoolean("draft")) continue;
+            String version = release.optString("tag_name").replaceFirst("^[vV]", "");
+            if (!VERSION.matcher(version).matches()) continue;
+            entries.put(new JSONObject().put("version", version).put("date", release.optString("published_at"))
+                    .put("beta", release.optBoolean("prerelease")).put("notes", release.optString("body", ""))
+                    .put("url", releaseApk(release)).put("order", Integer.signum(compare(version, current))));
+        }
+        return new JSONObject().put("current", current).put("entries", entries)
+                .put("more", releases.length() == 30 && page < 100);
+    }
+
+    static void saveRelease(Activity activity, String url) throws Exception {
+        if (!url.matches(java.util.regex.Pattern.quote(RELEASE_DOWNLOAD)
+                + "[vV]?[0-9A-Za-z.-]+/[A-Za-z0-9_.-]+\\.apk"))
+            throw new IllegalArgumentException("Недействительная ссылка на APK выпуска.");
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(browser);
+            return;
+        }
+        String filename = Uri.parse(url).getLastPathSegment();
+        android.app.DownloadManager manager = activity.getSystemService(android.app.DownloadManager.class);
+        if (manager == null) throw new IllegalStateException("Системная служба загрузок недоступна.");
+        android.app.DownloadManager.Request download = new android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle(filename).setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, filename);
+        manager.enqueue(download);
+    }
+
     private static String releasesJson(String endpoint) throws Exception {
         HttpURLConnection c = open(endpoint);
         c.setRequestProperty("Accept", "application/vnd.github+json");
@@ -57,7 +94,7 @@ final class Updater {
             int code=c.getResponseCode();
             if (code == 404) throw new Exception("Выпусков пока нет, или репозиторий закрыт для приложения (приватный).");
             if (code != 200) throw new Exception("GitHub ответил HTTP " + code + ".");
-            try (InputStream in=c.getInputStream()) { return new String(in.readAllBytes(),StandardCharsets.UTF_8); }
+            try (InputStream in=c.getInputStream()) { return StreamIo.readUtf8(in,MAX_RELEASE_JSON); }
         } finally {
             c.disconnect();
         }
@@ -77,7 +114,7 @@ final class Updater {
     static void install(Activity activity, String url) throws Exception {
         if (!url.startsWith(RELEASE_DOWNLOAD))
             throw new Exception("Ссылка на обновление не из репозитория приложения.");
-        if (Build.VERSION.SDK_INT >= 26 && !activity.getPackageManager().canRequestPackageInstalls()) {
+        if (!activity.getPackageManager().canRequestPackageInstalls()) {
             activity.runOnUiThread(() -> activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.getPackageName()))));
             throw new Exception("Разрешите «Сеансу» устанавливать приложения и нажмите «Обновить» ещё раз.");
@@ -95,13 +132,23 @@ final class Updater {
         dir.mkdirs();
         File file = new File(dir, filename);
         HttpURLConnection c = open(url);
+        File partial = null;
         try {
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("Не удалось скачать APK: HTTP " + code + ".");
-            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(file)) { in.transferTo(out); }
+            long expected = c.getContentLengthLong();
+            if (expected > MAX_APK_BYTES) throw new StreamIo.LimitExceededException();
+            partial = File.createTempFile(filename, ".part", dir);
+            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(partial)) {
+                long copied = StreamIo.copy(in, out, MAX_APK_BYTES);
+                if (copied == 0 || (expected >= 0 && copied != expected))
+                    throw new java.io.IOException("APK скачался не полностью. Повторите загрузку.");
+            }
+            if (!partial.renameTo(file)) throw new java.io.IOException("Не удалось сохранить APK.");
             return file;
         } finally {
             c.disconnect();
+            if (partial != null) partial.delete();
         }
     }
 
