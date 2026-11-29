@@ -599,7 +599,7 @@ function thumb(item,fallback='movie'){
     return box;
 }
 // Offline downloads: a queue of files. The page asks the native queue for a snapshot and redraws rows in place.
-const downloadStates={waiting:'Ждёт сеть',running:'Скачивается',pausing:'Останавливаю',paused:'На паузе',
+const downloadStates={waiting:'Ждёт сеть',running:'Скачивается',pausing:'Останавливаю',paused:'На паузе',deleting:'Удаляется',
     error:'Ошибка',restart:'Файл на сервере изменился',ready:'Скачано'};
 function downloadLabel(job){
     const pct=job.total && job.phase!=='ready'?' · '+Math.floor(job.bytes*100/job.total)+'%':'';
@@ -688,13 +688,18 @@ function showDownloads(){
         }
         r.name.textContent=job.title;
         r.status.textContent=downloadLabel(job);
-        r.progress.hidden=!job.total || job.phase==='ready';
+        r.progress.hidden=!job.total || job.phase==='ready' || job.phase==='deleting';
         if(!r.progress.hidden){r.progress.max=job.total;r.progress.value=Math.min(job.bytes,job.total);}
         if(job.error && job.phase!=='ready')r.report.textContent=job.error;
         if(r.phase===job.phase)return r.box;
         r.phase=job.phase;
         const keepFocus=r.box.contains(document.activeElement);
         r.buttons.replaceChildren();r.box.querySelector('.confirm-row')?.remove();
+        if(job.phase==='deleting'){
+            r.report.textContent='';
+            if(keepFocus)focus(addLink);
+            return r.box;
+        }
         if(job.phase==='ready')r.buttons.append(ibtn('play','',()=>playDownload(job.id,r.report),'accent','Смотреть'));
         if(job.phase==='paused'||job.phase==='error')r.buttons.append(ibtn('download','',()=>act(job.id,'resume'),'','Продолжить'));
         if(job.phase==='restart')r.buttons.append(ibtn('retry','',()=>act(job.id,'restart'),'','Скачать заново'));

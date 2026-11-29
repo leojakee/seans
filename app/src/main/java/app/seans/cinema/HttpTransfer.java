@@ -4,8 +4,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,6 +39,11 @@ final class HttpTransfer {
 
     static Checkpoint transfer(URI source, File partial, Checkpoint previous, long maxBytes,
                                Progress progress) throws IOException {
+        return transfer(source,partial,previous,maxBytes,progress,()->false);
+    }
+
+    static Checkpoint transfer(URI source, File partial, Checkpoint previous, long maxBytes,
+                               Progress progress, BooleanSupplier stopped) throws IOException {
         if (!"http".equalsIgnoreCase(source.getScheme()) && !"https".equalsIgnoreCase(source.getScheme()))
             throw new IOException("Для загрузки нужен HTTP или HTTPS.");
         if (source.getHost() == null || source.getUserInfo() != null)
@@ -44,7 +51,7 @@ final class HttpTransfer {
         long offset = previous == null ? 0 : previous.bytes;
         if (offset < 0 || (previous != null && (offset >= previous.total || !strong(previous.etag)))
                 || partial.length() < offset) throw new RestartRequired();
-        HttpURLConnection connection = open(source, previous);
+        HttpURLConnection connection = open(source, previous, stopped);
         try {
             int status = connection.getResponseCode();
             String etag = connection.getHeaderField("ETag");
@@ -70,6 +77,7 @@ final class HttpTransfer {
                 long received = 0;
                 long lastSaved = 0;
                 while (received < remaining) {
+                    checkStopped(stopped);
                     int count = input.read(buffer, 0, (int) Math.min(buffer.length, remaining - received));
                     if (count < 0) throw new IOException("Загрузка прервана до конца файла.");
                     output.write(buffer, 0, count);
@@ -91,8 +99,13 @@ final class HttpTransfer {
         }
     }
 
-    private static HttpURLConnection open(URI source, Checkpoint previous) throws IOException {
+    private static void checkStopped(BooleanSupplier stopped) throws InterruptedIOException {
+        if (stopped.getAsBoolean()) throw new InterruptedIOException("Загрузка остановлена.");
+    }
+
+    private static HttpURLConnection open(URI source, Checkpoint previous, BooleanSupplier stopped) throws IOException {
         for (int redirects = 0; ; redirects++) {
+            checkStopped(stopped);
             HttpURLConnection connection = (HttpURLConnection) source.toURL().openConnection();
             boolean keep = false;
             try {
