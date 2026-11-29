@@ -549,3 +549,77 @@ body.tv.tiles-l .grid .card small{font-size:17px}
 .release-entry summary::-webkit-details-marker{display:none}
 .release-entry summary:before{content:"";width:6px;height:6px;margin:0 6px 0 2px;border:solid var(--text-3);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform var(--fast)}
 .release-entry details[open] summary:before{transform:rotate(45deg)}
+
+/* ---------- 2.2.2: motion ----------
+   Short and purposeful: things enter from 8px below, presses answer at once, nothing loops except loading.
+   All of it switches off with the system "remove animations" setting (prefers-reduced-motion, below). */
+:root{--spring:cubic-bezier(.2,.9,.3,1.15);--enter-slow:.42s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.28)}100%{transform:scale(1)}}
+@keyframes backdrop-in{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
+/* Screens: blocks of a fresh screen rise one after another. */
+main.enter>*:not(.title-bg):not(.back){animation:rise var(--enter-slow) var(--ease) both}
+main.enter>*:nth-child(2){animation-delay:40ms}
+main.enter>*:nth-child(3){animation-delay:80ms}
+main.enter>*:nth-child(4){animation-delay:120ms}
+main.enter>*:nth-child(5){animation-delay:160ms}
+main.enter>*:nth-child(n+6){animation-delay:200ms}
+/* Posters in a fresh screen: a short wave along each shelf. */
+main.enter .grid>.card{animation:rise var(--enter-slow) var(--ease) both}
+main.enter .grid>.card:nth-child(2){animation-delay:30ms}
+main.enter .grid>.card:nth-child(3){animation-delay:60ms}
+main.enter .grid>.card:nth-child(4){animation-delay:90ms}
+main.enter .grid>.card:nth-child(5){animation-delay:120ms}
+main.enter .grid>.card:nth-child(6){animation-delay:150ms}
+main.enter .grid>.card:nth-child(n+7){animation-delay:180ms}
+/* Title page: the backdrop settles, then the title, the main action and the action bar. */
+main.enter .title-bg img{animation:backdrop-in .7s var(--ease) both}
+main.enter .title-info>*{animation:rise var(--enter-slow) var(--ease) both}
+main.enter .title-info>*:nth-child(2){animation-delay:50ms}
+main.enter .title-info>*:nth-child(3){animation-delay:100ms}
+main.enter .title-info>*:nth-child(n+4){animation-delay:150ms}
+main.enter .detailbody>.actions{animation:rise var(--enter-slow) var(--ease) .12s both}
+main.enter .action-bar>button{animation:rise var(--enter-slow) var(--ease) both}
+main.enter .action-bar>button:nth-child(1){animation-delay:.18s}
+main.enter .action-bar>button:nth-child(2){animation-delay:.22s}
+main.enter .action-bar>button:nth-child(3){animation-delay:.26s}
+main.enter .action-bar>button:nth-child(n+4){animation-delay:.30s}
+.home-feature img{animation:backdrop-in .9s var(--ease) both}
+.title-poster img,.thumb img,.poster-image{animation:fade-in .35s ease-out both}
+/* Presses: everything that can be tapped gives way a little. */
+button,.card{-webkit-tap-highlight-color:transparent}
+:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.96)}
+:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back){
+    transition:transform .12s var(--ease),background var(--fast),color var(--fast),box-shadow var(--fast)}
+.card:active .art{transform:scale(.97)}
+body:not(.tv) .grid .card:hover .art{box-shadow:0 10px 28px #00000080}
+.bar-action.popped .icon{animation:pop .38s var(--spring)}
+.chip[aria-pressed=true],.home-categories .chip,.library-sections .chip{transition:color var(--fast),box-shadow .25s var(--ease),background var(--fast)}
+/* Bottom bar: the active pill grows in, the icon nudges up. */
+.tab-icon{transition:background .25s var(--ease),transform .25s var(--spring)}
+body:not(.tv) #tabs .MuiIconButton-root[aria-current=page] .tab-icon{transform:translateY(-1px)}
+body:not(.tv) #tabs .MuiIconButton-root:active .tab-icon{transform:scale(.9)}
+/* Dialogs: the scrim fades, the sheet rises, its rows follow. */
+.veil:not([hidden]){animation:fade-in .2s ease-out both}
+#modal>.option,#modal .source-options>.option,#modal .mui-modes>*{animation:rise .3s var(--ease) both}
+#modal>.option:nth-of-type(2),#modal .source-options>.option:nth-child(2){animation-delay:30ms}
+#modal>.option:nth-of-type(3),#modal .source-options>.option:nth-child(3){animation-delay:60ms}
+#modal>.option:nth-of-type(4),#modal .source-options>.option:nth-child(4){animation-delay:90ms}
+#modal>.option:nth-of-type(n+5),#modal .source-options>.option:nth-child(n+5){animation-delay:120ms}
+/* Download rows and progress: progress moves, finished rows flash once. */
+.download-row,.offline-file{animation:rise .3s var(--ease) both}
+.download-progress::-webkit-progress-value{transition:width .6s var(--ease)}
+/* Side menu items slide in after the panel. */
+#sidemenu.open .MuiButton-root{animation:rise .28s var(--ease) both}
+#sidemenu.open .MuiButton-root:nth-child(n+3){animation-delay:30ms}
+#sidemenu.open .MuiButton-root:nth-child(n+5){animation-delay:60ms}
+#sidemenu.open .MuiButton-root:nth-child(n+7){animation-delay:90ms}
+/* TV: focus glides instead of jumping. */
+.tv .grid .card .art{transition:transform .22s var(--spring),box-shadow .22s var(--ease)}
+.tv :is(.option,.secondary,.chip,.bar-action,.settings-row){transition:background .15s ease-out,color .15s ease-out,transform .15s var(--ease)}
+.tv :is(.option,.bar-action):focus{transform:scale(1.02)}
+@media(prefers-reduced-motion:reduce){
+    main.enter *,main.enter>*,.veil,#modal *,.home-feature img,.download-row,.offline-file,#sidemenu .MuiButton-root{animation:none!important}
+    :is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row):active{transform:none}
+}
