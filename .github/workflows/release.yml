@@ -42,4 +42,13 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-beta* ]]; then
             options+=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" "seans-${GITHUB_REF_NAME#v}.apk" --title "Сеанс ${GITHUB_REF_NAME#v}" --generate-notes "${options[@]}"
+          version="${GITHUB_REF_NAME#v}"
+          if [ -f CHANGELOG.md ]; then
+            awk -v title="## $version" '$0 == title { selected = 1; next } selected && /^## / { exit } selected { print }' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          fi
+          if [ -s "$RUNNER_TEMP/release-notes.md" ]; then
+            options+=(--notes-file "$RUNNER_TEMP/release-notes.md")
+          else
+            options+=(--generate-notes)
+          fi
+          gh release create "$GITHUB_REF_NAME" "seans-$version.apk" --title "Сеанс $version" "${options[@]}"

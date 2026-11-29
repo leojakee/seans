@@ -46,6 +46,10 @@ public final class OfflineDownload extends Worker {
         return new File(folder(context), "video.mp4");
     }
 
+    static String title(Context context) {
+        return prefs(context).getString("title", "Скачанное видео");
+    }
+
     static android.net.Uri videoUri(Context context) {
         File file = video(context);
         String key = prefs(context).getString("id", "");
@@ -75,7 +79,10 @@ public final class OfflineDownload extends Worker {
                         || source.getUserInfo() != null || source.getFragment() != null)
                     throw new IOException("Вставьте прямую HTTPS-ссылку на MP4.");
                 boolean unmetered = !input.optBoolean("allowMetered");
-                enqueue(context, state.edit().putString("url", url).putBoolean("unmetered", unmetered)
+                String title = input.optString("title").trim();
+                if (title.length() > 120) throw new IOException("Название должно быть не длиннее 120 символов.");
+                if (title.isEmpty()) title = "Скачанное видео";
+                enqueue(context, state.edit().putString("url", url).putString("title", title).putBoolean("unmetered", unmetered)
                         .putString("id", java.util.UUID.randomUUID().toString()), unmetered);
                 break;
             case "pause":
@@ -88,8 +95,16 @@ public final class OfflineDownload extends Worker {
                 }
                 break;
             case "resume":
-                if (work == null && state.contains("url") && !video(context).isFile())
+                if (work == null && state.contains("url") && !video(context).isFile()
+                        && !state.getBoolean("restartRequired", false))
                     enqueue(context, state.edit(), state.getBoolean("unmetered", true));
+                break;
+            case "restart":
+                if (work != null || !state.getBoolean("restartRequired", false))
+                    throw new IOException("Загрузка сейчас не требует перезапуска.");
+                new HttpDownloadFile(folder(context).toPath()).delete();
+                enqueue(context, state.edit().remove("bytes").remove("total").remove("restartRequired")
+                        .putString("id", java.util.UUID.randomUUID().toString()), state.getBoolean("unmetered", true));
                 break;
             case "delete":
                 if (work != null) throw new IOException("Сначала дождитесь паузы загрузки.");
@@ -101,11 +116,14 @@ public final class OfflineDownload extends Worker {
         }
         work = active(context);
         String phase = !state.contains("url") ? "empty" : video(context).isFile() ? "ready"
-                : work == null ? state.contains("error") ? "error" : "paused"
+                : work == null ? state.getBoolean("restartRequired", false) ? "restart"
+                        : state.contains("error") ? "error" : "paused"
                 : state.getBoolean("pause", false) ? "pausing"
                 : work.getState() == WorkInfo.State.RUNNING ? "running" : "waiting";
-        return new JSONObject().put("phase", phase).put("bytes", state.getLong("bytes", 0))
-                .put("total", state.getLong("total", 0)).put("error", state.getString("error", ""))
+        long size = "ready".equals(phase) ? video(context).length() : 0;
+        return new JSONObject().put("phase", phase).put("title", title(context))
+                .put("bytes", size > 0 ? size : state.getLong("bytes", 0))
+                .put("total", size > 0 ? size : state.getLong("total", 0)).put("error", state.getString("error", ""))
                 .put("unmetered", state.getBoolean("unmetered", true));
     }
 
@@ -155,6 +173,10 @@ public final class OfflineDownload extends Worker {
             persist(state.edit().putLong("bytes", result.bytes).putLong("total", result.total).remove("error"));
             if (!isStopped() && result.bytes == result.total) notifyReady(context);
             return Result.success();
+        } catch (HttpTransfer.RestartRequired e) {
+            if (!isStopped()) state.edit().putString("error", e.getMessage())
+                    .putBoolean("restartRequired", true).commit();
+            return Result.failure();
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
         } catch (IOException | IllegalArgumentException e) {
