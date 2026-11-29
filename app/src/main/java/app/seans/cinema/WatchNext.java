@@ -8,31 +8,47 @@ import android.media.tv.TvContract;
 import android.media.tv.TvContract.WatchNextPrograms;
 import android.net.Uri;
 import org.json.JSONObject;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Keeps the Android TV home-screen row "Play next" in step with unfinished titles. */
 final class WatchNext {
+    private static final ExecutorService WRITES = Executors.newSingleThreadExecutor();
+
     private WatchNext() {}
 
     static void update(Context context, JSONObject item, String page, String title, long position, long duration, boolean finished) {
+        if (finished || position <= 0) {
+            remove(context, page);
+            return;
+        }
         if (!context.getPackageManager().hasSystemFeature("android.software.leanback")) return;
         Context app = context.getApplicationContext();
         String itemJson = item.toString();
-        new Thread(() -> {
-            try { write(app, new JSONObject(itemJson), page, title, position, duration, finished); }
+        WRITES.execute(() -> {
+            try { write(app, new JSONObject(itemJson), page, title, position, duration); }
             catch (Exception ignored) { } // The launcher may not offer a Play next row; the app works without it.
-        }).start();
+        });
     }
 
-    private static synchronized void write(Context context, JSONObject item, String page, String title, long position, long duration, boolean finished) {
+    static void remove(Context context, String page) {
+        if (!context.getPackageManager().hasSystemFeature("android.software.leanback")) return;
+        Context app = context.getApplicationContext();
+        WRITES.execute(() -> {
+            try {
+                SharedPreferences ids = app.getSharedPreferences("watch-next", 0);
+                long id = ids.getLong(page, -1);
+                if (id >= 0) {
+                    app.getContentResolver().delete(TvContract.buildWatchNextProgramUri(id), null, null);
+                    ids.edit().remove(page).apply();
+                }
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private static void write(Context context, JSONObject item, String page, String title, long position, long duration) {
         SharedPreferences ids = context.getSharedPreferences("watch-next", 0);
         long id = ids.getLong(page, -1);
-        if (finished || position <= 0) {
-            if (id >= 0) {
-                context.getContentResolver().delete(TvContract.buildWatchNextProgramUri(id), null, null);
-                ids.edit().remove(page).apply();
-            }
-            return;
-        }
         Intent open = new Intent(context, MainActivity.class).setAction(Intent.ACTION_VIEW)
                 .putExtra("page", page).putExtra("item", item.toString());
         boolean series = "Сериал".equals(item.optString("kind"));

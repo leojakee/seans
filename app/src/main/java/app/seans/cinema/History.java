@@ -42,9 +42,15 @@ final class History {
             if (row != null && !page.equals(row.optString("page"))) rows.put(row);
         }
         prefs(context).edit().putString("history",rows.toString()).apply();
+        WatchNext.remove(context,page);
     }
     static void clear(Context context) {
+        JSONArray history=all(context);
         prefs(context).edit().remove("history").apply();
+        for(int i=0;i<history.length();i++){
+            JSONObject row=history.optJSONObject(i);
+            if(row!=null)WatchNext.remove(context,row.optString("page"));
+        }
     }
     static void save(Context context,JSONObject item,String page,String title,long position,long duration,boolean finished) {
         try {
