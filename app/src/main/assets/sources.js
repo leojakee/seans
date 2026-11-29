@@ -254,7 +254,7 @@ function otherSites(external,reason=''){
         const b=btn('',()=>{
             if(ctx){launchSeries(ctx,route,option,external,true);return;}
             closeDialog();
-            const data={page:detail?.page || item.url,sourcePage:option.page,title:item.title,players:[p]};
+            const data={page:detail?.page || item.url,sourcePage:option.page,title:item.title,players:[p],saveOffline:consumeSave()};
             Cinema.play(JSON.stringify(item),JSON.stringify(data),0,external);
         },'option');
         b.dataset.route=key;b.dataset.provider=p.label;
@@ -314,7 +314,7 @@ function otherSites(external,reason=''){
                 }
                 const button=btn('',()=>{
                     closeDialog();
-                    const data={page:detail?detail.page:item.url,title:activeEpisode && detail?detail.title:item.title,players:[p]};
+                    const data={page:detail?detail.page:item.url,title:activeEpisode && detail?detail.title:item.title,players:[p],saveOffline:consumeSave()};
                     Cinema.play(JSON.stringify(item),JSON.stringify(data),0,false);
                 },'option');
                 button.dataset.provider=provider;

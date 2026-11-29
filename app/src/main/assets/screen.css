@@ -467,3 +467,8 @@ body:not(.tv) .library-sections .chip{padding:8px 3px;min-height:44px;font-size:
 .download-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;align-items:end}
 .download-field{display:grid;gap:4px}
 .download-field input{min-height:46px;width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+
+.offline-controls{margin:6px 0 10px;gap:8px}
+.offline-filter{width:100%;margin-bottom:10px}
+.offline-controls .chip{min-height:40px;padding:6px 14px;font-size:.9em}
+.offline-controls button[aria-pressed=true]{background:var(--accent);color:#1c1006}

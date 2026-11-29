@@ -458,7 +458,10 @@ public class PlayerActivity extends Activity {
         Button skip=button("+85 с");tools.addView(skip,tools.getChildCount()-1);
         skip.setOnClickListener(v->{if(player!=null)player.seekTo(Math.min(player.getCurrentPosition()+85000,Math.max(0,player.getDuration()-1000)));});
         // A plain MP4 over HTTPS can be kept for offline viewing; HLS/DASH and site players cannot be saved this way.
-        if(!local && stream.startsWith("https://") && MimeTypes.VIDEO_MP4.equals(mime)){
+        boolean savable=!local && stream.startsWith("https://") && MimeTypes.VIDEO_MP4.equals(mime);
+        if(!savable && detail.optBoolean("saveOffline") && !local)
+            android.widget.Toast.makeText(this,"Это видео нельзя сохранить: сайт отдаёт его не одним MP4-файлом.",android.widget.Toast.LENGTH_LONG).show();
+        if(savable){
             Button save=button("Скачать");tools.addView(save,tools.getChildCount()-1);
             save.setOnClickListener(v->{
                 save.setEnabled(false);
@@ -475,6 +478,7 @@ public class PlayerActivity extends Activity {
                     runOnUiThread(()->{save.setEnabled(true);android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show();});
                 }).start();
             });
+            if(detail.optBoolean("saveOffline"))save.performClick();
         }
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility-> tools.setVisibility(visibility));
         DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(headers.getOrDefault("User-Agent",Catalog.UA))
