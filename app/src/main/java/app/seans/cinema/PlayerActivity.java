@@ -2,7 +2,6 @@ package app.seans.cinema;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
@@ -24,8 +23,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.media3.common.AudioAttributes;
@@ -46,6 +46,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -55,10 +56,16 @@ public class PlayerActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private FrameLayout screen;
     private LinearLayout tools;
+    private LinearLayout actions;
+    private View backTool, sourceTool;
+    private PlayerDesign design;
+    private boolean tv, showToolLabels;
     private TextView status;
     private WebView browser;
     private ExoPlayer player;
     private PlayerView playerView;
+    private View episodePrompt;
+    private Runnable nextEpisodeTick;
     private VideoQuality quality;
     private WebQuality webQuality;
     private JSONObject item, detail;
@@ -73,7 +80,7 @@ public class PlayerActivity extends Activity {
             tools.setVisibility(View.GONE);
         }
     };
-    private TextView cursor;
+    private ImageView cursor;
     private String stream = "", mime = "";
     private Map<String,String> headers = new HashMap<>();
     private long seek;
@@ -83,41 +90,76 @@ public class PlayerActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         local=getIntent().getBooleanExtra("local",false);
-        if (getIntent().getBooleanExtra("tv",false)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        tv=getIntent().getBooleanExtra("tv",false);
+        design=new PlayerDesign(this,tv);
+        if (tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894);
         try {
             item = new JSONObject(getIntent().getStringExtra("item"));
             detail = new JSONObject(getIntent().getStringExtra("detail"));
-            quality = new VideoQuality(this,detail);
+            quality = new VideoQuality(this,detail,design);
             sources = detail.getJSONArray("players");
             selected = state == null ? getIntent().getIntExtra("selected",0) : state.getInt("source");
             external = getIntent().getBooleanExtra("external",false);
             seek = History.position(this,detail.getString("page"));
         } catch (Exception e) { finish(); return; }
         screen = new FrameLayout(this);
-        screen.setBackgroundColor(Color.BLACK);
+        screen.setBackgroundColor(PlayerDesign.BACKGROUND);
         setContentView(screen);
         resolve();
     }
     private int dp(int value) { return Math.round(getResources().getDisplayMetrics().density * value); }
     private void toolbar(boolean showStatus) {
+        int width=getResources().getConfiguration().screenWidthDp;
+        boolean wide=tv || getResources().getConfiguration().smallestScreenWidthDp>=600;
+        showToolLabels=tv && width>=920;
         tools = new LinearLayout(this);
+        tools.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         tools.setGravity(Gravity.CENTER_VERTICAL);
-        tools.setPadding(dp(8),dp(4),dp(8),dp(4));
-        tools.setBackgroundColor(0xde181b19);
-        Button back = button("Назад"); back.setOnClickListener(v -> finish()); tools.addView(back);
-        status = new TextView(this); status.setTextColor(0xfff3eee5); status.setTextSize(14);
-        status.setPadding(dp(8),0,dp(6),0);
-        tools.addView(status,new LinearLayout.LayoutParams(0,-2,1));
-        Button source = button(detail.optBoolean("torrentPicker") ? "Раздача" : "Источник"); source.setOnClickListener(v -> chooseSource()); tools.addView(source);
-        if(local)source.setVisibility(View.GONE);
+        int inset=dp(tv ? 40 : wide ? 24 : 16);
+        tools.setPadding(inset,dp(tv ? 12 : 8),inset,dp(tv ? 12 : 8));
+        tools.setBackgroundColor(PlayerDesign.SURFACE);
+        actions=new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL | (wide ? Gravity.END : Gravity.CENTER_HORIZONTAL));
+        backTool=design.action(R.drawable.player_back,"Назад",false,false);
+        backTool.setOnClickListener(v -> finish());
+        (wide ? tools : actions).addView(backTool);
+        status=new TextView(this);
+        status.setTextColor(PlayerDesign.TEXT);
+        status.setTextSize(tv ? 19 : 15);
+        status.setSingleLine();
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        if(wide){
+            status.setPadding(dp(12),0,dp(12),0);
+            tools.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+            tools.addView(actions);
+        }else{
+            status.setPadding(0,0,0,dp(6));
+            tools.addView(status,new LinearLayout.LayoutParams(-1,-2));
+            HorizontalScrollView scroll=new HorizontalScrollView(this);
+            scroll.setFillViewport(true);
+            scroll.setHorizontalScrollBarEnabled(false);
+            scroll.addView(actions);
+            tools.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        }
+        boolean torrent=detail.optBoolean("torrentPicker");
+        sourceTool=addTool(torrent ? R.drawable.player_folder : R.drawable.player_source,torrent ? "Раздача" : "Источник");
+        sourceTool.setOnClickListener(v -> chooseSource());
+        if(local)sourceTool.setVisibility(View.GONE);
         screen.addView(tools,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         status.setText(showStatus ? "Открываю плеер…" : detail.optString("title"));
     }
-    private Button button(String label) {
-        Button button = new Button(this); button.setText(label); button.setAllCaps(false);
-        button.setMinWidth(0); button.setMinimumWidth(0); button.setTextSize(13); return button;
+    private View addTool(int icon, String label) {
+        View button=design.action(icon,label,showToolLabels,false);
+        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-2,-2);
+        layout.setMarginStart(dp(tv ? 6 : 4));
+        int end=actions.indexOfChild(sourceTool);
+        actions.addView(button,end,layout);
+        return button;
+    }
+    private void focusToolbar() {
+        (sourceTool.getVisibility()==View.VISIBLE ? sourceTool : backTool).requestFocus();
     }
     private void chooseSource() {
         if (detail.optBoolean("torrentPicker")) {
@@ -128,9 +170,17 @@ public class PlayerActivity extends Activity {
         if(detail.optBoolean("seriesChoice")) { otherSources(); return; }
         String[] labels = new String[sources.length()];
         for (int i=0;i<labels.length;i++) labels[i] = sources.optJSONObject(i).optString("label");
-        new AlertDialog.Builder(this).setTitle("Источник видео").setSingleChoiceItems(labels,selected,(dialog,which)-> {
-            dialog.dismiss(); selected=which; resolve();
-        }).setNeutralButton("Другие сайты",(d,w)->otherSources()).setNegativeButton("Закрыть",null).show();
+        PlayerDesign.Panel dialog=design.beginDialog("Источник видео");
+        dialog.options(Arrays.asList(labels),selected,which -> {
+            dialog.dismiss();
+            selected=which;
+            resolve();
+        });
+        dialog.addAction(R.drawable.player_source,"Другие сайты",false,()->{
+            dialog.dismiss();
+            otherSources();
+        });
+        dialog.show();
     }
     private void otherSources() {
         setResult(RESULT_OK,new Intent().putExtra("otherSites",true).putExtra("external",external));
@@ -234,7 +284,7 @@ public class PlayerActivity extends Activity {
             }
         });
         toolbar(true);
-        if (website && getIntent().getBooleanExtra("tv",false)) {
+        if (website && tv) {
             // Keep the site's own controls below the app toolbar on TV.
             LinearLayout webLayout=new LinearLayout(this);
             webLayout.setOrientation(LinearLayout.VERTICAL);
@@ -251,17 +301,16 @@ public class PlayerActivity extends Activity {
             if(detail.optBoolean("seriesChoice"))History.opened(this,item,detail.optString("page"),detail.optString("title"));
             String label=source.optString("label");
             if("Collaps".equals(label)){
-                Button audio=button("Озвучка");tools.addView(audio,tools.getChildCount()-1);
-                audio.setOnClickListener(v->AudioMenu.collaps(this,browser));
-            }else if(getIntent().getBooleanExtra("tv",false)){
-                Button pointer=button("Курсор");tools.addView(pointer,tools.getChildCount()-1);
+                View audio=addTool(R.drawable.player_voice,"Озвучка");
+                audio.setOnClickListener(v->AudioMenu.collaps(this,browser,design));
+            }else if(tv){
+                View pointer=addTool(R.drawable.player_pointer,"Курсор");
                 pointer.setOnClickListener(v->enableCursor());
             }
-            if (getIntent().getBooleanExtra("tv",false) && ("Collaps".equals(label) || "Vibix".equals(label))) {
+            if (tv && ("Collaps".equals(label) || "Vibix".equals(label))) {
                 collapsPlayback="Collaps".equals(label);
-                Button playback=button(collapsPlayback ? "Пуск / пауза" : "Запустить видео");
+                View playback=addTool(R.drawable.player_play,collapsPlayback ? "Пуск / пауза" : "Запустить видео");
                 playback.setFocusableInTouchMode(true);
-                tools.addView(playback,tools.getChildCount()-1);
                 playback.setOnClickListener(v->{
                     if (collapsPlayback) togglePageVideo();
                     else { browser.requestFocus(); tapPlayerCenter(); vibixStarted=true; }
@@ -272,7 +321,7 @@ public class PlayerActivity extends Activity {
                 playback.requestFocus();
             } else browser.requestFocus();
             if((widgetMenu || "Collaps".equals(label)) && quality.beforePlayback()){
-                webQuality=new WebQuality(this,screen,quality,this::otherSources);
+                webQuality=new WebQuality(this,screen,quality,design,this::otherSources);
                 webQuality.install(browser,widgetMenu);webQuality.setResumed(foreground);
             }
             if(!widgetMenu){browser.loadUrl(url);return;}
@@ -292,16 +341,29 @@ public class PlayerActivity extends Activity {
         browser.loadDataWithBaseURL(sourcePage(),"<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><style>*{box-sizing:border-box}html,body,iframe,video-player{margin:0;width:100%;height:100%;border:0;background:#080908;display:block}</style></head><body>"+content+"</body></html>","text/html","UTF-8",null);
         browser.requestFocus();
         if(widgetMenu)return;
-        ui.postDelayed(()->{if(attempt==generation && stream.isEmpty()) status.setText("Нажмите ▶ в плеере");},3000);
+        ui.postDelayed(()->{if(attempt==generation && stream.isEmpty()) status.setText("Запустите видео в плеере сайта");},3000);
         ui.postDelayed(()->{if(attempt==generation && stream.isEmpty()) status.setText(external ? "Нет внешней ссылки. Выберите другой источник." : "Плеер сайта");},25000);
     }
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key=event.getKeyCode();
         if(webQuality!=null && webQuality.blocking() && key!=KeyEvent.KEYCODE_BACK)return true;
         if(cursor!=null && handleCursor(event))return true;
+        if(tv && player!=null && episodePrompt==null && playerView.getUseController() && event.getAction()==KeyEvent.ACTION_DOWN
+                && key>=KeyEvent.KEYCODE_DPAD_UP && key<=KeyEvent.KEYCODE_DPAD_CENTER){
+            if(tools.hasFocus())playerView.showController();
+            View transport=playerView.findViewById(androidx.media3.ui.R.id.exo_center_controls);
+            if(key==KeyEvent.KEYCODE_DPAD_UP && (playerView.isFocused() || transport.hasFocus()
+                    || !playerView.isControllerFullyVisible())){
+                playerView.showController();
+                tools.setVisibility(View.VISIBLE);
+                focusToolbar();
+                return true;
+            }
+        }
         if(browser!=null && tools!=null){
             if(key==KeyEvent.KEYCODE_DPAD_UP && tools.getVisibility()!=View.VISIBLE){
-                showWebTools();tools.getChildAt(tools.getChildCount()-1).requestFocus();return true;
+                showWebTools();focusToolbar();return true;
             }
             if(event.getAction()==KeyEvent.ACTION_DOWN)showWebTools();
         }
@@ -329,8 +391,9 @@ public class PlayerActivity extends Activity {
     }
     private void enableCursor() {
         if(browser==null || cursor!=null)return;
-        cursor=new TextView(this);cursor.setText("⊕");cursor.setGravity(Gravity.CENTER);
-        cursor.setTextSize(24);cursor.setTextColor(Color.WHITE);cursor.setShadowLayer(4,0,0,Color.BLACK);
+        cursor=new ImageView(this);cursor.setImageResource(R.drawable.player_pointer);
+        cursor.setScaleType(ImageView.ScaleType.CENTER);
+        cursor.setBackground(design.surface(PlayerDesign.SECONDARY,19));
         screen.addView(cursor,new FrameLayout.LayoutParams(dp(38),dp(38)));
         cursor.setX((browser.getWidth()-dp(38))/2f);cursor.setY((browser.getHeight()-dp(38))/2f);
         ui.removeCallbacks(hideWebTools);tools.setVisibility(View.GONE);browser.requestFocus();
@@ -339,7 +402,7 @@ public class PlayerActivity extends Activity {
     private boolean handleCursor(KeyEvent event) {
         int key=event.getKeyCode();
         if(key==KeyEvent.KEYCODE_BACK){
-            if(event.getAction()==KeyEvent.ACTION_UP){screen.removeView(cursor);cursor=null;showWebTools();tools.getChildAt(tools.getChildCount()-1).requestFocus();}
+            if(event.getAction()==KeyEvent.ACTION_UP){screen.removeView(cursor);cursor=null;showWebTools();focusToolbar();}
             return true;
         }
         if(key==KeyEvent.KEYCODE_ENTER || key==KeyEvent.KEYCODE_DPAD_CENTER){
@@ -440,29 +503,52 @@ public class PlayerActivity extends Activity {
     private void playNative() {
         if (player!=null) return;
         screen.removeAllViews();
-        playerView=new PlayerView(this); screen.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
+        playerView=(PlayerView)getLayoutInflater().inflate(R.layout.player_view,screen,false);
+        screen.addView(playerView);
         View progress = playerView.findViewById(androidx.media3.ui.R.id.exo_progress);
         if (progress instanceof androidx.media3.ui.DefaultTimeBar) {
             androidx.media3.ui.DefaultTimeBar timeBar = (androidx.media3.ui.DefaultTimeBar) progress;
-            timeBar.setPlayedColor(0xffff902b);
-            timeBar.setScrubberColor(0xffffa54d);
+            timeBar.setPlayedColor(PlayerDesign.ACCENT);
+            timeBar.setScrubberColor(PlayerDesign.ACCENT);
+            timeBar.setBufferedColor(PlayerDesign.MUTED);
+            timeBar.setUnplayedColor(PlayerDesign.PRESSED);
         }
+        View bottomBar=playerView.findViewById(androidx.media3.ui.R.id.exo_bottom_bar);
+        bottomBar.setBackgroundColor(PlayerDesign.SURFACE);
+        if(tv){
+            bottomBar.setPadding(dp(40),0,dp(40),0);
+            if(progress!=null && progress.getLayoutParams() instanceof ViewGroup.MarginLayoutParams){
+                ViewGroup.MarginLayoutParams layout=(ViewGroup.MarginLayoutParams)progress.getLayoutParams();
+                layout.setMarginStart(dp(40));
+                layout.setMarginEnd(dp(40));
+                progress.setLayoutParams(layout);
+            }
+        }
+        design.styleTransportButton(playerView.findViewById(androidx.media3.ui.R.id.exo_play_pause),true);
+        int[] neutralControls={
+                androidx.media3.ui.R.id.exo_prev, androidx.media3.ui.R.id.exo_next,
+                androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_ffwd_with_amount,
+                androidx.media3.ui.R.id.exo_subtitle, androidx.media3.ui.R.id.exo_settings,
+                androidx.media3.ui.R.id.exo_overflow_show, androidx.media3.ui.R.id.exo_overflow_hide
+        };
+        for(int id:neutralControls)design.styleTransportButton(playerView.findViewById(id),false);
         playerView.setShowSubtitleButton(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         toolbar(false);
-        Button resolution=button("Качество");tools.addView(resolution,tools.getChildCount()-1);
+        View resolution=addTool(R.drawable.player_quality,"Качество");
         if(local)resolution.setVisibility(View.GONE);
         resolution.setOnClickListener(v->nativeQuality(true));
-        Button audio=button("Озвучка");tools.addView(audio,tools.getChildCount()-1);
-        audio.setOnClickListener(v->AudioMenu.nativeTracks(this,player));
-        Button skip=button("+85 с");tools.addView(skip,tools.getChildCount()-1);
+        View audio=addTool(R.drawable.player_voice,"Озвучка");
+        audio.setOnClickListener(v->AudioMenu.nativeTracks(this,player,design));
+        View skip=addTool(R.drawable.player_skip,showToolLabels ? "85 с" : "Вперёд на 85 секунд");
+        skip.setContentDescription("Вперёд на 85 секунд");
         skip.setOnClickListener(v->{if(player!=null)player.seekTo(Math.min(player.getCurrentPosition()+85000,Math.max(0,player.getDuration()-1000)));});
         // A plain MP4 over HTTPS can be kept for offline viewing; HLS/DASH and site players cannot be saved this way.
         boolean savable=!local && stream.startsWith("https://") && MimeTypes.VIDEO_MP4.equals(mime);
         if(!savable && detail.optBoolean("saveOffline") && !local)
             android.widget.Toast.makeText(this,"Это видео нельзя сохранить: сайт отдаёт его не одним MP4-файлом.",android.widget.Toast.LENGTH_LONG).show();
         if(savable){
-            Button save=button("Скачать");tools.addView(save,tools.getChildCount()-1);
+            View save=addTool(R.drawable.player_download,"Скачать");
             save.setOnClickListener(v->{
                 save.setEnabled(false);
                 new Thread(()->{
@@ -512,15 +598,24 @@ public class PlayerActivity extends Activity {
                 if (!started && detail.optBoolean("reusedSource")) { otherSources(); return; }
                 JSONObject source = sources.optJSONObject(selected);
                 boolean torrent = source != null && "torrentLocal".equals(source.optString("type"));
-                AlertDialog.Builder error=new AlertDialog.Builder(PlayerActivity.this).setTitle("Не удалось воспроизвести видео")
-                        .setMessage((local?"Файл недоступен или его формат не поддерживается. ":
+                PlayerDesign.Panel error=design.beginDialog("Не удалось воспроизвести видео");
+                error.note((local?"Файл недоступен или его формат не поддерживается. ":
                                 torrent?"Локальный TorrServe не отдал выбранный файл. Проверьте, запущен ли сервер и есть ли доступные сиды. ":
                                 "Видеосервер не отдал поток или формат недоступен. ")+e.getErrorCodeName());
-                if(detail.optBoolean("torrentPicker"))error.setPositiveButton("Файлы раздачи",(d,w)->chooseSource());
-                else if(!local && !torrent)error.setPositiveButton("Другой источник",(d,w)->chooseSource());
-                error
-                        .setNeutralButton("Повторить",(d,w)->resolve())
-                        .setNegativeButton("Назад",(d,w)->finish()).show();
+                boolean picker=detail.optBoolean("torrentPicker");
+                if(picker || (!local && !torrent)){
+                    error.addAction(picker ? R.drawable.player_folder : R.drawable.player_source,
+                            picker ? "Файлы раздачи" : "Другой источник",true,()->{
+                                error.dismiss();
+                                chooseSource();
+                            });
+                }
+                error.addAction(R.drawable.player_retry,"Повторить",!picker && (local || torrent),()->{
+                    error.dismiss();
+                    resolve();
+                });
+                error.setOnCancelListener(dialog -> finish());
+                error.show();
             }
         });
         player.prepare(); if(!gate)player.play(); playerView.requestFocus();
@@ -548,25 +643,46 @@ public class PlayerActivity extends Activity {
     // At the end of an episode: count down 10 seconds, then hand over to the catalogue to start the next one.
     @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private void nextEpisodeCountdown() {
-        android.widget.LinearLayout box=new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);box.setPadding(dp(24),dp(18),dp(24),dp(18));
-        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xEE1D1F20);bg.setCornerRadius(dp(18));box.setBackground(bg);
-        TextView text=new TextView(this);text.setTextColor(0xFFFFFFFF);text.setTextSize(20);box.addView(text);
-        android.widget.LinearLayout row=new android.widget.LinearLayout(this);row.setPadding(0,dp(14),0,0);
-        Button now=button("Смотреть сейчас"), stop=button("Отмена");row.addView(now);row.addView(stop);box.addView(row);
-        screen.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END){{setMargins(0,0,dp(32),dp(48));}});
+        playerView.hideController();
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20),dp(16),dp(20),dp(16));
+        box.setBackground(design.surface(PlayerDesign.SURFACE,22));
+        TextView text=new TextView(this);
+        text.setTextColor(PlayerDesign.TEXT);
+        text.setTextSize(tv ? 22 : 18);
+        box.addView(text);
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0,dp(12),0,0);
+        View now=design.action(R.drawable.player_play,"Смотреть",true,true);
+        View stop=design.action(R.drawable.player_close,"Отмена",false,false);
+        row.addView(now);
+        LinearLayout.LayoutParams stopLayout=new LinearLayout.LayoutParams(-2,-2);
+        stopLayout.setMarginStart(dp(8));
+        row.addView(stop,stopLayout);
+        box.addView(row);
+        int inset=dp(tv ? 40 : 16);
+        FrameLayout.LayoutParams placement=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
+        placement.setMargins(inset,0,inset,inset);
+        screen.addView(box,placement);
+        episodePrompt=box;
         final int[] left={10};
-        Runnable[] tick=new Runnable[1];
         Runnable go=()->{setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();};
-        tick[0]=()->{
+        nextEpisodeTick=()->{
             if(isFinishing())return;
             if(left[0]<=0){go.run();return;}
-            text.setText("Следующая серия через "+left[0]+" с");left[0]--;ui.postDelayed(tick[0],1000);
+            text.setText("Следующая серия через "+left[0]+" с");left[0]--;ui.postDelayed(nextEpisodeTick,1000);
         };
-        now.setOnClickListener(v->{ui.removeCallbacks(tick[0]);go.run();});
-        stop.setOnClickListener(v->{ui.removeCallbacks(tick[0]);screen.removeView(box);playerView.showController();});
-        tick[0].run();now.requestFocus();
+        now.setOnClickListener(v->{dismissNextEpisodePrompt();go.run();});
+        stop.setOnClickListener(v->{dismissNextEpisodePrompt();playerView.showController();});
+        nextEpisodeTick.run();now.requestFocus();
+    }
+    private void dismissNextEpisodePrompt() {
+        if(nextEpisodeTick!=null)ui.removeCallbacks(nextEpisodeTick);
+        if(episodePrompt!=null)screen.removeView(episodePrompt);
+        episodePrompt=null;
+        nextEpisodeTick=null;
     }
     private void record() {
         if (player!=null && started) {
@@ -584,6 +700,7 @@ public class PlayerActivity extends Activity {
         v.stopLoading(); v.destroy();
     }
     private void releasePlayer() {
+        dismissNextEpisodePrompt();
         ui.removeCallbacks(save); record();
         if (player!=null) { playerView.setPlayer(null); player.release(); player=null; }
     }
