@@ -110,7 +110,7 @@ public class PlayerActivity extends Activity {
         status = new TextView(this); status.setTextColor(0xfff3eee5); status.setTextSize(14);
         status.setPadding(dp(8),0,dp(6),0);
         tools.addView(status,new LinearLayout.LayoutParams(0,-2,1));
-        Button source = button("Источник"); source.setOnClickListener(v -> chooseSource()); tools.addView(source);
+        Button source = button(detail.optBoolean("torrentPicker") ? "Раздача" : "Источник"); source.setOnClickListener(v -> chooseSource()); tools.addView(source);
         if(local)source.setVisibility(View.GONE);
         screen.addView(tools,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         status.setText(showStatus ? "Открываю плеер…" : detail.optString("title"));
@@ -120,6 +120,11 @@ public class PlayerActivity extends Activity {
         button.setMinWidth(0); button.setMinimumWidth(0); button.setTextSize(13); return button;
     }
     private void chooseSource() {
+        if (detail.optBoolean("torrentPicker")) {
+            setResult(RESULT_OK, new Intent().putExtra("torrentFiles",true));
+            finish();
+            return;
+        }
         if(detail.optBoolean("seriesChoice")) { otherSources(); return; }
         String[] labels = new String[sources.length()];
         for (int i=0;i<labels.length;i++) labels[i] = sources.optJSONObject(i).optString("label");
@@ -482,10 +487,14 @@ public class PlayerActivity extends Activity {
             @Override public void onPlayerError(PlaybackException e) {
                 if (isFinishing() || isDestroyed()) return;
                 if (!started && detail.optBoolean("reusedSource")) { otherSources(); return; }
+                JSONObject source = sources.optJSONObject(selected);
+                boolean torrent = source != null && "torrentLocal".equals(source.optString("type"));
                 AlertDialog.Builder error=new AlertDialog.Builder(PlayerActivity.this).setTitle("Не удалось воспроизвести видео")
                         .setMessage((local?"Файл недоступен или его формат не поддерживается. ":
+                                torrent?"Локальный TorrServe не отдал выбранный файл. Проверьте, запущен ли сервер и есть ли доступные сиды. ":
                                 "Видеосервер не отдал поток или формат недоступен. ")+e.getErrorCodeName());
-                if(!local)error.setPositiveButton("Другой источник",(d,w)->chooseSource());
+                if(detail.optBoolean("torrentPicker"))error.setPositiveButton("Файлы раздачи",(d,w)->chooseSource());
+                else if(!local && !torrent)error.setPositiveButton("Другой источник",(d,w)->chooseSource());
                 error
                         .setNeutralButton("Повторить",(d,w)->resolve())
                         .setNegativeButton("Назад",(d,w)->finish()).show();

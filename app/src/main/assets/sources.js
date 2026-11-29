@@ -478,13 +478,18 @@ function nextTorrentEntry(entries,current){
     return nextSeason.length===1?nextSeason[0]:null;
 }
 
-let torrentContinuation=null;
+let torrentContinuation=null, torrentPickerReturn=null;
+function reopenTorrentFiles(){
+    if(torrentPickerReturn)torrentPickerReturn.open();
+}
 function playNextTorrentEpisode(){
     const pending=torrentContinuation;
     torrentContinuation=null;
     if(pending)launchTorrentEntry(pending.item,pending.torrent,pending.entries,pending.entry);
 }
 function launchTorrentEntry(item,torrent,entries,entry){
+    if(torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===torrent.hash)
+        torrentPickerReturn.season=entry.season;
     const next=item.kind==='Сериал' && nextTorrentEntry(entries,entry);
     const filename=entry.episode===null?entry.name:'Сезон '+entry.season+' · серия '+entry.episode;
     const page=item.url+'#torrent-'+torrent.hash+'-'+entry.file.id;
@@ -523,6 +528,8 @@ function localTorrentDialog(item,release,backToList,hint={}){
                     const caption=series && episode!==null?'Серия '+episode:name;
                     const open=btn('',()=>{
                         rememberTorrent(item,release);
+                        torrentPickerReturn={url:item.url,hash:torrent.hash,season:entry.season,
+                            open(){localTorrentDialog(item,release,backToList,{season:this.season});}};
                         closeDialog();
                         launchTorrentEntry(item,torrent,entries,entry);
                     },'option');
@@ -553,5 +560,7 @@ function localTorrentDialog(item,release,backToList,hint={}){
 function playLocalTorrent(item,page,title,hash,index,next=null){
     torrentContinuation=next;
     const source={type:'torrentLocal',label:'TorrServe',hash,index};
-    Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source],torrentNext:!!next}),0,false);
+    const canReopen=torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===hash;
+    Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source],
+        torrentNext:!!next,torrentPicker:canReopen}),0,false);
 }

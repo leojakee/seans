@@ -401,7 +401,9 @@ public class MainActivity extends Activity {
             if(torrServeApk!=null && getPackageManager().canRequestPackageInstalls())installTorrServe();
             return;
         }
-        if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("otherSites",false))
+        if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("torrentFiles",false))
+            web.evaluateJavascript("window.reopenTorrentFiles && reopenTorrentFiles()",null);
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("otherSites",false))
             web.evaluateJavascript("window.otherSites && otherSites("+data.getBooleanExtra("external",false)+")",null);
         else if (requestCode==43 && resultCode==RESULT_OK && data!=null) {
             java.util.ArrayList<String> heard = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
