@@ -487,7 +487,7 @@ function offlineDownloadDialog(){
     let phase='',busy=false;
     const states={empty:'Вставьте прямую HTTPS-ссылку на MP4, который можно скачать.',
         waiting:'Ожидает сеть без тарификации',running:'Скачиваю',pausing:'Останавливаю',
-        paused:'На паузе',error:'Загрузка прервана',ready:'Готово к просмотру без интернета'};
+        paused:'На паузе',error:'Загрузка прервана',restart:'Сервер изменил файл или контрольная точка повреждена',ready:'Готово к просмотру без интернета'};
     async function refresh(action='',url='',allowMetered=false){
         if(!status.isConnected || busy)return;
         busy=true;
@@ -511,8 +511,13 @@ function offlineDownloadDialog(){
             }
             if(phase==='ready')fields.append(btn('Смотреть офлайн',()=>refresh('play'),'primary'));
             if(phase==='paused'||phase==='error')fields.append(btn('Продолжить',()=>refresh('resume'),'primary'));
+            if(phase==='restart')fields.append(btn('Скачать заново',()=>{
+                fields.replaceChildren(btn('Подтвердить и скачать заново',()=>refresh('restart'),'primary'),
+                    btn('Отмена',()=>{phase='';refresh();},'subtle'));
+                focus(fields.firstChild);
+            },'primary'));
             if(phase==='running'||phase==='waiting')fields.append(btn('Пауза',()=>refresh('pause'),'secondary'));
-            if(phase==='paused'||phase==='error'||phase==='ready')fields.append(btn('Удалить загрузку',()=>{
+            if(phase==='paused'||phase==='error'||phase==='restart'||phase==='ready')fields.append(btn('Удалить загрузку',()=>{
                 const confirm=btn('Подтвердить удаление',()=>refresh('delete'),'secondary');
                 fields.append(confirm);focus(confirm);
             },'subtle'));

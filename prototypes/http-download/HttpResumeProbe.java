@@ -70,7 +70,14 @@ public final class HttpResumeProbe {
                 throw new AssertionError("attempted network transfer for a complete checkpoint");
             });
             if (!Arrays.equals(bytes, Files.readAllBytes(finished))) throw new AssertionError("file mismatch");
-            System.out.println("Process termination, durable checkpoint, safe 206 resume and recovered publication passed");
+            HttpDownloadFile replacement = new HttpDownloadFile(folder);
+            replacement.delete();
+            if (Files.exists(finished) || Files.exists(partial) || Files.exists(folder.resolve("checkpoint")))
+                throw new AssertionError("previous download files survived reset");
+            replacement.run(URI.create(source + "?changed"), bytes.length, state -> true);
+            if (!Arrays.equals(bytes, Files.readAllBytes(finished)))
+                throw new AssertionError("new download after explicit reset failed");
+            System.out.println("Process termination, safe 206 resume, recovered publication and explicit restart passed");
         } finally {
             server.stop(0);
             Files.deleteIfExists(finished);

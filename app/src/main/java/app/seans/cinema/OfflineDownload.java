@@ -88,8 +88,16 @@ public final class OfflineDownload extends Worker {
                 }
                 break;
             case "resume":
-                if (work == null && state.contains("url") && !video(context).isFile())
+                if (work == null && state.contains("url") && !video(context).isFile()
+                        && !state.getBoolean("restartRequired", false))
                     enqueue(context, state.edit(), state.getBoolean("unmetered", true));
+                break;
+            case "restart":
+                if (work != null || !state.getBoolean("restartRequired", false))
+                    throw new IOException("Загрузка сейчас не требует перезапуска.");
+                new HttpDownloadFile(folder(context).toPath()).delete();
+                enqueue(context, state.edit().remove("bytes").remove("total").remove("restartRequired")
+                        .putString("id", java.util.UUID.randomUUID().toString()), state.getBoolean("unmetered", true));
                 break;
             case "delete":
                 if (work != null) throw new IOException("Сначала дождитесь паузы загрузки.");
@@ -101,7 +109,8 @@ public final class OfflineDownload extends Worker {
         }
         work = active(context);
         String phase = !state.contains("url") ? "empty" : video(context).isFile() ? "ready"
-                : work == null ? state.contains("error") ? "error" : "paused"
+                : work == null ? state.getBoolean("restartRequired", false) ? "restart"
+                        : state.contains("error") ? "error" : "paused"
                 : state.getBoolean("pause", false) ? "pausing"
                 : work.getState() == WorkInfo.State.RUNNING ? "running" : "waiting";
         return new JSONObject().put("phase", phase).put("bytes", state.getLong("bytes", 0))
@@ -155,6 +164,10 @@ public final class OfflineDownload extends Worker {
             persist(state.edit().putLong("bytes", result.bytes).putLong("total", result.total).remove("error"));
             if (!isStopped() && result.bytes == result.total) notifyReady(context);
             return Result.success();
+        } catch (HttpTransfer.RestartRequired e) {
+            if (!isStopped()) state.edit().putString("error", e.getMessage())
+                    .putBoolean("restartRequired", true).commit();
+            return Result.failure();
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
         } catch (IOException | IllegalArgumentException e) {
