@@ -536,22 +536,42 @@ function consumeSave(){const value=saveNext;saveNext=false;return value;}
 function playDownload(id,status){
     request('offlineDownload',{action:'play',id}).catch(error=>{if(status)status.textContent=error.message;});
 }
-// "Скачанное" shelf in «Моё»: finished files only.
+// "Скачанное" shelf in «Моё»: finished files with total size, sorting and a filter when the list grows.
+let offlineSort='new', offlineFilter='';
 function renderOfflineShelf(shelf,data){
     if(!shelf?.isConnected)return;
     const ready=(data.jobs || []).filter(job=>job.phase==='ready');
     if(!ready.length){shelf.hidden=true;shelf.replaceChildren();return;}
-    const key=ready.map(job=>job.id+':'+job.total).join(',');
-    if(shelf.dataset.key===key && !shelf.hidden)return;
-    shelf.dataset.key=key;
-    const list=el('div','offline-list');
-    for(const job of ready){
-        const row=el('div','offline-file');const status=el('p','note');status.setAttribute('role','status');
-        row.append(el('h3','',job.title),el('p','note',downloadSize(job.total)),
-            btn('Смотреть офлайн',()=>playDownload(job.id,status),'primary'),status);
-        list.append(row);
+    const total=ready.reduce((sum,job)=>sum+(job.total || 0),0);
+    const head=el('div','shelf-head');
+    head.append(el('h2','shelf-title','Скачанное'),el('span','note',ready.length+' · '+downloadSize(total)+(data.free?' · свободно '+downloadSize(data.free):'')));
+    const controls=el('div','wrap offline-controls');
+    for(const [id,label] of [['new','Сначала новые'],['name','По названию'],['size','По размеру']]){
+        const b=btn(label,()=>{offlineSort=id;renderOfflineShelf(shelf,data);focus(shelf.querySelector('[aria-pressed=true]'));},'chip');
+        b.setAttribute('aria-pressed',String(offlineSort===id));controls.append(b);
     }
-    shelf.replaceChildren(el('h2','shelf titleline','Скачанное'),list);
+    const list=el('div','offline-list');
+    function draw(){
+        const term=searchText(offlineFilter);
+        const rows=ready.filter(job=>!term || searchText(job.title).includes(term)).sort((a,b)=>
+            offlineSort==='name'?a.title.localeCompare(b.title,'ru'):offlineSort==='size'?(b.total-a.total):(b.created-a.created));
+        list.replaceChildren(...rows.map(job=>{
+            const row=el('div','offline-file');const status=el('p','note');status.setAttribute('role','status');
+            row.append(el('h3','',job.title),el('p','note',downloadSize(job.total)),
+                btn('Смотреть офлайн',()=>playDownload(job.id,status),'primary'),status);
+            return row;
+        }));
+        if(!rows.length)list.append(el('p','note','Ничего не найдено.'));
+    }
+    const parts=[head,controls];
+    if(ready.length>5){
+        const filter=el('input','address offline-filter');filter.type='search';filter.placeholder='Найти в скачанном';
+        filter.setAttribute('aria-label','Найти в скачанном');filter.value=offlineFilter;
+        filter.oninput=()=>{offlineFilter=filter.value;draw();};
+        parts.push(filter);
+    }
+    draw();
+    shelf.replaceChildren(...parts,list);
     shelf.hidden=false;
 }
 function showDownloads(){
