@@ -17,6 +17,18 @@ function title(type, row) {
     };
 }
 
+const TTL = 3_600_000;
+const PARTIAL_TTL = 30_000;
+const STALE_WINDOW = 24 * TTL;
+const MAX_ENTRIES = 256;
+
+class UpstreamError extends Error {
+    constructor(status) {
+        super('TMDB HTTP ' + status);
+        this.status = status;
+    }
+}
+
 export function catalogServer({ token, fetcher = fetch, now = () => new Date() }) {
     const cache = new Map();
     async function tmdb(path, query) {
@@ -26,7 +38,7 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
             headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
             redirect: 'error', signal: AbortSignal.timeout(8000),
         });
-        if (!response.ok) throw new Error('TMDB HTTP ' + response.status);
+        if (!response.ok) throw new UpstreamError(response.status);
         return response.json();
     }
     async function recent() {
@@ -40,14 +52,23 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
             return data.results.filter(row => Number.isInteger(row.id) && row[field] >= since && row[field] <= today)
                 .map(row => title(type, row)).filter(item => item.title).slice(0, 10);
         };
-        const [movies, shows] = await Promise.all([discover('movie', 'release_date'), discover('tv', 'first_air_date')]);
-        return { items: movies.flatMap((movie, index) => [movie, shows[index]]).filter(Boolean).concat(shows.slice(movies.length)) };
+        const results = await Promise.allSettled([discover('movie', 'release_date'), discover('tv', 'first_air_date')]);
+        if (results.every(result => result.status === 'rejected')) throw results[0].reason;
+        const [movies, shows] = results.map(result => result.status === 'fulfilled' ? result.value : []);
+        const items = movies.flatMap((movie, index) => [movie, shows[index]]).filter(Boolean).concat(shows.slice(movies.length));
+        return { body: { items }, partial: results.some(result => result.status === 'rejected') };
     }
     async function detail(type, id) {
-        const row = await tmdb('/' + type + '/' + id, {
-            append_to_response: 'credits,videos',
-            include_video_language: 'ru,en',
-        });
+        let row;
+        try {
+            row = await tmdb('/' + type + '/' + id, {
+                append_to_response: 'credits,videos',
+                include_video_language: 'ru,en',
+            });
+        } catch (error) {
+            if (error instanceof UpstreamError && error.status === 404) return null;
+            throw error;
+        }
         if (row.adult || String(row.id) !== id) return null;
         const videos = (row.videos?.results || []).filter(video => video.site === 'YouTube' &&
             video.type === 'Trailer' && /^[\w-]{11}$/.test(video.key));
@@ -57,27 +78,70 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
             cast: (row.credits?.cast || []).slice(0, 8).map(person => person.name),
             trailer: trailer ? 'https://www.youtube.com/watch?v=' + trailer.key : '' };
     }
+    function stale(entry, previous) {
+        entry.retryAt = Math.min(entry.staleUntil, now().getTime() + PARTIAL_TTL);
+        return { ...previous, stale: true };
+    }
+
+    async function cached(path, load) {
+        const time = now().getTime();
+        let entry = cache.get(path);
+        if (entry && entry.expires > time) return entry.value;
+        if (entry?.pending) return entry.pending;
+        if (entry?.retryAt > time) return { ...entry.value, stale: true };
+        if (!entry) {
+            if (cache.size >= MAX_ENTRIES) {
+                const evict = [...cache].find(([, candidate]) => !candidate.pending);
+                if (!evict) throw new Error('Catalog busy');
+                cache.delete(evict[0]);
+            }
+            entry = {};
+            cache.set(path, entry);
+        }
+        const previous = entry.value;
+        entry.pending = (async () => {
+            try {
+                const value = await load();
+                if (value.partial && previous?.body && !previous.partial && entry.staleUntil > now().getTime())
+                    return stale(entry, previous);
+                entry.value = value;
+                entry.retryAt = 0;
+                entry.expires = now().getTime() + (value.body && !value.partial ? TTL : PARTIAL_TTL);
+                entry.staleUntil = entry.expires + STALE_WINDOW;
+                return value;
+            } catch (error) {
+                if (previous?.body && entry.staleUntil > now().getTime()) return stale(entry, previous);
+                cache.delete(path);
+                throw error;
+            } finally {
+                entry.pending = null;
+            }
+        })();
+        return entry.pending;
+    }
+
     return createServer(async (req, res) => {
         const path = req.url;
+        if (req.method === 'GET' && path === '/healthz') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"status":"ok"}');
+            return;
+        }
         const match = /^\/v1\/title\/(movie|tv)\/([1-9]\d{0,8})$/.exec(path);
         if (req.method !== 'GET' || (path !== '/v1/new' && !match)) {
             res.writeHead(404).end();
             return;
         }
-        let entry = cache.get(path);
-        if (!entry || entry.expires < Date.now()) {
-            if (cache.size >= 256) cache.delete(cache.keys().next().value);
-            entry = { expires: Date.now() + 3_600_000, result: match ? detail(match[1], match[2]) : recent() };
-            cache.set(path, entry);
-        }
         try {
-            const result = await entry.result;
-            if (!result) { res.writeHead(404).end(); return; }
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300' })
-                .end(JSON.stringify(result));
+            const result = await cached(path, match
+                ? async () => ({ body: await detail(match[1], match[2]) })
+                : recent);
+            if (!result.body) { res.writeHead(404).end(); return; }
+            const headers = { 'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': result.partial || result.stale ? 'no-store' : 'public, max-age=300' };
+            if (result.partial || result.stale) headers['X-Seans-Catalog'] = result.stale ? 'stale' : 'partial';
+            res.writeHead(200, headers).end(JSON.stringify(result.body));
         } catch {
-            if (cache.get(path) === entry) cache.delete(path);
-            res.writeHead(502).end();
+            res.writeHead(502, { 'Cache-Control': 'no-store' }).end();
         }
     });
 }

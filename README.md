@@ -22,7 +22,7 @@
 
 ```powershell
 .\gradlew.bat -PparallelInstall :app:assembleDebug :app:lintDebug
-node --test tests/series-source.cjs tests/web-quality.cjs
+node --test tests/series-source.cjs tests/web-quality.cjs tests/catalog-server.test.mjs
 ```
 
 На Linux и macOS используйте `./gradlew`. Debug APK находится в `app/build/outputs/apk/debug/app-debug.apk`. Опция `parallelInstall` создаёт отдельный пакет `app.seans.cinema.home` с отдельными пользовательскими данными.
