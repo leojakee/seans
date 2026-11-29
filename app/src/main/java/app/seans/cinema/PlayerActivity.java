@@ -429,6 +429,12 @@ public class PlayerActivity extends Activity {
         if (player!=null) return;
         screen.removeAllViews();
         playerView=new PlayerView(this); screen.addView(playerView,new FrameLayout.LayoutParams(-1,-1));
+        View progress = playerView.findViewById(androidx.media3.ui.R.id.exo_progress);
+        if (progress instanceof androidx.media3.ui.DefaultTimeBar) {
+            androidx.media3.ui.DefaultTimeBar timeBar = (androidx.media3.ui.DefaultTimeBar) progress;
+            timeBar.setPlayedColor(0xffff902b);
+            timeBar.setScrubberColor(0xffffa54d);
+        }
         playerView.setShowSubtitleButton(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         toolbar(false);

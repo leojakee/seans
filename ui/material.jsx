@@ -26,11 +26,12 @@ import HomeIcon from '@mui/icons-material/HomeOutlined';
 import SeriesIcon from '@mui/icons-material/LiveTvOutlined';
 import ListIcon from '@mui/icons-material/ViewModuleOutlined';
 import ResumeIcon from '@mui/icons-material/HistoryRounded';
+import DownloadIcon from '@mui/icons-material/DownloadRounded';
 import MicIcon from '@mui/icons-material/MicRounded';
 
 const cache=createCache({key:'seans',nonce:document.querySelector('meta[name=style-nonce]').content,prepend:true});
 const theme=createTheme({
-    palette:{mode:'dark',primary:{main:'#ffffff',contrastText:'#111213'},background:{default:'#1d1f20',paper:'#26292b'},
+    palette:{mode:'dark',primary:{main:'#ff902b',contrastText:'#1b1006'},background:{default:'#121315',paper:'#202124'},
         text:{primary:'#ffffff',secondary:'#a9adb1'}},
     shape:{borderRadius:14}, typography:{fontFamily:'Roboto, Arial, sans-serif',button:{textTransform:'none',fontWeight:600}},
     // A remote control always focuses "by keyboard": the focus ripple then sticks as an oval over the label.
@@ -63,9 +64,9 @@ function updateRegion(host,view){
 }
 
 // Sections of the bottom bar (phone) and of the side menu (both modes); opened through window.openSection.
-const sections=[['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon],['home','Главная',HomeIcon],['search','Поиск',SearchIcon]];
+const sections=[['home','Главная',HomeIcon],['search','Поиск',SearchIcon],['downloads','Загрузки',DownloadIcon],['library','Моё',LibraryIcon]];
 const menu=[['home','Главная',HomeIcon],['catalog','Каталог',ListIcon],['movies','Фильмы',MovieIcon],['series','Сериалы',SeriesIcon],
-    ['continue','Досмотреть',ResumeIcon],['search','Поиск',SearchIcon],['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon]];
+    ['continue','Досмотреть',ResumeIcon],['downloads','Загрузки',DownloadIcon],['search','Поиск',SearchIcon],['library','Избранное',LibraryIcon],['settings','Настройки',SettingsIcon]];
 // The logo: a ticket-shaped play button and the name beside it.
 function Logo(){
     const fill=useId();
@@ -82,13 +83,14 @@ function Chrome({active,section,menuOpen,tv}){
     return <>
         {!tv && <header className="topbar">
             <Logo/>
+            <IconButton aria-label="Настройки" onClick={()=>window.openSection('settings')}><SettingsIcon/></IconButton>
         </header>}
         {!tv && <nav id="tabs" aria-label="Разделы">{sections.map(([id,label,Icon])=>
             <IconButton key={id} data-tab={id} className={active===id?'on':''} aria-current={active===id?'page':undefined}
                 aria-label={id==='home'?'Главная и меню':label} aria-expanded={id==='home'?menuOpen:undefined}
                 aria-controls={id==='home'?'sidemenu':undefined}
                 onClick={()=>id==='home'?window.homeNavigation():window.openSection(id)}>
-                <Icon/>{id==='home' && <ExpandLessIcon className="home-chevron" aria-hidden="true"/>}
+                <span className="tab-icon"><Icon/>{id==='home' && <ExpandLessIcon className="home-chevron" aria-hidden="true"/>}</span><span className="tab-label">{label}</span>
             </IconButton>)}</nav>}
         <div id="menu-scrim" className={menuOpen?'open':''} onClick={()=>window.closeMenu()} aria-hidden="true"/>
         <aside id="sidemenu" className={menuOpen?'open':''} aria-label="Разделы" inert={!tv && !menuOpen}>

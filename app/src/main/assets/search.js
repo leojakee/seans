@@ -204,6 +204,8 @@ function showSearch() {
         onDraft:value=>{searchDraft=value;},onSubmit:startSearch,onToggle:open=>{filtersOpen=open;},
         onChange:(key,value)=>{
             searchFilters[key]=value;
+            if(key==='kind')for(const chip of root.querySelectorAll('.search-quick button'))
+                chip.setAttribute('aria-pressed',String(chip.dataset.kind===value));
             if(key==='site' && results)startSearch(query);else renderSearchResults();
         },
         onReset:()=>{
@@ -211,5 +213,21 @@ function showSearch() {
             showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
         }});
     const out=el('section');out.id='search-results';
-    root.append(form,out);renderSearchResults();
+    root.append(form);
+    if(mode!=='tv'){
+        const quick=el('div','chips search-quick');
+        quick.setAttribute('aria-label','Тип результатов');
+        for(const [value,label] of fields[0].choices){
+            const chip=btn(label,()=>{
+                searchFilters.kind=value;
+                showSearch();
+                focus(root.querySelector('.search-quick [aria-pressed=true]'));
+            },'chip');
+            chip.dataset.kind=value;
+            chip.setAttribute('aria-pressed',String(searchFilters.kind===value));
+            quick.append(chip);
+        }
+        root.append(quick);
+    }
+    root.append(out);renderSearchResults();
 }
