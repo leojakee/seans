@@ -51,7 +51,7 @@ const iconPaths={
     star:'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
     voice:'M9 13c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm6.08-10.94-1.68 1.69c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27zM20.07 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L20.07 16c3.9-3.89 3.91-9.95 0-14z',
     source:'M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12zm-5-6-7 4V7z',
-    torrent:'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+    torrent:'M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z',
     quality:'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
     trailer:'M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z',
     external:'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z',
@@ -840,12 +840,15 @@ function partNumber(part) {
     const match=part && part.label.match(/\d+/);
     return match ? +match[0] : 0;
 }
+// An episode watched through a torrent opens its series card with «Продолжить» first, never the video by itself.
+let resumeTorrent=null;
 async function openItem(item,page,from,hint=null) {
     const torrent=page?.match(/#torrent-([a-f0-9]{40})-(\d+)$/i);
+    resumeTorrent=null;
     if(torrent){
         const saved=viewings.find(row=>row.page===page);
-        playLocalTorrent(item,page,saved?.title||item.title,torrent[1],Number(torrent[2]));
-        return;
+        resumeTorrent={url:item.url,page,title:saved?.title||item.title,position:saved?.position||0,hash:torrent[1],index:Number(torrent[2])};
+        page=item.url;hint=null;
     }
     if(item.kind==='Видео' && item.url.startsWith('content://')){
         Cinema.resumeLocalVideo(item.url,item.title);
@@ -918,7 +921,7 @@ async function playNextEpisode(){
         if(!next)return;
     }
     await selectPart(next,false,{quiet:true});
-    if(seriesContext())playSeries(prefersExternal('video'));
+    if(seriesContext())playSeries(prefersExternal('video'),true);
 }
 async function selectPart(part,isSeason,options={}) {
     const token=++version;
@@ -940,10 +943,33 @@ async function selectPart(part,isSeason,options={}) {
         showDetail(!isSeason);
         if(isSeason)focus(root.querySelector('[data-episode]'));
         // Season, then episode, then voice-over: picking an episode opens the voice-over list from every source.
-        else if(seriesContext() && !options.quiet)otherSites();
+        else if(seriesContext() && !options.quiet)watchWay();
     }catch(e){if(token===version)loading.replaceWith(el('p','note part-loading',e.message));}
 }
 function backButton(){return ibtn('back','',back,'back','Назад');}
+// «Смотреть» asks how: online through the sites' players, or through a torrent. Both are first-class ways.
+// online: what «Онлайн» does on this page (the voice-over list for a series, the player list for a film).
+function watchWay(online=()=>otherSites(),external=false){
+    const item=currentItem;if(!item)return;
+    const ctx=seriesContext();
+    const hint=ctx?{season:ctx.season,episode:ctx.episode}:
+        {season:partNumber(seasons.find(s=>s.url===sectionPage)),episode:partNumber(episodes.find(e=>e.url===activeEpisode))};
+    const year=item.year || detail?.year || '';
+    const seriesLike=!!ctx || item.kind==='Сериал';
+    beginDialog('watch-way','Как смотреть');
+    const where=[hint.season?'сезон '+hint.season:'',hint.episode?'серия '+hint.episode:''].filter(Boolean).join(', ');
+    modal.append(el('p','note',item.title+(where?' · '+where:'')));
+    function row(name,title,text,fn){
+        const b=btn('',fn,'option way');b.append(icon(name),el('strong','',title),el('span','',text));modal.append(b);return b;
+    }
+    const prior=ctx && sourcePreferences(ctx).choice;
+    if(prior)row('play','Продолжить · '+prior.label,'Тот же источник, что в прошлый раз',()=>playSeries(external,true));
+    row('source','Онлайн',seriesLike?'Плееры сайтов, выбор озвучки':'Плееры сайтов, выбор источника',online);
+    const saved=savedTorrent(item);
+    row('torrent','Через торрент',saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
+        ()=>torrentDialog(item,year,hint));
+    focus(modal.querySelector('.option'));
+}
 function showDetail(moveFocus=false) {
     const item=currentItem,d=detail;
     document.body.classList.add('is-detail');
@@ -973,24 +999,15 @@ function showDetail(moveFocus=false) {
     const movie=item.kind!=='Сериал' && !hasEpisodeList;
     const tmdb=tmdbTitle(item.url);
     // Secondary actions, collected first and laid out in one fixed order below.
-    let torrentButton=null,siteButton=null,sourceButton=null,qualityButton=null,saveButton=null,dropButton=null;
-    if(item.kind==='Сериал'){
-        const saved=!prefersExternal('torrent') && savedTorrent(item);
-        const hint={season:series?.season || partNumber(seasons.find(entry=>entry.url===sectionPage))};
-        const openReleases=()=>torrentDialog(item,item.year || d.year,hint);
-        torrentButton=barBtn('torrent',saved?'Раздача':'Раздачи',()=>{
-            if(saved)localTorrentDialog(item,saved,openReleases,hint);
-            else openReleases();
-        },saved?'выбрана':'');
-    }
+    let siteButton=null,qualityButton=null,saveButton=null,dropButton=null;
     if(movie || tmdb && !hasEpisodeList){
-        actions.append(SeansUI.playActions('Смотреть',false,()=>otherSites()));
+        actions.append(SeansUI.playActions('Смотреть',false,()=>watchWay()));
         primary=actions.querySelector('.primary');
     }else if(selectable && (d.players.length || series)) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
         const website=!series && isWebsite(d.players[selected]);
         const label=website?'Открыть плеер сайта':past?'Продолжить с '+clock(past.position):'Смотреть';
-        actions.append(SeansUI.playActions(label,!website,play,!website && prefersExternal('video')));primary=actions.querySelector('.primary');
+        actions.append(SeansUI.playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
         if(!series && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
     }else if(selectable)body.append(el('p','section note','На этой странице не найден поддерживаемый плеер.'));
     else if(episodes.length){
@@ -1008,10 +1025,6 @@ function showDetail(moveFocus=false) {
     }
     if(!movie && (!tmdb || hasEpisodeList)){
         if(d.website)siteButton=barBtn('external','Сайт Zona',()=>Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:d.title,players:[{label:'Zona',type:'site',url:d.website}]}),0,false));
-        const chosen=series && sourcePreferences(series).choice;
-        sourceButton=series?barBtn('voice','Озвучка',otherSites,chosen?chosen.label+(chosen.edition?' · сокращённая':''):'выбрать'):
-            barBtn('source','Источник',otherSites,sourceName(item.url));
-        sourceButton.dataset.sites='';
     }
     if(series && !Cinema.maximumQuality()){
         const season=qualitySeason(series), saved=Cinema.savedQuality(season);
@@ -1030,7 +1043,7 @@ function showDetail(moveFocus=false) {
     // Watch and keep: the same start as «Смотреть», but the player also puts a plain MP4 into the download queue.
     if(primary || movie || series)saveButton=barBtn('download','Скачать',()=>{
         saveNext=true;
-        if(movie || tmdb && !hasEpisodeList)otherSites();else if(series)playSeries(false);else play(false);
+        if(movie || tmdb && !hasEpisodeList)watchWay();else if(series)watchWay(()=>playSeries(false));else watchWay(()=>play(false));
     },'при просмотре');
     // Already downloaded: the local copy becomes the main action.
     request('offlineDownload',{}).then(data=>{
@@ -1050,7 +1063,16 @@ function showDetail(moveFocus=false) {
         favorites=favorite?favorites.filter(x=>x.url!==item.url):[item,...favorites];
         saveFavorites();showDetail();const again=root.querySelector('[data-star]');again?.classList.add('popped');focus(again);
     });star.dataset.star='';star.setAttribute('aria-pressed',String(favorite));
-    bar.append(...[star,saveButton,sourceButton,torrentButton,qualityButton,siteButton,dropButton].filter(Boolean));
+    bar.append(...[star,saveButton,qualityButton,siteButton,dropButton].filter(Boolean));
+    // Back from «Досмотреть» on a torrent episode: continue it from the card.
+    if(resumeTorrent && resumeTorrent.url===item.url){
+        const r=resumeTorrent;
+        const part=r.title.startsWith(item.title+' · ')?r.title.slice(item.title.length+3):'';
+        actions.querySelectorAll('.primary').forEach(b=>b.classList.add('demoted'));
+        primary=ibtn('play',(r.position?'Продолжить с '+clock(r.position):'Продолжить')+(part?' · '+part:''),
+            ()=>playLocalTorrent(item,r.page,r.title,r.hash,r.index),'primary');
+        actions.prepend(primary);
+    }
     if(seasons.length) {
         body.append(el('h3','section','Сезоны'),SeansUI.parts(seasons,sectionPage,true,selectPart));
     }
@@ -1251,7 +1273,7 @@ function modePicker(first) {
 function back() {
     if(menuOpen){closeMenu();return true;}
     if(dialog==='first')return false;
-    if(dialog==='torrent-list'){otherSites();return true;}
+    if(dialog==='torrent-list'){watchWay();return true;}
     if(dialog==='manage-sites'){finishSiteSettings();return true;}
     if(dialog==='tiles' && tab==='settings'){settings();return true;}
     if(dialog){closeDialog();return true;}

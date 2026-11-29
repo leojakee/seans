@@ -422,7 +422,7 @@ function rememberTorrent(item,release){
 }
 function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
-    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','К источникам',otherSites,'subtle section');
+    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','Назад',()=>watchWay(),'subtle section');
     const switchMode=ibtn('external',external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
         ()=>torrentDialog(item,year,hint,!external),'subtle');
     const extras=el('div','wrap source-extras');extras.append(switchMode,backButton);
