@@ -109,8 +109,15 @@ function failure(error,retry) {
 const categorySections={'Все':'home','Каталог':'catalog','Фильмы':'movies','Сериалы':'series'};
 function currentSection(){return tab==='home'?categorySections[category]:tab;}
 function drawChrome(){SeansUI.selectTab(tab,currentSection(),mode==='tv');}
+// Entrance motion: for a moment after a screen opens, whatever lands in it rises into place.
+// Later redraws (a favourite toggled, a download ticking) stay still.
+let enterTimer=0;
+function animateEnter(){
+    root.classList.remove('enter');void root.offsetWidth;root.classList.add('enter');
+    clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),1200);
+}
 function setTab(value) {
-    root.classList.remove('detail-page');
+    root.classList.remove('detail-page');animateEnter();
     tab=value;detail=null;currentItem=null;++version;
     document.body.dataset.tab=value;document.body.classList.remove('is-detail');
     drawChrome();
@@ -848,7 +855,7 @@ async function openItem(item,page,from,hint=null) {
     if(!currentItem){returnScroll=window.scrollY;titleButton=from;}
     const token=++version;currentItem=item;detail=null;selected=0;activeEpisode='';sectionPage='';episodes=[];seasons=[];
     root.classList.remove('detail-page');
-    document.body.classList.add('is-detail');
+    document.body.classList.add('is-detail');animateEnter();
     root.replaceChildren(backButton(),detailSkeleton());window.scrollTo(0,0);
     try{
         const fallbackBase=item.kind==='Сериал' && new URL(item.url).origin!=='https://rukino.ru' &&
@@ -940,6 +947,7 @@ function backButton(){return ibtn('back','',back,'back','Назад');}
 function showDetail(moveFocus=false) {
     const item=currentItem,d=detail;
     document.body.classList.add('is-detail');
+    if(moveFocus)animateEnter();
     root.replaceChildren(backButton());
     // Title page: the backdrop behind everything, poster beside the facts (TV and tablets), actions under them.
     const bg=el('div','title-bg');bg.append(img(d.backdrop||item.poster));root.append(bg);
@@ -1040,7 +1048,7 @@ function showDetail(moveFocus=false) {
     const favorite=favorites.some(x=>x.url===item.url);
     const star=barBtn(favorite?'bookmarked':'bookmark',favorite?'В избранном':'В избранное',()=>{
         favorites=favorite?favorites.filter(x=>x.url!==item.url):[item,...favorites];
-        saveFavorites();showDetail();focus(root.querySelector('[data-star]'));
+        saveFavorites();showDetail();const again=root.querySelector('[data-star]');again?.classList.add('popped');focus(again);
     });star.dataset.star='';star.setAttribute('aria-pressed',String(favorite));
     bar.append(...[star,saveButton,sourceButton,torrentButton,qualityButton,siteButton,dropButton].filter(Boolean));
     if(seasons.length) {
