@@ -1,0 +1,9 @@
+<resources>
+    <string name="webview_missing_title">WebView недоступен</string>
+    <string name="webview_old_title">Нужно обновить WebView</string>
+    <string name="webview_missing_help">Установите или включите Android System WebView либо Chrome в настройках устройства.</string>
+    <string name="webview_old_help">Для запуска «Сеанса» нужен WebView %1$d или новее. Установлена версия %2$d.</string>
+    <string name="webview_app_settings">Настройки приложений</string>
+    <string name="webview_update">Обновить</string>
+    <string name="webview_settings_unavailable">Откройте настройки приложений на устройстве.</string>
+</resources>
