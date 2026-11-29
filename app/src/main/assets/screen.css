@@ -631,3 +631,22 @@ body:not(.tv) #tabs .MuiIconButton-root:active .tab-icon{transform:scale(.9)}
 .tv main.enter *,.tv main.enter>*{animation:none!important}
 .tv #sidemenu.open .MuiButton-root{animation:none}
 .tv :is(.option,.bar-action):focus{transform:none}
+
+/* ---------- 2.2.4: tighter motion ----------
+   One curve, short times: things arrive quickly and settle softly, nothing drags. */
+:root{--fast:.12s;--enter:.18s;--enter-slow:.22s;--ease:cubic-bezier(.22,1,.36,1)}
+main.enter>:nth-child(-n+6):not(.title-bg):not(.back){animation-duration:.22s}
+main.enter>*:nth-child(2){animation-delay:25ms}main.enter>*:nth-child(3){animation-delay:50ms}main.enter>*:nth-child(4){animation-delay:75ms}main.enter>*:nth-child(n+5){animation-delay:100ms}
+main.enter .title-info>*,main.enter .detailbody>.actions,main.enter .action-bar>button{animation-duration:.22s}
+main.enter .title-info>*:nth-child(2){animation-delay:25ms}main.enter .title-info>*:nth-child(3){animation-delay:50ms}main.enter .title-info>*:nth-child(n+4){animation-delay:75ms}
+main.enter .detailbody>.actions{animation-delay:60ms}
+main.enter .action-bar>button:nth-child(1){animation-delay:90ms}main.enter .action-bar>button:nth-child(2){animation-delay:105ms}main.enter .action-bar>button:nth-child(3){animation-delay:120ms}main.enter .action-bar>button:nth-child(n+4){animation-delay:135ms}
+main.enter .title-bg img,main.enter .home-feature img{animation-duration:.3s}
+#modal>.option,#modal .source-options>.option,#modal .mui-modes>*{animation-duration:.2s}
+#modal>.option:nth-of-type(n+2),#modal .source-options>.option:nth-child(n+2){animation-delay:20ms}
+#modal>.option:nth-of-type(n+4),#modal .source-options>.option:nth-child(n+4){animation-delay:40ms}
+.veil:not([hidden]){animation-duration:.15s}
+body:not(.tv) .veil:not([hidden]) #modal{animation-duration:.2s}
+.download-row,.offline-file{animation-duration:.2s}
+#sidemenu.open .MuiButton-root{animation-duration:.2s;animation-delay:0s!important}
+:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.97)}
