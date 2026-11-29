@@ -30,6 +30,12 @@ test('a missing saved source opens the picker and never starts a different episo
     Object.assign(app,{seriesContext:()=>ctx(1,2),beginDialog:()=>{},btn:()=>cancel,modal:{append(){}},focus:()=>{},
         otherSites:(external,msg)=>{reason=msg;},request:async()=>({}),Cinema:{play:()=>assert.fail('unexpected playback')}});
     app.rememberPlayer(ctx(1,2),{method:'collaps',label:'Collaps',base:'14610135'},true);
-    await app.playSeries(false);
+    await app.playSeries(false,true);
     assert.match(reason,/Collaps/);
+});
+test('«Смотреть» never reuses the remembered source silently',async()=>{
+    let opened=null;
+    Object.assign(app,{otherSites:(external,msg)=>{opened={external,msg};},request:async()=>assert.fail('no lookup without asking')});
+    await app.playSeries(false);
+    assert.deepEqual(opened,{external:false,msg:undefined});
 });

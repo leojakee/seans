@@ -623,3 +623,9 @@ body:not(.tv) #tabs .MuiIconButton-root:active .tab-icon{transform:scale(.9)}
     main.enter *,main.enter>*,.veil,#modal *,.home-feature img,.download-row,.offline-file,#sidemenu .MuiButton-root{animation:none!important}
     :is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row):active{transform:none}
 }
+
+/* «Как смотреть»: two equal ways with an icon each. */
+.option.way{grid-template-columns:auto minmax(0,1fr);column-gap:14px;min-height:68px}
+.option.way>.icon{grid-column:1;grid-row:1/span 2;width:26px;height:26px;color:var(--accent)}
+.option.way>strong,.option.way>span{grid-column:2}
+.option.way:focus-visible>.icon,.tv .option.way:focus>.icon{color:#111}
