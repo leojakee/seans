@@ -438,3 +438,20 @@ body:not(.tv) .veil:is([data-kind=other-sites],[data-kind=sources],[data-kind=to
     body:not(.tv) .home-categories{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
     body:not(.tv) .home-categories .chip{padding-inline:4px;font-size:clamp(11px,3.4vw,14px);min-height:40px}
 }
+
+/* Keep the mobile catalogue and library usable at narrow widths. */
+body:not(.tv) .home-feature{min-height:clamp(240px,69vw,360px);margin-bottom:16px}
+body:not(.tv) .home-categories .chip,
+body:not(.tv) .library-sections .chip{text-align:center}
+body:not(.tv) .library-sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+body:not(.tv) .library-sections .chip{padding:8px 3px;min-height:44px;font-size:clamp(11px,3.5vw,14px)}
+.profile-disclosure{padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.profile-disclosure summary{display:list-item;padding:12px 4px;min-height:44px;cursor:pointer;font-weight:650}
+.profile-disclosure .profile{margin:6px 0 14px}
+.profile-disclosure .profile .actions{gap:7px}
+.library-tools{margin-bottom:16px}
+.download-form{display:grid;gap:12px;grid-column:1/-1}
+.download-panel .download-field{display:grid;gap:5px;font-size:14px;align-items:start}
+.download-form>button{justify-self:start;min-height:44px}
+.download-loading .sk-line{margin:7px 0}
+.download-progress{width:100%;height:8px;accent-color:var(--accent)}
