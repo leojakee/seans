@@ -389,7 +389,7 @@ function profilesDialog(){
             const id=activeProfile();Cinema.clearHistory();
             localStorage.removeItem('favorites@'+id);localStorage.removeItem('recentSearches@'+id);
             saveProfiles(profiles().filter(p=>p.id!==id));switchProfile('main');
-        },'subtle section'));
+        },'danger section'));
     }
     focus(modal.querySelector('.option'));
 }
@@ -429,7 +429,7 @@ function finishFileImport(token,text,error){
 }
 function clearHistoryDialog(){
     beginDialog('profile','Очистить историю?');
-    const yes=btn('Очистить',()=>{Cinema.clearHistory();viewings=[];closeDialog();showLibrary();},'primary');
+    const yes=btn('Очистить историю',()=>{Cinema.clearHistory();viewings=[];closeDialog();showLibrary();},'danger');
     modal.append(el('p','note','Пропадут «Досмотреть» и сохранённые позиции просмотра. Избранное останется.'),yes,btn('Отмена',closeDialog,'subtle'));focus(yes);
 }
 // Updates from the GitHub releases of the app: checked at start (at most every 6 hours) and from the settings.
@@ -545,8 +545,8 @@ function releaseHistoryDialog(){
 async function updateDialog(){
     beginDialog('update','Обновления');
     const status=el('p','note','Проверяю GitHub…');modal.append(status);
-    const done=btn('Закрыть',closeDialog,'subtle'), actions=el('div','wrap update-actions');
-    actions.append(btn('История версий',releaseHistoryDialog,'subtle'),done);modal.append(actions);
+    const done=ibtn('history','История версий',releaseHistoryDialog,'secondary'), actions=el('div','wrap update-actions');
+    actions.append(done);modal.append(actions);
     try{
         const info=await checkUpdate(true);if(!status.isConnected)return;
         status.textContent='Установлена версия '+info.current+'. Канал: '+(info.betaChannel?'бета':'стабильный')+
@@ -711,7 +711,7 @@ function showDownloads(){
         const remove=ibtn('delete','',()=>{
             if(r.box.querySelector('.confirm-row'))return;
             const confirmRow=el('div','confirm-row');
-            const confirm=btn('Удалить файл',()=>act(job.id,'delete'),'secondary');
+            const confirm=btn('Удалить файл',()=>act(job.id,'delete'),'danger');
             confirmRow.append(btn('Отмена',()=>{confirmRow.remove();focus(remove);},'subtle'),confirm);
             r.box.append(confirmRow);focus(confirm);
         },'plain','Удалить');
@@ -1235,7 +1235,7 @@ function tilesDialog(focusKey=''){
 }
 function modePicker(first) {
     beginDialog(first?'first':'mode','Как будете смотреть?');
-    modal.append(SeansUI.modes(choose));if(!first)modal.append(btn('Назад',settings,'subtle'));
+    modal.append(SeansUI.modes(choose,mode));
     const preferred=mode==='tv'||(!mode && Cinema.isTelevision())?'tv':'mobile';
     focus(modal.querySelector('[data-mode="'+preferred+'"]'));
     function choose(v){applyMode(v);dialog='mode';closeDialog();if(first){navigate('home');if(v==='tv')focus(entry());}else{drawChrome();settings();}}

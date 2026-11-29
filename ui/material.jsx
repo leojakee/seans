@@ -134,9 +134,10 @@ function PosterGrid({entries,placeholders=0}){
         </div>)}
     </>;
 }
-function ModeOptions({choose}){
+function ModeOptions({choose,current}){
     return [['tv','Телевизор','Управление пультом',TvIcon],['mobile','Телефон','Сенсорное управление',PhoneIcon]].map(([id,label,hint,Icon])=>
-        <Button key={id} variant="outlined" data-mode={id} className="mode-choice" startIcon={<Icon/>} onClick={()=>choose(id)}>
+        <Button key={id} variant="outlined" data-mode={id} className="mode-choice" startIcon={<Icon/>} onClick={()=>choose(id)}
+            aria-pressed={current?current===id:undefined}>
             <span><strong>{label}</strong><small>{hint}</small></span>
         </Button>);
 }
@@ -230,7 +231,7 @@ window.SeansUI={
     selectTab, menu:open=>drawChrome({menuOpen:open}),
     grid:(entries,placeholders)=>region(<PosterGrid entries={entries} placeholders={placeholders}/>,'grid'),
     updateGrid:(host,entries,placeholders)=>updateRegion(host,<PosterGrid entries={entries} placeholders={placeholders}/>),
-    modes:choose=>region(<ModeOptions choose={choose}/>,'mui-modes'),
+    modes:(choose,current)=>region(<ModeOptions choose={choose} current={current}/>,'mui-modes'),
     playActions:(label,alternate,play,externalByDefault=false)=>region(<>
         <Button variant="contained" className="primary" startIcon={<PlayIcon/>} onClick={()=>play(externalByDefault)}>{label}</Button>
         {alternate && <Button variant="outlined" onClick={()=>play(!externalByDefault)}>{externalByDefault?'Во встроенном плеере':'В другом плеере'}</Button>}

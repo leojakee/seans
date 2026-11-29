@@ -124,7 +124,10 @@ public class PlayerActivity extends Activity {
         actions.setGravity(Gravity.CENTER_VERTICAL | (wide ? Gravity.END : Gravity.CENTER_HORIZONTAL));
         backTool=design.action(R.drawable.player_back,"Назад",false,false);
         backTool.setOnClickListener(v -> finish());
-        (wide ? tools : actions).addView(backTool);
+        // Phone: back and title on the first line, the tools under them, read left to right.
+        LinearLayout heading=new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        if(wide)tools.addView(backTool);else heading.addView(backTool);
         status=new TextView(this);
         status.setTextColor(PlayerDesign.TEXT);
         status.setTextSize(tv ? 19 : 15);
@@ -135,8 +138,11 @@ public class PlayerActivity extends Activity {
             tools.addView(status,new LinearLayout.LayoutParams(0,-2,1));
             tools.addView(actions);
         }else{
-            status.setPadding(0,0,0,dp(6));
-            tools.addView(status,new LinearLayout.LayoutParams(-1,-2));
+            status.setPadding(dp(12),0,0,0);
+            heading.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+            tools.addView(heading,new LinearLayout.LayoutParams(-1,-2));
+            actions.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            actions.setPadding(0,dp(6),0,0);
             HorizontalScrollView scroll=new HorizontalScrollView(this);
             scroll.setFillViewport(true);
             scroll.setHorizontalScrollBarEnabled(false);
@@ -514,7 +520,13 @@ public class PlayerActivity extends Activity {
             timeBar.setUnplayedColor(PlayerDesign.PRESSED);
         }
         View bottomBar=playerView.findViewById(androidx.media3.ui.R.id.exo_bottom_bar);
-        bottomBar.setBackgroundColor(PlayerDesign.SURFACE);
+        // Over the picture the bars are shades, not panels: the video stays visible behind the controls.
+        bottomBar.setBackgroundColor(0);
+        View shade=playerView.findViewById(androidx.media3.ui.R.id.exo_controls_background);
+        View center=playerView.findViewById(androidx.media3.ui.R.id.exo_center_controls);
+        if(center!=null)center.setBackground(null);
+        if(shade!=null)shade.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xb3000000,0x33000000,0x33000000,0xcc000000}));
         if(tv){
             bottomBar.setPadding(dp(40),0,dp(40),0);
             if(progress!=null && progress.getLayoutParams() instanceof ViewGroup.MarginLayoutParams){
@@ -535,6 +547,7 @@ public class PlayerActivity extends Activity {
         playerView.setShowSubtitleButton(true);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
         toolbar(false);
+        tools.setBackgroundColor(0);
         View resolution=addTool(R.drawable.player_quality,"Качество");
         if(local)resolution.setVisibility(View.GONE);
         resolution.setOnClickListener(v->nativeQuality(true));
