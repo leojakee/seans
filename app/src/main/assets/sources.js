@@ -27,7 +27,8 @@ function manageSearchSites() {
                 render(site);
             },'option site-toggle');
             b.dataset.site=site;b.setAttribute('aria-pressed',String(on));b.disabled=on && enabled.length===1;
-            b.append(el('strong','',sourceName(site)),el('span','',on?'Включён':'Выключен'));choices.append(b);
+            b.append(el('strong','',sourceName(site)));if(sourceName(site)!==siteName(site))b.append(el('span','',siteName(site)));
+            b.setAttribute('aria-label',sourceName(site)+(on?', включён':', выключен'));choices.append(b);
         });
         focus([...choices.querySelectorAll('button')].find(b=>b.dataset.site===focusSite && !b.disabled) || choices.querySelector('button:not(:disabled)'));
     }
@@ -157,6 +158,7 @@ function catalogSettings(){
         async function check(site) {
             visited.add(site);
             const row=el('div','mirror-row'),name=el('strong','',siteName(site)),status=el('span','note','Проверяю…');
+            if(site===mirror)row.classList.add('current');
             row.append(name,status);checked.append(row);
             try {
                 const data=await request('list',{mirror:site});
@@ -164,10 +166,11 @@ function catalogSettings(){
                 acceptCatalog(data);
                 if(canonical.has(data.root)){row.remove();return;}
                 canonical.add(data.root);
-                const label=data.root===mirror?'Выбрано':'Выбрать';
-                const choose=btn(label,()=>selectSite(data),'chip');
+                const current=data.root===mirror;
+                const choose=btn(current?'Выбран':'Выбрать',()=>selectSite(data),'chip');
+                choose.setAttribute('aria-pressed',String(current));
                 name.textContent=siteName(data.root);status.textContent='Каталог доступен';row.append(choose);
-            }catch(e){if(scan.isConnected)status.textContent=e.message;}
+            }catch(e){if(scan.isConnected){status.textContent=e.message;row.classList.add('failed');}}
         }
         await Promise.all(knownSites().map(check));
         if(!scan.isConnected)return;
@@ -177,8 +180,9 @@ function catalogSettings(){
         summary.textContent='Доступно каталогов: '+canonical.size+' из '+visited.size;
         scan.disabled=false;
     });
+    scan.classList.add('secondary');
     const actions=el('div','wrap');actions.append(save,scan);
-    modal.append(input,actions,info,summary,checked);focus(save);
+    modal.append(input,info,actions,summary,checked);focus(save);
 }
 function metadataSettings(){
     beginDialog('metadata-settings','ПоискКино');
@@ -191,8 +195,7 @@ function metadataSettings(){
         if(!/^[A-Za-z0-9_-]{8,256}$/.test(key)){status.textContent='Проверьте формат API-ключа.';return;}
         Cinema.setMetadataKey(key);movieMetadata.clear();settings();
     },'primary'));
-    if(Cinema.metadataEnabled())actions.append(btn('Отключить',()=>{Cinema.setMetadataKey('');movieMetadata.clear();settings();}));
-    actions.append(btn('Отмена',settings,'subtle'));
+    if(Cinema.metadataEnabled())actions.append(btn('Отключить',()=>{Cinema.setMetadataKey('');movieMetadata.clear();settings();},'danger'));
     modal.append(status,input,actions);focus(mode==='tv'?actions.querySelector('button'):input);
 }
 
@@ -420,13 +423,14 @@ function rememberTorrent(item,release){
 function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
     const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','К источникам',otherSites,'subtle section');
-    const switchMode=btn(external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
-        ()=>torrentDialog(item,year,hint,!external),'secondary');
+    const switchMode=ibtn('external',external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
+        ()=>torrentDialog(item,year,hint,!external),'subtle');
+    const extras=el('div','wrap source-extras');extras.append(switchMode,backButton);
     const saved=savedTorrent(item);
     if(saved && !external)modal.append(btn('Продолжить с выбранной раздачей',()=>{
         localTorrentDialog(item,saved,()=>torrentDialog(item,year,hint,false),hint);
     },'primary'));
-    modal.append(info,switchMode,list,backButton);focus(backButton);
+    modal.append(info,list,extras);if(mode==='tv')focus(backButton);
     async function load(){
         info.textContent='Ищу раздачи в JacRed…';list.replaceChildren();
         try{
@@ -445,7 +449,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
                         if(external)Cinema.openDefaultTorrent(r.magnet);
                         else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false),hint);
                     },'option');
-                    b.append(el('strong','',r.title),el('span','',[r.size,'Раздают: '+r.seeds,r.tracker].filter(Boolean).join(' · ')));
+                    b.append(el('strong','',r.title),el('span','',[releaseQuality(r.title),r.size,r.seeds+' '+plural(+r.seeds || 0,'раздаёт','раздают','раздают'),r.tracker].filter(Boolean).join(' · ')));
                     list.append(b);if(!first)first=b;
                 });
                 count+=slice.length;
@@ -460,6 +464,11 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     load();
 }
 
+// The picture quality a release title promises, as a short tag for the list: "4K HDR", "1080p".
+function releaseQuality(title){
+    const resolution=/2160p|\b4k\b|uhd/i.test(title)?'4K':(title.match(/\b(1080|720|480)[pi]\b/i)?.[1] || '')+(/\b(1080|720|480)[pi]\b/i.test(title)?'p':'');
+    return [resolution,/\bhdr|dolby ?vision|\bdv\b/i.test(title)?'HDR':''].filter(Boolean).join(' ');
+}
 function torrentEpisodeEntries(files){
     const collator=new Intl.Collator('ru',{numeric:true});
     return files.slice().sort((a,b)=>collator.compare(a.path,b.path)).map(file=>{
@@ -510,7 +519,7 @@ function localTorrentDialog(item,release,backToList,hint={}){
     const goBack=ibtn('back','К раздачам',backToList,'subtle');
     actions.append(external,goBack);
     modal.append(status,seasons,files,actions);
-    focus(goBack);
+    if(mode==='tv')focus(goBack);
     async function load(){
         try{
             const torrent=await request('torrentFiles',{magnet:release.magnet});
