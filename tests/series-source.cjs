@@ -22,7 +22,7 @@ test('episode override, season default and first viewing of another season', () 
     assert.equal(app.sourcePreferences(ctx(1,4)).choice.label,'Vibix');
     assert.equal(app.sourcePreferences(ctx(2,1)).choice,undefined);
     assert.equal(app.sourcePreferences(ctx(2,1)).suggestion.label,'Vibix');
-    assert.equal(app.editionNote({url:'https://rutube.ru/play/embed/example'}),'✂ Возможны сокращения');
+    assert.equal(app.editionNote({url:'https://rutube.ru/play/embed/example'}),'Возможны сокращения');
     assert.equal(app.editionNote({url:'https://example.org/?site=rutube.ru'}),'');
 });
 test('a missing saved source opens the picker and never starts a different episode',async()=>{

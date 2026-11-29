@@ -59,7 +59,7 @@ function isWebsite(p){return p.type==='site' || p.type==='kinonoxWeb' || p.type=
 function editionNote(p) {
     let host;
     try{host=new URL(p.url).hostname;}catch(_){return '';}
-    return (host==='rutube.ru' || host.endsWith('.rutube.ru')) ? '✂ Возможны сокращения' : '';
+    return (host==='rutube.ru' || host.endsWith('.rutube.ru')) ? 'Возможны сокращения' : '';
 }
 function catalogRoute(base,p) {
     return {method:'detail',base,label:p.label,type:p.type,edition:editionNote(p)};
