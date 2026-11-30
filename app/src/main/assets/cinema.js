@@ -479,7 +479,7 @@ function cacheHome(data){
 async function refreshHome(){
     const site=mirror;
     try{
-        const data=await request('list',{mirror:site});
+        const data=await catalogPage(site);
         if(site!==mirror)return;
         acceptCatalog(data);home=data;cacheHome(data);
     }catch(_){} // The saved catalogue stays on screen; the next start tries again.

@@ -21,12 +21,12 @@ async function feedStep(feed,site){
     try{
         if(!site.started){
             site.started=true;
-            const data=home && home.root===site.site ? home : await request('list',{mirror:site.site});
+            const data=home && home.root===site.site ? home : await catalogPage(site.site);
             site.root=data.root || site.site;
             const own=feed.kind && data.categories && data.categories[feed.category];
             if(own){
                 // The site has a page of its own for films or series: read that instead of the mixed front page.
-                const first=await request('list',{mirror:site.root,page:own});
+                const first=await catalogPage(site.root,own);
                 site.items.push(...first.items);
                 if(first.next){site.visited.add(first.next);site.pages.push(first.next);}
             }else{
@@ -36,7 +36,7 @@ async function feedStep(feed,site){
         }else{
             const page=site.pages.shift();
             if(page){
-                const data=await request('list',{mirror:site.root,page});
+                const data=await catalogPage(site.root,page);
                 site.items.push(...data.items);
                 if(data.next && !site.visited.has(data.next)){site.visited.add(data.next);site.pages.push(data.next);}
             }

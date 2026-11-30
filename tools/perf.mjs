@@ -1,7 +1,8 @@
-// node tools/perf.mjs [метка] [--startup|--startup-only] [--repeat=3] — кадры WebView через CDP.
+// node tools/perf.mjs [метка] [--startup|--startup-only] [--repeat=3] [--fixture] — кадры WebView через CDP.
 const args = process.argv.slice(2);
+const fixture = args.includes('--fixture');
 const label = args.find(arg => !arg.startsWith('--')) || 'run';
-const startupOnly = args.includes('--startup-only');
+const startupOnly = fixture || args.includes('--startup-only');
 const repeat = Number(args.find(arg => arg.startsWith('--repeat='))?.slice(9) || 1);
 if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) throw new Error('Use --repeat=1..10');
 const list = await (await fetch(new URL('/json', process.env.SEANS_CDP || 'http://127.0.0.1:9222'))).json();
@@ -12,7 +13,15 @@ let n = 0; const waits = new Map();
 ws.onmessage = e => { const m = JSON.parse(e.data); waits.get(m.id)?.(m); waits.delete(m.id); };
 const call = (method, params) => new Promise((resolve, reject) => {
   const id = ++n;
-  waits.set(id, message => message.error ? reject(new Error(message.error.message)) : resolve(message.result));
+  const timer = setTimeout(() => {
+    waits.delete(id);
+    reject(new Error('CDP timed out: ' + method));
+  }, 20000);
+  waits.set(id, message => {
+    clearTimeout(timer);
+    if (message.error) reject(new Error(message.error.message));
+    else resolve(message.result);
+  });
   ws.send(JSON.stringify({id, method, params}));
 });
 const run = async expression => {
@@ -26,28 +35,51 @@ if (startupOnly || args.includes('--startup')) {
   await call('Page.enable', {});
   const probe = `(() => {
     const frames = [], tasks = [];
-    let firstFrame = null, last = null;
+    let firstFrame = null, last = null, finish;
+    const complete = new Promise(resolve => finish = resolve);
     function frame(now) {
       if (last === null) firstFrame = +now.toFixed(1);
       else frames.push(+(now - last).toFixed(1));
       last = now;
-      if (now < 3000) requestAnimationFrame(frame);
+      if (now - firstFrame < 3000) requestAnimationFrame(frame);
+      else finish(true);
     }
     requestAnimationFrame(frame);
     new PerformanceObserver(list => tasks.push(...list.getEntries().map(e => [Math.round(e.startTime), e.duration])))
       .observe({type: 'longtask', buffered: true});
-    window.startupPerf = () => ({
-      frames: frames.length, firstFrame, worstFrame: frames.length ? Math.max(...frames) : null,
-      p95: frames.slice().sort((a, b) => a - b)[Math.ceil(frames.length * .95) - 1] ?? null,
-      over20: frames.filter(ms => ms > 20).length, tasks: tasks.filter(([start]) => start < 3000),
-      cards: document.querySelectorAll('.grid .card').length,
-    });
+    window.startupPerf = async () => {
+      let timer;
+      const completed = await Promise.race([complete, new Promise(resolve => {
+        timer = setTimeout(() => resolve(false), 10000);
+      })]);
+      clearTimeout(timer);
+      return {
+        completed, frames: frames.length, firstFrame, worstFrame: frames.length ? Math.max(...frames) : null,
+        p95: frames.slice().sort((a, b) => a - b)[Math.ceil(frames.length * .95) - 1] ?? null,
+        over20: frames.length ? frames.filter(ms => ms > 20).length : null,
+        tasks: tasks.filter(([start]) => start <= last),
+        cards: document.querySelectorAll('.grid .card').length,
+        fixture: window.perfFixtureSummary?.(),
+      };
+    };
   })()`;
   const {identifier} = await call('Page.addScriptToEvaluateOnNewDocument', {source: probe});
   for (let i = 1; i <= repeat; i++) {
+    await run('delete window.startupPerf');
     await call('Page.reload', {});
-    await sleep(3800);
-    console.log(label, 'startup', i, JSON.stringify(await run('startupPerf()')));
+    // Wait until inspection is running in the replacement document.
+    let ready = false;
+    for (let attempt = 0; !ready && attempt < 50; attempt++) {
+      try { ready = await run('typeof startupPerf === "function"'); }
+      catch (error) {
+        if (!/context|navigat/i.test(error.message)) throw error;
+      }
+      if (!ready) await sleep(100);
+    }
+    if (!ready) throw new Error('Startup probe did not load');
+    const result = await run('startupPerf()');
+    if (fixture && !result.fixture?.calls) throw new Error('Install the debug APK with the catalogue fixture first');
+    console.log(label, 'startup', i, JSON.stringify(result));
   }
   await call('Page.removeScriptToEvaluateOnNewDocument', {identifier});
 }

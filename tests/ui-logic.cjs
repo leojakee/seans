@@ -120,3 +120,44 @@ test('a launch target stays pending until the first-run mode has been selected',
     assert.equal(reads,1);
     assert.deepEqual(opened,['downloads']);
 });
+
+test('catalogue views share requests in flight and allow a retry after failure', async () => {
+    const waits = [];
+    const loadPage = load('sources.js','catalogPage','firstAvailableCatalog',{
+        catalogPages:new Map(),
+        request:(method,args)=>new Promise((resolve,reject)=>waits.push({method,args,resolve,reject}))
+    });
+    const site = 'https://fixture.invalid';
+    const first = loadPage(site);
+    assert.equal(loadPage(site,''),first);
+    const category = loadPage(site,'/movies');
+    assert.notEqual(first,category);
+    assert.equal(waits.length,2);
+    const timeout = new Error('timeout');
+    waits[0].reject(timeout);
+    await assert.rejects(first,timeout);
+    const retry = loadPage(site);
+    assert.notEqual(retry,first);
+    waits[1].resolve('movies');
+    waits[2].resolve('home');
+    assert.deepEqual(await Promise.all([category,retry]),['movies','home']);
+});
+
+test('catalogue fallback keeps three requests in flight and stops after a winner', async () => {
+    const waits = [];
+    const pick = load('sources.js','firstAvailableCatalog','catalogWithFallback',{
+        version:7,
+        catalogPage:site=>new Promise((resolve,reject)=>waits.push({site,resolve,reject}))
+    });
+    const first = pick(['a','b','c','d','e'],7,new Error('offline'));
+    assert.deepEqual(waits.map(row=>row.site),['a','b','c']);
+    waits[0].reject(new Error('timeout'));
+    await new Promise(setImmediate);
+    assert.deepEqual(waits.map(row=>row.site),['a','b','c','d']);
+    waits[3].resolve('result');
+    assert.equal(await first,'result');
+    waits[1].reject(new Error('timeout'));
+    waits[2].resolve('older result');
+    await new Promise(setImmediate);
+    assert.equal(waits.length,4);
+});
