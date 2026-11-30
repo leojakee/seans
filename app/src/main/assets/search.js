@@ -105,7 +105,7 @@ function startSearch(raw,forceExact=false) {
     query=raw.trim();searchDraft=query;
     const kinopoisk=kinopoiskPath(query), direct=catalogLink(query);
     if(query && !kinopoisk && !direct){
-        const recent=readJson(localStorage.getItem(storeKey('recentSearches')),'[]');
+        const recent=recentQueries();
         localStorage.setItem(storeKey('recentSearches'),JSON.stringify([query,...recent.filter(q=>q!==query)].slice(0,5)));
     }
     let sites=kinopoisk && forceExact ? ['https://rukino.ru'] : searchFilters.site ? [searchFilters.site] : searchSites();
@@ -115,6 +115,7 @@ function startSearch(raw,forceExact=false) {
         busy:false,succeeded:false,error:'',retry:null}))};
     results=session;
     const input=$('title-query');if(input)input.blur();
+    const suggestions=root.querySelector('.search-suggestions');if(suggestions)suggestions.hidden=true;
     focusFirstResult=mode==='tv';
     if(!sites.length)renderSearchResults();
     for(const site of session.sites)readSearchPage(session,site,null);
@@ -126,11 +127,7 @@ function renderSearchResults() {
     out.replaceChildren();
     const invalid=yearError();if(invalid){out.append(el('p','note',invalid));return;}
     if(!results){
-        const recent=readJson(localStorage.getItem(storeKey('recentSearches')),'[]');
-        if(recent.length){
-            out.append(el('h3','section','Недавние запросы'));const row=el('div','wrap');out.append(row);
-            recent.forEach(term=>row.append(btn(term,()=>{$('title-query').value=term;startSearch(term);},'chip')));
-        }else out.append(el('p','note','Введите название или выберите фильтры и нажмите «Найти».'));
+        if(!recentQueries().length)out.append(el('p','note','Введите название или выберите фильтры и нажмите «Найти».'));
         return;
     }
     const session=results, sources=el('div','search-sites');
@@ -156,15 +153,15 @@ function renderSearchResults() {
     status.dataset.focusId='site-status';status.setAttribute('aria-expanded',String(showSiteStatus));
     sources.hidden=!showSiteStatus;heading.append(status);out.append(heading,sources);
     if(groups.length) {
-        out.append(SeansUI.grid(groups.map(group=>{
+        out.append(posterGrid(groups.map(group=>{
             const item=group.items[0],siteLabel=group.items.length>1?'Сайтов: '+group.items.length:siteName(item.url);
             return {item,meta:meta(item)+' · '+siteLabel,focusId:group.key,open:button=>openGroup(group,button)};
         })));
     }else if(waiting){
         out.append(skeleton(1));
     }else{
-        if(session.sites.every(s=>s.error && !s.succeeded))out.append(note('Сайты недоступны','Можно повторить поиск на отдельном сайте или проверить зеркала в настройках.',settings,'Настройки'));
-        else out.append(note('Совпадений пока нет','Измените запрос или фильтры. Если доступны следующие страницы, можно загрузить ещё.'));
+        const failed=session.sites.every(s=>s.error && !s.succeeded);
+        failure({code:failed?'unavailable':'empty'},()=>startSearch(session.term),out);
     }
     if(session.sites.some(s=>!s.error && nextPage(s))){
         const more=btn('Показать ещё',()=>{
@@ -190,6 +187,64 @@ function voiceResult(text){
     searchDraft=text;const input=$('title-query');if(input)input.value=text;
     startSearch(text);
 }
+function recentQueries(){
+    return readJson(localStorage.getItem(storeKey('recentSearches')),'[]');
+}
+function searchSuggestions(panel,input){
+    let timer=0, serial=0;
+    function draw(rows=[],restore=false){
+        const raw=input.value.trim(), prefix=searchText(raw);
+        const previous=panel.contains(document.activeElement)?document.activeElement.dataset.suggestion:'';
+        panel.replaceChildren();
+        const history=recentQueries().filter(value=>!prefix || searchText(value).includes(prefix));
+        if(history.length)panel.append(el('h3','','Недавние запросы'));
+        for(const term of history){
+            const line=el('div','suggestion-row');
+            const use=btn(term,()=>{input.value=term;startSearch(term);},'option');
+            use.dataset.suggestion='term:'+term;
+            const remove=ibtn('delete','',()=>{
+                localStorage.setItem(storeKey('recentSearches'),JSON.stringify(recentQueries().filter(q=>q!==term)));
+                draw(rows,true);renderSearchResults();
+            },'danger','Удалить запрос «'+term+'»');
+            remove.dataset.suggestion='remove:'+term;
+            line.append(use,remove);panel.append(line);
+        }
+        if(rows.length)panel.append(el('h3','','Подсказки TMDB'));
+        for(const item of rows){
+            const row=btn('',()=>{
+                input.value=item.title;searchDraft=item.title;openItem(item,item.url,row);
+            },'option');
+            row.dataset.suggestion=item.url;
+            row.append(el('strong','',item.title),el('span','',meta(item)));panel.append(row);
+        }
+        panel.hidden=!panel.children.length;
+        if(previous || restore)focus([...panel.querySelectorAll('button')].find(b=>b.dataset.suggestion===previous) ||
+            panel.querySelector('button') || input);
+    }
+    return function update(){
+        clearTimeout(timer);
+        const current=++serial, value=input.value.trim();
+        if(results && value===query){panel.hidden=true;panel.replaceChildren();return;}
+        draw();
+        if(value.length<2 || value.length>100 || /:\/\//.test(value) || !Cinema.tmdbEnabled())return;
+        timer=setTimeout(()=>request('tmdbSearch',{query:value}).then(data=>{
+            if(current===serial && panel.isConnected && (!results || value!==query))draw(data.items || []);
+        }).catch(()=>{}),250);
+    };
+}
+function remoteInput(input){
+    if(mode!=='tv')return;
+    input.readOnly=true;
+    const activate=()=>{
+        if(!input.readOnly)return;
+        input.blur();input.readOnly=false;input.focus();
+    };
+    input.addEventListener('click',activate);
+    input.addEventListener('blur',()=>{input.readOnly=true;});
+    input.addEventListener('keydown',e=>{
+        if(e.key==='Enter' && input.readOnly){e.preventDefault();e.stopImmediatePropagation();activate();}
+    });
+}
 function showSearch() {
     root.replaceChildren(pageHeader('Поиск'));
     const fields=[
@@ -199,21 +254,54 @@ function showSearch() {
         {key:'order',label:'Порядок',choices:[['match','По совпадению'],['score','По рейтингу'],['new','Сначала новые'],['old','Сначала старые']]},
         {key:'site',label:'Где искать',choices:[['','Все сайты'],...searchSites().map(url=>[url,sourceName(url)])]}
     ];
-    const form=SeansUI.search({tv:mode==='tv',draft:searchDraft,initial:{...searchFilters},open:filtersOpen,fields,count:filterCount,
-        voice:Cinema.canVoiceSearch()?()=>Cinema.voiceSearch():null,
-        onDraft:value=>{searchDraft=value;},onSubmit:startSearch,onToggle:open=>{filtersOpen=open;},
-        onChange:(key,value)=>{
-            searchFilters[key]=value;
+    const queryInput=el('input','address');queryInput.type='search';queryInput.id='title-query';
+    queryInput.placeholder='Название или ссылка';queryInput.setAttribute('aria-label','Название или ссылка');
+    queryInput.value=searchDraft;queryInput.autocomplete='off';queryInput.enterKeyHint='search';
+    remoteInput(queryInput);
+    const suggestions=el('section','search-suggestions');
+    suggestions.setAttribute('aria-label','Подсказки поиска');
+    const updateSuggestions=searchSuggestions(suggestions,queryInput);
+    queryInput.oninput=()=>{searchDraft=queryInput.value;updateSuggestions();};
+    const form=el('form','search-form');
+    const submit=ibtn('search','Найти',null,'primary');submit.type='submit';
+    form.append(queryInput);
+    if(Cinema.canVoiceSearch())form.append(ibtn('mic','',()=>Cinema.voiceSearch(),'voice-button','Голосовой поиск'));
+    form.append(submit);
+    form.onsubmit=event=>{event.preventDefault();startSearch(queryInput.value);updateSuggestions();};
+    const panel=el('div','search-filters');panel.id='search-filters';
+    const toggle=ibtn('quality','Фильтры',()=>{filtersOpen=!filtersOpen;updateToggle();},'chip');
+    toggle.id='search-filter-toggle';toggle.setAttribute('aria-controls',panel.id);
+    function updateToggle(){
+        const count=filterCount();
+        toggle.lastChild.textContent='Фильтры'+(count?' · '+count:'');
+        toggle.setAttribute('aria-expanded',String(filtersOpen));panel.hidden=!filtersOpen;
+    }
+    for(const {key,label,choices} of fields){
+        const field=el('label','filter-field');
+        const control=el(choices?'select':'input');control.dataset.filter=key;
+        if(choices){
+            for(const [value,text] of choices){
+                const option=el('option','',text);option.value=value;control.append(option);
+            }
+        }else{
+            control.inputMode='numeric';control.maxLength=4;control.placeholder='Любой';remoteInput(control);
+        }
+        control.value=searchFilters[key];
+        control[choices?'onchange':'oninput']=()=>{
+            searchFilters[key]=control.value.trim();updateToggle();
             if(key==='kind')for(const chip of root.querySelectorAll('.search-quick button'))
-                chip.setAttribute('aria-pressed',String(chip.dataset.kind===value));
+                chip.setAttribute('aria-pressed',String(chip.dataset.kind===control.value));
             if(key==='site' && results)startSearch(query);else renderSearchResults();
-        },
-        onReset:()=>{
-            const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
-            showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
-        }});
+        };
+        field.append(el('span','',label),control);panel.append(field);
+    }
+    panel.append(btn('Сбросить фильтры',()=>{
+        const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
+        showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
+    },'subtle'));
+    updateToggle();
     const out=el('section');out.id='search-results';
-    root.append(form);
+    root.append(form,suggestions,toggle,panel);updateSuggestions();
     if(mode!=='tv'){
         const quick=el('div','chips search-quick');
         quick.setAttribute('aria-label','Тип результатов');

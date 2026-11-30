@@ -43,7 +43,13 @@ public final class OfflineDownload extends Worker {
     private static final String LEGACY_WORK = "offline-video";
     private static final String DELETE_PREFIX = "offline-delete:";
     private static final long LIMIT = 8L * 1024 * 1024 * 1024;
-    private static final int MAX_JOBS = 50;
+    private static final int MAX_JOBS = 250;
+    private static final String CLEANUP = "offline-cleanup";
+    private static volatile android.net.Uri playing;
+
+    private static final class AlreadyQueued extends IOException {
+        AlreadyQueued() { super("Это видео уже есть в загрузках."); }
+    }
 
     public OfflineDownload(@NonNull Context context, @NonNull WorkerParameters parameters) {
         super(context, parameters);
@@ -114,8 +120,11 @@ public final class OfflineDownload extends Worker {
     // ---- public helpers ---------------------------------------------------------------------------
 
     static android.net.Uri videoUri(Context context, String id) {
-        JSONObject job = find(jobs(context), id);
-        if (job == null) return null;
+        return videoUri(context,find(jobs(context),id));
+    }
+
+    private static android.net.Uri videoUri(Context context,JSONObject job) {
+        if(job==null || job.optBoolean("deleting"))return null;
         File file = video(context, job);
         if (!file.isFile()) return null;
         return androidx.core.content.FileProvider.getUriForFile(context, context.getPackageName() + ".updates", file)
@@ -132,7 +141,7 @@ public final class OfflineDownload extends Worker {
         JSONArray list = jobs(context);
         for (int i = 0; i < list.length(); i++) {
             JSONObject job = list.optJSONObject(i);
-            if (job != null && uri.equals(videoUri(context, job.optString("id")))) return true;
+            if (job != null && uri.equals(videoUri(context,job))) return true;
         }
         return false;
     }
@@ -156,6 +165,7 @@ public final class OfflineDownload extends Worker {
         String id = input.optString("id");
         switch (action) {
             case "start": id = start(context, input); break;
+            case "startBatch": return startBatch(context,input.getJSONArray("items"));
             case "pause": {
                 WorkInfo work = active(context, id);
                 update(context, id, job -> job.put("pause", true));
@@ -199,21 +209,20 @@ public final class OfflineDownload extends Worker {
         return snapshot(context).put("started", "start".equals(action) ? id : "");
     }
 
-    private static void deleteFilesAndJob(Context context, String id, JSONObject job) throws IOException {
+    private static synchronized void deleteFilesAndJob(Context context, String id, JSONObject job) throws IOException {
         File dir = folder(context,job);
         new HttpDownloadFile(dir.toPath()).delete();
+        java.nio.file.Files.deleteIfExists(thumbnail(context,job).toPath());
         if (!job.optString("folder").isEmpty()) {
             java.nio.file.Files.deleteIfExists(dir.toPath().resolve("transfer.lock"));
             java.nio.file.Files.deleteIfExists(dir.toPath());
         }
-        synchronized (OfflineDownload.class) {
-            JSONArray list = jobs(context), kept = new JSONArray();
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject other = list.optJSONObject(i);
-                if (other != null && !id.equals(other.optString("id"))) kept.put(other);
-            }
-            save(context,kept);
+        JSONArray list = jobs(context), kept = new JSONArray();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject other = list.optJSONObject(i);
+            if (other != null && !id.equals(other.optString("id"))) kept.put(other);
         }
+        save(context,kept);
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications != null) notifications.cancel(id.hashCode());
     }
@@ -243,7 +252,9 @@ public final class OfflineDownload extends Worker {
             JSONArray list = jobs(context);
             for (int i = 0; i < list.length(); i++) {
                 JSONObject other = list.optJSONObject(i);
-                if (other != null && url.equals(other.optString("url"))) throw new IOException("Это видео уже есть в загрузках.");
+                if (other != null && (url.equals(other.optString("url")) ||
+                        (!input.optString("page").isEmpty() && input.optString("page").equals(other.optString("page")))))
+                    throw new AlreadyQueued();
             }
             if (list.length() >= MAX_JOBS) throw new IOException("В загрузках уже " + MAX_JOBS + " файлов. Удалите ненужные.");
             JSONObject job = new JSONObject().put("id", id).put("folder", "jobs/" + id).put("url", url).put("title", title)
@@ -254,8 +265,134 @@ public final class OfflineDownload extends Worker {
             list.put(job);
             save(context, list);
         }
-        enqueue(context, id, unmetered);
+        try {
+            enqueue(context, id, unmetered);
+        } catch (Exception error) {
+            update(context,id,job -> job.put("pause",true).put("error","Не удалось запланировать загрузку."));
+            throw error;
+        }
         return id;
+    }
+
+    private static JSONObject startBatch(Context context, JSONArray items) throws Exception {
+        if (items.length()==0 || items.length()>MAX_JOBS) throw new IOException("Слишком большой список серий.");
+        int added=0, existing=0;
+        String error="";
+        for (int i=0;i<items.length();i++) {
+            try {
+                start(context,items.getJSONObject(i));
+                added++;
+            } catch (AlreadyQueued duplicate) {
+                existing++;
+            } catch (Exception failure) {
+                error=failure.getMessage()==null?"Часть серий не добавилась.":failure.getMessage();
+                break;
+            }
+        }
+        return new JSONObject().put("added",added).put("existing",existing).put("error",error);
+    }
+
+    static int cleanupDays(Context context) { return prefs(context).getInt("cleanupDays",0); }
+
+    static void configureCleanup(Context context,int days) {
+        prefs(context).edit().putInt("cleanupDays",days).apply();
+        WorkManager manager=WorkManager.getInstance(context);
+        if(days==0){
+            manager.cancelUniqueWork(CLEANUP);
+            return;
+        }
+        var request=new androidx.work.PeriodicWorkRequest.Builder(OfflineDownload.class,1,TimeUnit.DAYS)
+                .setInputData(new Data.Builder().putBoolean("cleanup",true).build()).build();
+        manager.enqueueUniquePeriodicWork(CLEANUP,androidx.work.ExistingPeriodicWorkPolicy.KEEP,request);
+    }
+
+    static void playing(android.net.Uri uri) { playing=uri; }
+    static void stopped(android.net.Uri uri) { if(uri!=null && uri.equals(playing))playing=null; }
+
+    static void markWatched(Context context,android.net.Uri uri,String page) {
+        boolean local=uri!=null && (context.getPackageName()+".updates").equals(uri.getAuthority());
+        if(!local && (page==null || page.isEmpty()))return;
+        JSONArray list=jobs(context);
+        for(int i=0;i<list.length();i++){
+            JSONObject job=list.optJSONObject(i);
+            if(job==null || job.optBoolean("deleting"))continue;
+            if(local?uri.equals(videoUri(context,job)):page.equals(job.optString("page"))){
+                try { update(context,job.optString("id"),row->row.put("watchedAt",System.currentTimeMillis())); }
+                catch(IOException ignored){}
+                return;
+            }
+        }
+    }
+
+    private Result cleanup(Context context) {
+        int days=cleanupDays(context);
+        if(days<=0)return Result.success();
+        long cutoff=System.currentTimeMillis()-TimeUnit.DAYS.toMillis(days);
+        JSONArray list=jobs(context);
+        for(int i=0;i<list.length();i++){
+            JSONObject job=list.optJSONObject(i);
+            if(isStopped() || cleanupDays(context)!=days)break;
+            if(job==null || job.optBoolean("deleting") || job.optLong("watchedAt")<=0 || job.optLong("watchedAt")>cutoff)continue;
+            String id=job.optString("id");
+            android.net.Uri uri=videoUri(context,id);
+            if(uri==null || uri.equals(playing))continue;
+            try{ deleteFilesAndJob(context,id,job); }
+            catch(IOException error){return Result.retry();}
+        }
+        return Result.success();
+    }
+
+    private static File thumbnail(Context context,JSONObject job) {
+        return new File(folder(context,job),"thumbnail.jpg");
+    }
+
+    static java.io.InputStream openThumbnail(Context context,String id) throws IOException {
+        if(!id.matches("legacy|[a-f0-9]{16}"))throw new IOException("Unknown download");
+        JSONObject job=find(jobs(context),id);
+        if(job==null || job.optBoolean("deleting"))throw new IOException("Unknown download");
+        return new java.io.FileInputStream(thumbnail(context,job));
+    }
+
+    private static boolean needsThumbnail(JSONObject job) {
+        JSONObject item=job.optJSONObject("item");
+        return (item==null || !item.optString("poster").startsWith("https://")) && !job.optBoolean("thumbnailFailed");
+    }
+
+    private static void captureThumbnail(Context context,String id,JSONObject job) {
+        if(!needsThumbnail(job) || !video(context,job).isFile() || thumbnail(context,job).isFile())return;
+        android.graphics.Bitmap frame=null;
+        File target=thumbnail(context,job);
+        android.util.AtomicFile output=new android.util.AtomicFile(target);
+        java.io.FileOutputStream file=null;
+        android.media.MediaMetadataRetriever reader=new android.media.MediaMetadataRetriever();
+        try {
+            reader.setDataSource(video(context,job).getPath());
+            int option=android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC;
+            if(android.os.Build.VERSION.SDK_INT>=27)frame=reader.getScaledFrameAtTime(1_000_000,option,320,180);
+            else frame=reader.getFrameAtTime(1_000_000,option);
+            if(frame==null)throw new IOException("No video frame");
+            android.graphics.Bitmap resized=frame;
+            if(frame.getWidth()>320 || frame.getHeight()>180){
+                float scale=Math.min(320f/frame.getWidth(),180f/frame.getHeight());
+                resized=android.graphics.Bitmap.createScaledBitmap(frame,Math.max(1,Math.round(frame.getWidth()*scale)),
+                        Math.max(1,Math.round(frame.getHeight()*scale)),true);
+            }
+            try {
+                synchronized(OfflineDownload.class){
+                    JSONObject current=find(jobs(context),id);
+                    if(current==null || current.optBoolean("deleting") || !video(context,current).isFile())return;
+                    file=output.startWrite();
+                    if(!resized.compress(android.graphics.Bitmap.CompressFormat.JPEG,80,file))throw new IOException("Cannot encode video frame");
+                    output.finishWrite(file);file=null;
+                }
+            } finally { if(resized!=frame)resized.recycle(); }
+        } catch(IOException | RuntimeException error) {
+            if(file!=null)output.failWrite(file);
+            try { update(context,id,row->row.put("thumbnailFailed",true)); } catch(IOException ignored){}
+        } finally {
+            if(frame!=null)frame.recycle();
+            try { reader.release(); } catch(IOException | RuntimeException ignored){}
+        }
     }
 
     /** All jobs with their visible phase, newest first. */
@@ -279,6 +416,15 @@ public final class OfflineDownload extends Worker {
                     .put("error", job.optString("error")).put("unmetered", job.optBoolean("unmetered", true))
                     .put("created", job.optLong("created"));
             if (job.has("item")) row.put("item", job.optJSONObject("item")).put("page", job.optString("page"));
+            if (ready && !deleting && needsThumbnail(job)) {
+                if(thumbnail(context,job).isFile())row.put("thumbnail","/download-thumb/"+id);
+                else {
+                    row.put("thumbnailPending",true);
+                    var capture=new OneTimeWorkRequest.Builder(OfflineDownload.class)
+                            .setInputData(new Data.Builder().putString("id",id).putBoolean("thumbnail",true).build()).build();
+                    WorkManager.getInstance(context).enqueueUniqueWork("offline-thumb:"+id,ExistingWorkPolicy.KEEP,capture);
+                }
+            }
             out.put(row);
         }
         return new JSONObject().put("jobs", out).put("free", context.getFilesDir().getUsableSpace());
@@ -347,11 +493,16 @@ public final class OfflineDownload extends Worker {
 
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
+        if(getInputData().getBoolean("cleanup",false))return cleanup(context);
         String id = getInputData().getString("id");
         if (id == null) id = "legacy"; // A task queued by the single-slot version before the update.
         JSONObject job = find(jobs(context), id);
         if (isStopped() || job == null) return Result.success();
         if (getInputData().getBoolean("delete",false)) return finishDeletion(context,id,job);
+        if (getInputData().getBoolean("thumbnail",false)) {
+            if(!job.optBoolean("deleting")) captureThumbnail(context,id,job);
+            return Result.success();
+        }
         if (job.optBoolean("pause")) return Result.success();
         String jobId = id;
         try {
@@ -365,11 +516,13 @@ public final class OfflineDownload extends Worker {
             if (now != null && !isStopped() && result.bytes == result.total) notifyReady(context, jobId, now.optString("title"));
             return Result.success();
         } catch (HttpTransfer.RestartRequired e) {
+            ErrorJournal.add(context,"download",e.getClass().getSimpleName());
             if (!isStopped()) try { update(context, jobId, j -> j.put("error", e.getMessage()).put("restartRequired", true)); } catch (IOException ignored) { }
             return Result.failure();
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
         } catch (IOException | IllegalArgumentException | JSONException e) {
+            if(!isStopped())ErrorJournal.add(context,"download",e.getClass().getSimpleName());
             boolean noSpace = hasNoSpace(e);
             if (!isStopped()) try {
                 update(context,jobId,j -> j.put("noSpace",noSpace)

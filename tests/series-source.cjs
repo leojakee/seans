@@ -6,6 +6,7 @@ const {test} = require('node:test');
 const store = new Map();
 const app = vm.createContext({
     URL,
+    activeProfile:()=>'main', storeKey:key=>key,
     localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v)},
     readJson: (v,fallback) => JSON.parse(v || fallback)
 });

@@ -8,7 +8,7 @@
     --danger:#ff7468;--focus:#ffffff;
     --r-s:8px;--r-m:12px;--r-l:16px;--r-xl:22px;
     --space:16px;--gap:12px;--control:44px;--control-l:48px;
-    --fast:.15s;--enter:.22s;--ease:cubic-bezier(.2,.7,.2,1);
+    --fast:.12s;--enter:.2s;--ease:cubic-bezier(.2,.7,.2,1);
     /* Older names still used by scripts and inline styles. */
     --ink:var(--text);--muted:var(--text-2);--panel:var(--surface);--panel-2:var(--surface-2);--gold:var(--accent-text);--badge:var(--accent);
     --control-height:var(--control);--control-radius:var(--r-m);--control-border:var(--line-strong);--motion-fast:var(--fast);--motion-enter:var(--enter);--ease-out:var(--ease);
@@ -43,9 +43,9 @@ header,nav,main{padding-inline:var(--space)}
 #chrome{position:sticky;top:0;z-index:6;background:var(--bg)}
 #chrome header{border:0;height:auto}
 .topbar{display:flex;align-items:center;gap:4px;height:56px;padding-inline:calc(var(--space) - 4px)}
-.topbar .MuiIconButton-root{margin-left:auto;width:var(--control);height:var(--control);color:var(--text-2)}
+.topbar .settings-shortcut{margin-left:auto;width:var(--control);height:var(--control);color:var(--text-2)}
 .brand{display:flex;align-items:center;gap:10px;margin:0 4px}
-.logo-mark{width:28px;height:28px;flex:none}
+.logo-mark{width:28px;height:28px;flex:none;color:var(--accent)}
 .logo-text{font:700 21px/1 Roboto,Arial,sans-serif;letter-spacing:-.02em;color:var(--text)}
 main{padding-top:4px;padding-bottom:40px;min-height:70vh}
 
@@ -58,31 +58,31 @@ main{padding-top:4px;padding-bottom:40px;min-height:70vh}
 .menu-head{padding:0 8px 16px;margin-bottom:8px;border-bottom:1px solid var(--line)}
 .menu-head .brand{margin:0}
 .drawer-label{white-space:nowrap}
-#sidemenu .MuiButton-root{justify-content:flex-start;min-height:var(--control-l);padding:8px 14px;border-radius:var(--r-m);color:var(--text-2);font-size:15px;font-weight:500}
-#sidemenu .MuiButton-startIcon{margin-right:14px}
-#sidemenu .MuiButton-root.on{color:var(--text);background:var(--surface-2)}
-#sidemenu .MuiButton-root:focus-visible,.tv #sidemenu .MuiButton-root:focus{background:var(--focus);color:#111;outline:none}
+#sidemenu .nav-entry{display:flex;align-items:center;justify-content:flex-start;min-height:var(--control-l);padding:8px 14px;border-radius:var(--r-m);color:var(--text-2);font-size:15px;font-weight:500}
+#sidemenu .nav-entry>.icon{margin-right:14px}
+#sidemenu .nav-entry.on{color:var(--text);background:var(--surface-2)}
+#sidemenu .nav-entry:focus-visible,.tv #sidemenu .nav-entry:focus{background:var(--focus);color:#111;outline:none}
 
 /* ---------- Buttons ---------- */
-.primary,.secondary,.subtle,.chip,.more-link,.mui-play-actions .MuiButton-root{
+.primary,.secondary,.subtle,.chip,.more-link{
     display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--control);padding:10px 18px;
     border-radius:var(--r-m);font-size:15px;font-weight:600;line-height:1.2;text-align:center;
-    transition:background var(--fast),color var(--fast),transform var(--fast) var(--ease)}
-.primary,.mui-play-actions .MuiButton-contained{background:var(--accent);color:var(--on-accent)}
+    transition:transform var(--fast) var(--ease)}
+.primary{background:var(--accent);color:var(--on-accent)}
 .primary:active{transform:scale(.98)}
-.secondary,.mui-play-actions .MuiButton-outlined{background:var(--surface-2);color:var(--text);border:0}
+.secondary{background:var(--surface-2);color:var(--text);border:0}
 .subtle{background:none;color:var(--text-2);padding-inline:12px}
 .subtle:active,.secondary:active{background:var(--surface-3)}
 .primary .icon,.secondary .icon,.subtle .icon{width:20px;height:20px;margin-left:-4px}
 /* Focus on the TV: white fill for neutral buttons, a white ring around the accent one. */
-:is(.secondary,.subtle,.chip,.more-link,.mui-play-actions .MuiButton-outlined):focus-visible,
-.tv :is(.secondary,.subtle,.chip,.more-link,.mui-play-actions .MuiButton-outlined):focus{background:var(--focus);color:#111;outline:none}
-.primary:focus-visible,.tv .primary:focus,.mui-play-actions .MuiButton-contained:focus-visible,.tv .mui-play-actions .MuiButton-contained:focus{outline:2px solid var(--focus);outline-offset:3px}
+:is(.secondary,.subtle,.chip,.more-link):focus-visible,
+.tv :is(.secondary,.subtle,.chip,.more-link):focus{background:var(--focus);color:#111;outline:none}
+.primary:focus-visible,.tv .primary:focus{outline:2px solid var(--focus);outline-offset:3px}
 .icon-button{display:inline-grid;place-items:center;flex:none;width:var(--control);height:var(--control);border-radius:50%;color:var(--text);background:var(--surface-2)}
 .icon-button.plain{background:none;color:var(--text-2)}
 .icon-button.accent{background:var(--accent);color:var(--on-accent)}
 .icon-button:focus-visible,.tv .icon-button:focus{background:var(--focus);color:#111;outline:none}
-.mui-play-actions{display:contents}
+.play-actions{display:contents}
 
 /* Chips: filters and choices. Selected = accent. */
 .chips{display:flex;gap:8px;flex-wrap:wrap}
@@ -128,33 +128,26 @@ input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px}
 .sk-row{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 5*12px)/6.3);gap:12px;overflow:hidden;margin-bottom:24px}
 .sk-art{aspect-ratio:2/3;border-radius:var(--r-s)}
 .sk-line{height:11px;border-radius:6px;margin-top:9px}.sk-line.short{width:55%}
-.sk-art,.sk-line,.sk-title{background:#ffffff12;animation:pulse 1.2s ease-in-out infinite alternate}
-@keyframes pulse{from{opacity:.55}to{opacity:1}}
-@keyframes shimmer{from{background-position:100% 0}to{background-position:-200% 0}}
+.sk-art,.sk-line,.sk-title{background:#ffffff12}
 .update-banner{display:flex;align-items:center;gap:10px;width:100%;margin:4px 0 16px;padding:12px 14px;border-radius:var(--r-m);
     background:var(--accent-soft);color:var(--accent-text);font-weight:600;font-size:14px}
 .update-banner:focus{outline:2px solid var(--focus);outline-offset:2px}
 
 /* ---------- Posters ---------- */
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:20px 12px}
-.grid .card.MuiCardActionArea-root,.grid .card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;background:none;border-radius:var(--r-s);overflow:visible;text-align:left}
-.card .MuiCardActionArea-focusHighlight,.card .MuiTouchRipple-root{display:none}
+.grid .card{padding:0;color:var(--text);display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;background:none;border-radius:var(--r-s);overflow:visible;text-align:left}
 .card:focus{outline:none}
 .art,.grid .art{position:relative;display:block;aspect-ratio:2/3;border-radius:var(--r-s);overflow:hidden;background:var(--surface-2);
-    transition:transform var(--enter) var(--ease),box-shadow var(--enter) var(--ease)}
+    transition:none}
 .art img,.grid .art img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
 .art-fallback{position:absolute;inset:0;display:grid;place-items:center;font:700 40px/1 Roboto,sans-serif;color:var(--text-3)}
-.poster-loading{position:absolute;inset:0;z-index:1}
-.poster-image{}
-.poster-awaiting{opacity:0;animation:none}
-@keyframes fade{from{opacity:0}to{opacity:1}}
 .tag-tv{position:absolute;z-index:2;top:6px;left:6px;padding:2px 5px;border-radius:4px;background:#000000b0;color:var(--text);font:600 10px/1.2 Roboto,sans-serif;letter-spacing:.04em}
 .score{position:absolute;z-index:2;right:6px;top:6px;padding:2px 6px;border-radius:4px;background:#000000b0;color:var(--text);font:600 12px/1.3 Roboto,sans-serif}
 .progress{position:absolute;z-index:2;left:0;right:0;bottom:0;height:3px;background:#ffffff33}
 .progress i{display:block;height:100%;background:var(--accent)}
 .grid .card strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:8px 0 0;font-size:14px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}
 .grid .card small{display:block;margin:2px 0 0;font-size:12px;color:var(--text-3)}
-.grid .card:focus-visible .art,.grid .card.Mui-focusVisible .art{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--focus)}
+.grid .card:focus-visible .art,.tv .grid .card:focus .art{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--focus)}
 
 /* Shelves */
 .shelf,.shelf-block{margin:4px 0 28px}
@@ -216,14 +209,6 @@ main.detail-page{position:relative;isolation:isolate}
 .synopsis-toggle{margin-top:4px;padding-inline:0;min-height:36px;color:var(--text)}
 .edition-note{color:var(--accent-text);font-size:13px;margin-top:6px}
 /* Seasons and episodes */
-.mui-parts{display:flex;flex-wrap:wrap;gap:8px;margin-top:0}
-.mui-parts .MuiChip-root{height:auto;min-height:38px;border-radius:var(--r-s);background:var(--surface-2);color:var(--text);font-size:14px}
-.mui-parts .MuiChip-label{padding-inline:14px}
-.mui-parts .MuiChip-colorPrimary{background:var(--accent);color:var(--on-accent)}
-.mui-parts .seen-finished:not(.MuiChip-colorPrimary){color:var(--text-3)}
-.mui-parts .seen-finished .MuiChip-label:before,.mui-parts .seen-started .MuiChip-label:before{content:"";display:inline-block;width:6px;height:6px;margin:0 7px 1px 0;border-radius:50%;background:var(--accent);vertical-align:middle}
-.mui-parts .seen-finished .MuiChip-label:before{background:var(--text-3)}
-.mui-parts .MuiChip-root:focus-visible,.tv .mui-parts .MuiChip-root:focus{outline:2px solid var(--focus);outline-offset:2px}
 
 /* ---------- Lists: downloads, offline files, sources ---------- */
 .list{display:grid}
@@ -266,23 +251,11 @@ main.detail-page{position:relative;isolation:isolate}
 .profile .note{margin-top:4px}
 
 /* ---------- Search ---------- */
-.mui-search{display:block}
-.mui-search-form{display:flex;gap:8px;align-items:stretch;margin:4px 0 12px}
-.mui-search-form .MuiTextField-root{flex:1;min-width:0;width:auto}
-.mui-search-form .MuiOutlinedInput-root,.mui-search .MuiOutlinedInput-root{background:var(--surface-2);border-radius:var(--r-m)}
-.mui-search .MuiOutlinedInput-notchedOutline{border-color:transparent}
-.mui-search .Mui-focused .MuiOutlinedInput-notchedOutline{border-color:var(--accent)}
-.mui-search-form .MuiOutlinedInput-root,.mui-search-form .MuiButton-root,.mui-search-form .voice-button{height:var(--control-l)}
-.mui-search-form .MuiButton-root{flex:none;padding-inline:18px;border-radius:var(--r-m)}
-.mui-search-form .voice-button{flex:none;width:var(--control-l);border-radius:var(--r-m);background:var(--surface-2);color:var(--text)}
-.mui-search-form .voice-button:focus-visible,.tv .mui-search-form .voice-button:focus{background:var(--focus);color:#111}
-#search-filter-toggle{min-height:36px;padding:6px 14px;border-radius:18px;border:0;background:var(--surface-2);color:var(--text);font-size:14px;font-weight:500}
-#search-filter-toggle.MuiButton-contained{background:var(--accent);color:var(--on-accent)}
-.mui-search .MuiNativeSelect-select option{color:var(--text);background:var(--surface)}
-.mui-filters.MuiPaper-root{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:16px 12px;margin:12px 0;padding:18px 0 8px;
-    background:none;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0}
-.mui-filters .MuiFormControl-root{min-width:0}
-.mui-filters .MuiButton-root{justify-self:start;color:var(--text-2)}
+.search-form{display:flex;gap:8px;align-items:center;margin:4px 0 12px}
+.search-form .address{flex:1;min-width:0;margin:0}
+.search-form .voice-button{border-radius:var(--r-m)}
+.search-form .primary{flex:none}
+#search-filter-toggle[aria-expanded=true]{background:var(--surface-3)}
 .search-quick{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
 .search-sites{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
 .site-state{color:var(--text-2);font-size:13px}
@@ -296,33 +269,27 @@ main.detail-page{position:relative;isolation:isolate}
 
 /* ---------- Settings ---------- */
 .settings-page{max-width:680px}
-.mui-settings,.mui-modes{display:grid;gap:10px;margin:8px 0}
 .settings-group{display:grid;margin-bottom:22px}
 .settings-group h2{font-size:13px;font-weight:500;color:var(--text-2);margin:0 0 8px 4px}
-.settings-row.MuiButton-root,.settings-row.MuiFormControlLabel-root{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:54px;margin:0;
+.settings-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;margin:0;
     padding:6px 16px;border-radius:0;background:var(--surface);color:var(--text);text-align:left;font-size:15px;font-weight:400;line-height:1.3;
     border-bottom:1px solid var(--line)}
 .settings-group h2+.settings-row{border-top-left-radius:var(--r-m);border-top-right-radius:var(--r-m)}
 .settings-group .settings-row:last-child{border-bottom:0;border-bottom-left-radius:var(--r-m);border-bottom-right-radius:var(--r-m)}
-.settings-row .MuiTypography-root{font:inherit}
-.settings-row.MuiFormControlLabel-root>:first-child{flex:none}
 .settings-value{display:flex;align-items:center;gap:6px;color:var(--text-2);text-align:right;font-size:14px}
-.settings-value>span{font-size:20px;line-height:1;color:var(--text-3)}
-.settings-row.MuiButton-root:focus-visible,.settings-row.MuiFormControlLabel-root:has(input:focus-visible),
-.tv .settings-row.MuiButton-root:focus,.tv .settings-row.MuiFormControlLabel-root:focus-within{outline:2px solid var(--focus);outline-offset:-2px;border-radius:var(--r-m)}
-.MuiSwitch-switchBase.Mui-checked+.MuiSwitch-track{background:var(--accent)!important;opacity:1!important}
+.settings-value .icon{width:18px;height:18px}
+.settings-row:focus-visible,.settings-switch:focus-within,.tv .settings-row:focus{outline:2px solid var(--focus);outline-offset:-2px;border-radius:var(--r-m)}
+.settings-switch{position:relative;cursor:pointer}
+.settings-switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+.switch-track{display:block;flex:none;width:38px;height:22px;padding:3px;border-radius:11px;background:var(--surface-3);pointer-events:none}
+.switch-track:after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--text-2)}
+.settings-switch input:checked+.switch-track{background:var(--text-2)}
+.settings-switch input:checked+.switch-track:after{transform:translateX(16px);background:var(--bg)}
 .credits{margin-top:28px;display:grid;gap:8px;justify-items:start}
-.mode-choice.MuiButton-root{justify-content:flex-start;gap:4px;min-height:64px;padding:12px 18px;border:0;border-radius:var(--r-m);background:var(--surface-2);color:var(--text);text-align:left}
-.mode-choice small,.mode-choice strong{display:block}
-.mode-choice small{font-weight:400;color:var(--text-2);font-size:13px}
-.mode-choice .MuiButton-startIcon{margin-right:14px}
-.mode-choice .MuiSvgIcon-root{width:28px;height:28px}
-.mode-choice.Mui-focusVisible,.tv .mode-choice:focus{background:var(--focus);color:#111}
-.mode-choice.Mui-focusVisible small,.tv .mode-choice:focus small{color:#333}
 
 /* ---------- Dialogs: bottom sheets on the phone, centred panels on TV and tablets ---------- */
 .veil{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#000000b3;overflow:auto}
-.modal,#modal.MuiPaper-root{width:100%;max-width:520px;max-height:88vh;overflow:auto;padding:8px 22px 22px;background:var(--surface);color:var(--text);
+.modal{width:100%;max-width:520px;max-height:88vh;overflow:auto;padding:8px 22px 22px;background:var(--surface);color:var(--text);
     border:1px solid var(--line);border-radius:var(--r-xl);box-shadow:0 24px 64px #000000b0;background-image:none}
 .veil:not([hidden]) #modal{animation:modal-in var(--enter) var(--ease) both}
 @keyframes modal-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -343,7 +310,7 @@ main.detail-page{position:relative;isolation:isolate}
 .modal .update-actions{margin-top:18px}
 /* Choices inside dialogs: full-width rows, the current one marked with a check on the right. */
 .option{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;width:100%;min-height:56px;margin-top:6px;padding:12px 16px;
-    background:var(--surface-2);border:0;border-radius:var(--r-m);color:var(--text);transition:background var(--fast)}
+    background:var(--surface-2);border:0;border-radius:var(--r-m);color:var(--text);transition:none}
 .option>*{grid-column:1}
 .option strong{display:block;font-size:15px;font-weight:500}
 .option span{display:block;font-size:13px;color:var(--text-2);margin-top:2px}
@@ -357,13 +324,11 @@ main.detail-page{position:relative;isolation:isolate}
 .option:focus-visible span,.tv .option:focus span{color:#444}
 /* Search sources: a switch instead of a check. */
 .site-toggle:after{content:"";grid-column:2;grid-row:1/span 2;width:36px;height:20px;border-radius:10px;background:var(--surface-3);
-    box-shadow:inset 0 0 0 2px var(--surface-3);transition:background var(--fast)}
+    box-shadow:inset 0 0 0 2px var(--surface-3);transition:none}
 .site-toggle[aria-pressed=true]:after{background:var(--accent) radial-gradient(circle at 26px 50%,#fff 7px,transparent 7.5px)}
 .site-toggle[aria-pressed=false]:after{background:var(--surface-3) radial-gradient(circle at 10px 50%,#9ea0a6 7px,transparent 7.5px)}
 .site-toggle:disabled{opacity:.6}
 .source-options{display:grid}
-.source-options .option{animation:row-in var(--enter) var(--ease) both}
-@keyframes row-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .source-retries:empty{display:none}
 .modal .source-retries,.modal .source-extras{margin-top:16px}
 .source-extras{padding-top:14px;border-top:1px solid var(--line)}
@@ -392,7 +357,7 @@ main.detail-page{position:relative;isolation:isolate}
 .tv .note,.tv .meta{font-size:17px}
 .tv main{padding-top:24px}
 .tv .page-title{font-size:34px}
-.tv .primary,.tv .secondary,.tv .subtle,.tv .chip,.tv .mui-play-actions .MuiButton-root{font-size:19px;padding:12px 26px}
+.tv .primary,.tv .secondary,.tv .subtle,.tv .chip{font-size:19px;padding:12px 26px}
 .tv .chip{min-height:48px;border-radius:24px}
 .tv .grid:not(.row){grid-template-columns:repeat(6,minmax(0,1fr));gap:32px 20px}
 .tv .grid.row{grid-auto-columns:calc((100% - 5*20px)/6.4);gap:20px;padding:14px var(--space) 18px;margin:-14px calc(-1 * var(--space)) 0}
@@ -414,14 +379,12 @@ main.detail-page{position:relative;isolation:isolate}
 .tv .synopsis{font-size:20px;max-width:64ch}
 .tv .action-bar>button{flex-basis:110px;max-width:140px;font-size:16px}
 .tv .action-bar>button .icon{width:30px;height:30px}
-.tv .mui-parts .MuiChip-root{min-height:48px;font-size:18px}
 .tv .option{min-height:64px;padding:14px 20px}
 .tv .option strong{font-size:19px}.tv .option span{font-size:16px}
-.tv .modal,.tv #modal.MuiPaper-root{max-width:680px;padding:10px 30px 28px}
+.tv .modal{max-width:680px;padding:10px 30px 28px}
 .tv .modal-heading h2{font-size:26px}
-.tv .settings-row.MuiButton-root,.tv .settings-row.MuiFormControlLabel-root{min-height:64px;font-size:19px}
-.tv .mui-search .MuiButton-root,.tv .mui-settings .MuiButton-root,.tv .mui-modes .MuiButton-root{font-size:19px}
-.tv .mui-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tv .settings-row{min-height:64px;font-size:19px}
+.tv .search-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tv .home-categories .chip,.tv .library-sections .chip{font-size:19px;min-height:52px}
 .tv .page-head .settings-shortcut{display:none}
 .tv .list-row,.tv .download-row,.tv .offline-file{padding:16px 0}
@@ -430,16 +393,16 @@ main.detail-page{position:relative;isolation:isolate}
 .tv .logo-mark{width:34px;height:34px}.tv .logo-text{font-size:25px}
 /* The rail: icons only until the menu opens. */
 .tv #sidemenu{--drawer-width:280px;width:var(--drawer-width);padding:16px 8px;background:var(--bg);border-right:1px solid var(--line);transform:none;
-    clip-path:inset(0 calc(var(--drawer-width) - var(--rail-width)) 0 0);transition:clip-path var(--enter) ease-out;overflow-x:hidden;scrollbar-width:none}
+    clip-path:inset(0 calc(var(--drawer-width) - var(--rail-width)) 0 0);overflow-x:hidden;scrollbar-width:none}
 .tv #sidemenu.open{clip-path:inset(0);background:var(--surface);box-shadow:24px 0 60px #000000a0}
 .tv #sidemenu .menu-head{display:flex;align-items:center;flex:none;height:52px;padding:0 7px;margin-bottom:8px;border:0}
 .tv #sidemenu .brand{gap:14px}
 .tv #sidemenu .logo-text,.tv #sidemenu .drawer-label{opacity:0;transition:opacity var(--fast)}
 .tv #sidemenu.open .logo-text,.tv #sidemenu.open .drawer-label{opacity:1}
-.tv #sidemenu .MuiButton-root{flex:none;height:48px;min-height:48px;padding:0 12px 0 0;font-size:19px}
-.tv #sidemenu .MuiButton-startIcon{display:grid;place-items:center;flex:none;width:48px;height:48px;margin:0 8px 0 0}
-.tv #sidemenu:not(.open) .MuiButton-root{color:var(--text-3);background:none}
-.tv #sidemenu:not(.open) .MuiButton-root.on{color:var(--accent)}
+.tv #sidemenu .nav-entry{flex:none;height:48px;min-height:48px;padding:0 12px 0 0;font-size:19px}
+.tv #sidemenu .nav-entry>.icon{display:grid;place-items:center;flex:none;width:48px;height:48px;margin:0 8px 0 0}
+.tv #sidemenu:not(.open) .nav-entry{color:var(--text-3);background:none}
+.tv #sidemenu:not(.open) .nav-entry.on{color:var(--accent)}
 
 /* ---------- Phone ---------- */
 body:not(.tv){--bottom-bar:64px}
@@ -448,20 +411,20 @@ body:not(.tv) main{padding-bottom:calc(var(--bottom-bar) + 24px)}
 body:not(.tv):not([data-tab=home]) .topbar,body:not(.tv).is-detail .topbar{display:none}
 body:not(.tv) #tabs{position:fixed;inset:auto 0 0;z-index:10;display:flex;justify-content:space-around;height:var(--bottom-bar);margin:0;padding:6px 8px;
     background:var(--surface);border-top:1px solid var(--line)}
-body:not(.tv) #tabs .MuiIconButton-root{flex:1;max-width:96px;height:52px;display:flex;flex-direction:column;gap:2px;border-radius:var(--r-m);color:var(--text-3)}
-body:not(.tv) #tabs .MuiIconButton-root[aria-current=page]{color:var(--accent);background:none}
-body:not(.tv) #tabs .MuiIconButton-root[aria-current=page] .tab-icon{background:var(--accent-soft)}
-.tab-icon{display:flex;align-items:center;justify-content:center;width:56px;height:28px;border-radius:14px;transition:background var(--fast)}
+body:not(.tv) #tabs .nav-tab{align-items:center;justify-content:center;flex:1;max-width:96px;height:52px;display:flex;flex-direction:column;gap:2px;border-radius:var(--r-m);color:var(--text-3)}
+body:not(.tv) #tabs .nav-tab[aria-current=page]{color:var(--accent);background:none}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-icon{background:var(--accent-soft)}
+.tab-icon{display:flex;align-items:center;justify-content:center;width:56px;height:28px;border-radius:14px;transition:none}
 .tab-label{font-size:11px;line-height:1.2;font-weight:500;white-space:nowrap}
 body:not(.tv) #tabs .home-chevron{display:none}
 body:not(.tv) #sidemenu{inset:auto 8px calc(var(--bottom-bar) + 8px);width:min(360px,calc(100% - 16px));max-height:calc(100vh - var(--bottom-bar) - 24px);
     padding:8px;border:1px solid var(--line);border-radius:var(--r-l);opacity:0;visibility:hidden;transform:translateY(8px);
-    transition:transform var(--enter) var(--ease),opacity var(--enter),visibility var(--enter)}
+    transition:transform var(--enter) var(--ease),opacity var(--enter)}
 body:not(.tv) #sidemenu.open{transform:none;opacity:1;visibility:visible;box-shadow:0 -12px 40px #00000080}
-body:not(.tv) #sidemenu .MuiButton-root{flex:none}
+body:not(.tv) #sidemenu .nav-entry{flex:none}
 /* Bottom sheets */
 body:not(.tv) .veil{align-items:end;justify-items:stretch;padding:0}
-body:not(.tv) .veil .modal,body:not(.tv) #modal.MuiPaper-root{max-width:none;max-height:88vh;max-height:88dvh;border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0;
+body:not(.tv) .veil .modal{max-width:none;max-height:88vh;max-height:88dvh;border-radius:var(--r-xl) var(--r-xl) 0 0;border-bottom:0;
     padding:6px 18px calc(20px + env(safe-area-inset-bottom))}
 body:not(.tv) .veil:not([hidden]) #modal{animation:sheet-in var(--enter) var(--ease) both}
 @keyframes sheet-in{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}
@@ -480,12 +443,12 @@ body:not(.tv) .modal-heading:before{content:"";position:absolute;top:6px;left:50
     body:not(.tv) .detail-page .title-head{min-height:220px;margin-top:0}
     body:not(.tv) .detail-page .title-poster{display:none}
     body:not(.tv) .detail-page .title-info h1{font-size:clamp(26px,7.5vw,36px)}
-    body:not(.tv) .detail-page .actions .primary,body:not(.tv) .detail-page .actions .mui-play-actions .MuiButton-contained{flex:1 1 100%}
-    body:not(.tv) .detail-page .actions .MuiButton-outlined{flex:1 1 100%;background:none;color:var(--text-2);min-height:36px;padding:4px}
+    body:not(.tv) .detail-page .actions .primary{flex:1 1 100%}
+    body:not(.tv) .detail-page .actions .secondary{flex:1 1 100%;background:none;color:var(--text-2);min-height:36px;padding:4px}
     body:not(.tv) .search-quick,body:not(.tv) .offline-controls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--space));padding-inline:var(--space)}
     body:not(.tv) .search-quick .chip,body:not(.tv) .offline-controls .chip{flex:none}
-    body:not(.tv) .mui-search-form button[type=submit]{display:none}
-    .mui-filters.MuiPaper-root{grid-template-columns:repeat(2,minmax(0,1fr))}
+    body:not(.tv)  .search-form button[type=submit]{display:none}
+    .search-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
     body:not(.tv) #search-results .grid{display:grid;grid-template-columns:1fr;gap:0}
     body:not(.tv) #search-results .grid .card{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto auto;align-items:end;column-gap:14px;padding:10px 0;border-bottom:1px solid var(--line);border-radius:0}
     body:not(.tv) #search-results .grid .art{grid-row:1/3;width:52px}
@@ -500,7 +463,7 @@ body:not(.tv) .modal-heading:before{content:"";position:absolute;top:6px;left:50
     body:not(.tv) .home-feature{margin-inline:0;border-radius:var(--r-l);min-height:380px}
     body:not(.tv) .home-feature-copy{padding:24px}
     body:not(.tv) .veil{align-items:center;justify-items:center;padding:24px}
-    body:not(.tv) .veil .modal,body:not(.tv) #modal.MuiPaper-root{max-width:560px;border-radius:var(--r-xl);border-bottom:1px solid var(--line)}
+    body:not(.tv) .veil .modal{max-width:560px;border-radius:var(--r-xl);border-bottom:1px solid var(--line)}
     body:not(.tv) .modal-heading:before{display:none}
     body:not(.tv) .modal-heading{padding-top:12px}
 }
@@ -545,75 +508,24 @@ body.tv.tiles-l .grid .card small{font-size:17px}
 .mirror-row .note{grid-column:1;min-width:0}
 .mirror-row.failed .note{color:var(--danger)}
 .mirror-row .chip{grid-column:2;grid-row:1/span 2}
-.mode-choice[aria-pressed=true]{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
 .release-entry summary{list-style:none;gap:6px}
 .release-entry summary::-webkit-details-marker{display:none}
 .release-entry summary:before{content:"";width:6px;height:6px;margin:0 6px 0 2px;border:solid var(--text-3);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform var(--fast)}
 .release-entry details[open] summary:before{transform:rotate(45deg)}
 
-/* ---------- 2.2.2: motion ----------
-   Short and purposeful: things enter from 8px below, presses answer at once, nothing loops except loading.
-   All of it switches off with the system "remove animations" setting (prefers-reduced-motion, below). */
-:root{--spring:cubic-bezier(.2,.9,.3,1.15);--enter-slow:.42s}
-@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+/* Short feedback and one small surface on entry. */
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
-@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.28)}100%{transform:scale(1)}}
-@keyframes backdrop-in{from{opacity:0}to{opacity:1}}
-/* Screens: blocks of a fresh screen rise one after another. */
-main.enter>:nth-child(-n+6):not(.title-bg):not(.back){animation:rise .32s var(--ease) both}
-main.enter>*:nth-child(2){animation-delay:40ms}
-main.enter>*:nth-child(3){animation-delay:80ms}
-main.enter>*:nth-child(4){animation-delay:120ms}
-main.enter>*:nth-child(5){animation-delay:160ms}
-main.enter>*:nth-child(n+6){animation-delay:200ms}
-/* Title page: the backdrop settles, then the title, the main action and the action bar. */
-main.enter .title-bg img{animation:backdrop-in .5s ease-out both}
-main.enter .title-info>*{animation:rise var(--enter-slow) var(--ease) both}
-main.enter .title-info>*:nth-child(2){animation-delay:50ms}
-main.enter .title-info>*:nth-child(3){animation-delay:100ms}
-main.enter .title-info>*:nth-child(n+4){animation-delay:150ms}
-main.enter .detailbody>.actions{animation:rise var(--enter-slow) var(--ease) .12s both}
-main.enter .action-bar>button{animation:rise var(--enter-slow) var(--ease) both}
-main.enter .action-bar>button:nth-child(1){animation-delay:.18s}
-main.enter .action-bar>button:nth-child(2){animation-delay:.22s}
-main.enter .action-bar>button:nth-child(3){animation-delay:.26s}
-main.enter .action-bar>button:nth-child(n+4){animation-delay:.30s}
-main.enter .home-feature img{animation:backdrop-in .5s ease-out both}
-
-/* Presses: everything that can be tapped gives way a little. */
-button,.card{-webkit-tap-highlight-color:transparent}
-:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.96)}
-:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back){
-    transition:transform .12s var(--ease),background var(--fast),color var(--fast),box-shadow var(--fast)}
-.card:active .art{transform:scale(.97)}
-
-.bar-action.popped .icon{animation:pop .38s var(--spring)}
-.chip[aria-pressed=true],.home-categories .chip,.library-sections .chip{transition:color var(--fast),box-shadow .25s var(--ease),background var(--fast)}
-/* Bottom bar: the active pill grows in, the icon nudges up. */
-.tab-icon{transition:background .25s var(--ease),transform .25s var(--spring)}
-body:not(.tv) #tabs .MuiIconButton-root[aria-current=page] .tab-icon{transform:translateY(-1px)}
-body:not(.tv) #tabs .MuiIconButton-root:active .tab-icon{transform:scale(.9)}
-/* Dialogs: the scrim fades, the sheet rises, its rows follow. */
-.veil:not([hidden]){animation:fade-in .2s ease-out both}
-#modal>.option,#modal .source-options>.option,#modal .mui-modes>*{animation:rise .3s var(--ease) both}
-#modal>.option:nth-of-type(2),#modal .source-options>.option:nth-child(2){animation-delay:30ms}
-#modal>.option:nth-of-type(3),#modal .source-options>.option:nth-child(3){animation-delay:60ms}
-#modal>.option:nth-of-type(4),#modal .source-options>.option:nth-child(4){animation-delay:90ms}
-#modal>.option:nth-of-type(n+5),#modal .source-options>.option:nth-child(n+5){animation-delay:120ms}
-/* Download rows and progress: progress moves, finished rows flash once. */
-.download-row,.offline-file{animation:rise .3s var(--ease) both}
-.download-progress::-webkit-progress-value{transition:width .6s var(--ease)}
-/* Side menu items slide in after the panel. */
-#sidemenu.open .MuiButton-root{animation:rise .28s var(--ease) both}
-#sidemenu.open .MuiButton-root:nth-child(n+3){animation-delay:30ms}
-#sidemenu.open .MuiButton-root:nth-child(n+5){animation-delay:60ms}
-#sidemenu.open .MuiButton-root:nth-child(n+7){animation-delay:90ms}
-/* TV: focus glides instead of jumping. */
-.tv .grid .card .art{transition:transform .22s var(--spring),box-shadow .22s var(--ease)}
-.tv :is(.option,.secondary,.chip,.bar-action,.settings-row){transition:background .15s ease-out,color .15s ease-out,transform .15s var(--ease)}
-.tv :is(.option,.bar-action):focus{transform:scale(1.02)}
+@keyframes pop{from{transform:scale(.93)}to{transform:scale(1)}}
+body:not(.tv) main.enter>.page-head,body:not(.tv) main.enter .home-feature-copy,
+body:not(.tv) main.enter .title-info h1{animation:rise .2s var(--ease) both}
+body:not(.tv) .veil:not([hidden]){animation:fade-in .2s ease-out both}
+body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
+:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.97)}
+.tv .veil:not([hidden]) #modal{animation:none}
+.tv .grid .card .art{transition:transform .2s var(--ease)}
 @media(prefers-reduced-motion:reduce){
-    main.enter *,main.enter>*,.veil,#modal *,.home-feature img,.download-row,.offline-file,#sidemenu .MuiButton-root{animation:none!important}
+    *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
     :is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row):active{transform:none}
 }
 
@@ -623,30 +535,37 @@ body:not(.tv) #tabs .MuiIconButton-root:active .tab-icon{transform:scale(.9)}
 .option.way>strong,.option.way>span{grid-column:2}
 .option.way:focus-visible>.icon,.tv .option.way:focus>.icon{color:#111}
 
-/* ---------- 2.2.3: performance ----------
-   Shelves below the screen are not laid out or painted until they come near (Chrome 85+, ignored before). */
+/* Defer layout of offscreen shelves in WebViews that support content visibility. */
 .shelf-block{content-visibility:auto;contain-intrinsic-size:auto 320px}
 .grid.row{contain:layout paint}
-/* TV boxes have weak GPUs: no entrance motion there, only focus feedback and dialogs. */
-.tv main.enter *,.tv main.enter>*{animation:none!important}
-.tv #sidemenu.open .MuiButton-root{animation:none}
 .tv :is(.option,.bar-action):focus{transform:none}
+.art img[hidden]{display:none}
 
-/* ---------- 2.2.4: tighter motion ----------
-   One curve, short times: things arrive quickly and settle softly, nothing drags. */
-:root{--fast:.12s;--enter:.18s;--enter-slow:.22s;--ease:cubic-bezier(.22,1,.36,1)}
-main.enter>:nth-child(-n+6):not(.title-bg):not(.back){animation-duration:.22s}
-main.enter>*:nth-child(2){animation-delay:25ms}main.enter>*:nth-child(3){animation-delay:50ms}main.enter>*:nth-child(4){animation-delay:75ms}main.enter>*:nth-child(n+5){animation-delay:100ms}
-main.enter .title-info>*,main.enter .detailbody>.actions,main.enter .action-bar>button{animation-duration:.22s}
-main.enter .title-info>*:nth-child(2){animation-delay:25ms}main.enter .title-info>*:nth-child(3){animation-delay:50ms}main.enter .title-info>*:nth-child(n+4){animation-delay:75ms}
-main.enter .detailbody>.actions{animation-delay:60ms}
-main.enter .action-bar>button:nth-child(1){animation-delay:90ms}main.enter .action-bar>button:nth-child(2){animation-delay:105ms}main.enter .action-bar>button:nth-child(3){animation-delay:120ms}main.enter .action-bar>button:nth-child(n+4){animation-delay:135ms}
-main.enter .title-bg img,main.enter .home-feature img{animation-duration:.3s}
-#modal>.option,#modal .source-options>.option,#modal .mui-modes>*{animation-duration:.2s}
-#modal>.option:nth-of-type(n+2),#modal .source-options>.option:nth-child(n+2){animation-delay:20ms}
-#modal>.option:nth-of-type(n+4),#modal .source-options>.option:nth-child(n+4){animation-delay:40ms}
-.veil:not([hidden]){animation-duration:.15s}
-body:not(.tv) .veil:not([hidden]) #modal{animation-duration:.2s}
-.download-row,.offline-file{animation-duration:.2s}
-#sidemenu.open .MuiButton-root{animation-duration:.2s;animation-delay:0s!important}
-:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.97)}
+.option.way{grid-template-columns:auto minmax(0,1fr) auto}
+.option.way[aria-pressed=true]:after{grid-column:3}
+.tv #sidemenu:not(.open) .nav-entry:focus>.icon{outline:2px solid var(--focus);outline-offset:-4px;border-radius:var(--r-s);color:var(--focus)}
+
+.part-seasons,.torrent-seasons,.tile-options{display:grid;gap:2px}
+.part-seasons .option,.episode-list .option,.torrent-seasons .option{margin-top:0;border-radius:0;border-bottom:1px solid var(--line);background:transparent}
+.part-seasons .option[aria-pressed=true],.episode-list .option[aria-current=true],.torrent-seasons .option[aria-pressed=true]{background:var(--accent-soft)}
+:is(.part-seasons,.episode-list,.torrent-seasons) .option:focus-visible,.tv :is(.part-seasons,.episode-list,.torrent-seasons) .option:focus{background:var(--focus)}
+.episode-progress{width:min(180px,100%);height:4px;accent-color:var(--text-2);margin-top:6px}
+.episode-finished .icon{width:16px;height:16px;vertical-align:middle;margin-right:4px}
+
+.cast-list{list-style:none;padding:4px 0;display:grid;grid-auto-flow:column;grid-auto-columns:110px;gap:14px;overflow:auto}
+.cast-list li{display:flex;flex-direction:column;gap:3px}
+.cast-list small{color:var(--text-2)}
+.cast-photo{position:relative;display:grid;place-items:center;aspect-ratio:4/5;background:var(--surface-2);border-radius:var(--r-s);overflow:hidden;font-size:24px}
+.cast-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.search-suggestions{margin:0 0 12px}
+.search-suggestions h3{margin:10px 0 4px;font-size:14px;color:var(--text-2)}
+.suggestion-row{display:flex;gap:8px;align-items:center}
+.suggestion-row .option{flex:1;min-width:0}
+.suggestion-row .danger{width:var(--control);height:var(--control);padding:0;flex:none}
+
+.offline-banner{padding:8px var(--space);text-align:center;background:var(--surface-2);color:var(--text);font-weight:600}
+.tv .cast-list{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+
+.cast-photo img[hidden]{display:none}
+
+.tv button.settings-row:focus{background:var(--focus);color:#111}.tv button.settings-row:focus .settings-value{color:#444}

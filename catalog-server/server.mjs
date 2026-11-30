@@ -12,7 +12,7 @@ function title(type, row) {
         originalTitle: row.original_title || row.original_name || '',
         kind: type === 'movie' ? 'Фильм' : 'Сериал',
         year: date?.slice(0, 4) || '',
-        poster: image(row.poster_path, 'w500'),
+        poster: image(row.poster_path, 'w342'),
         score: row.vote_count ? Number(row.vote_average).toFixed(1) : '',
     };
 }
@@ -62,7 +62,7 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
         let row;
         try {
             row = await tmdb('/' + type + '/' + id, {
-                append_to_response: 'credits,videos',
+                append_to_response: 'credits,videos,recommendations',
                 include_video_language: 'ru,en',
             });
         } catch (error) {
@@ -73,11 +73,37 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
         const videos = (row.videos?.results || []).filter(video => video.site === 'YouTube' &&
             video.type === 'Trailer' && /^[\w-]{11}$/.test(video.key));
         const trailer = videos.find(video => video.iso_639_1 === 'ru') || videos[0];
-        return { item: title(type, row), description: row.overview || '', backdrop: image(row.backdrop_path, 'w1280'),
+        const item = title(type, row), itemUrl = item.url;
+        return { item, description: row.overview || '', backdrop: image(row.backdrop_path, 'w1280'),
             genres: (row.genres || []).map(genre => genre.name).join(', '),
-            cast: (row.credits?.cast || []).slice(0, 8).map(person => person.name),
+            cast: (row.credits?.cast || []).filter(person => person.name).slice(0, 12)
+                .map(person => ({name: person.name, role: person.character || '', photo: image(person.profile_path, 'w185')})),
+            similar: items(type, row.recommendations?.results).filter(item => item.url !== itemUrl).slice(0, 16),
             trailer: trailer ? 'https://www.youtube.com/watch?v=' + trailer.key : '' };
     }
+    function items(type, rows = []) {
+        return rows.filter(row => !row.adult && Number.isInteger(row.id) && row.id > 0)
+            .map(row => title(type, row)).filter(item => item.title);
+    }
+    async function suggestions(query) {
+        const data = await tmdb('/search/multi', {query, include_adult: 'false'});
+        return {body: {items: (data.results || []).flatMap(row =>
+            ['movie','tv'].includes(row.media_type) ? items(row.media_type, [row]) : []).slice(0, 8)}};
+    }
+    async function genreShelves() {
+        const data = await tmdb('/genre/movie/list', {});
+        const genres = [28, 35, 18].map(id => data.genres?.find(genre => genre.id === id)).filter(Boolean);
+        const results = await Promise.allSettled(genres.map(async genre => {
+            const response = await tmdb('/discover/movie', {
+                with_genres: String(genre.id), include_adult: 'false', sort_by: 'popularity.desc',
+            });
+            return {id: genre.id, title: genre.name, items: items('movie', response.results).slice(0, 16)};
+        }));
+        if (results.length && results.every(result => result.status === 'rejected')) throw results[0].reason;
+        const shelves = results.flatMap(result => result.status === 'fulfilled' && result.value.items.length ? [result.value] : []);
+        return {body: {shelves}, partial: results.some(result => result.status === 'rejected')};
+    }
+
     function stale(entry, previous) {
         entry.retryAt = Math.min(entry.staleUntil, now().getTime() + PARTIAL_TTL);
         return { ...previous, stale: true };
@@ -127,14 +153,16 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
             return;
         }
         const match = /^\/v1\/title\/(movie|tv)\/([1-9]\d{0,8})$/.exec(path);
-        if (req.method !== 'GET' || (path !== '/v1/new' && !match)) {
+        const query = path?.startsWith('/v1/search?') ? new URLSearchParams(path.slice(11)).get('q')?.trim() : '';
+        const search = query && query.length >= 2 && query.length <= 100;
+        const load = match ? async () => ({body: await detail(match[1], match[2])})
+            : path === '/v1/new' ? recent : path === '/v1/genres' ? genreShelves : search ? () => suggestions(query) : null;
+        if (req.method !== 'GET' || !load) {
             res.writeHead(404).end();
             return;
         }
         try {
-            const result = await cached(path, match
-                ? async () => ({ body: await detail(match[1], match[2]) })
-                : recent);
+            const result = await cached(search ? '/v1/search?q=' + encodeURIComponent(query) : path, load);
             if (!result.body) { res.writeHead(404).end(); return; }
             const headers = { 'Content-Type': 'application/json; charset=utf-8',
                 'Cache-Control': result.partial || result.stale ? 'no-store' : 'public, max-age=300' };

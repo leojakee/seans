@@ -92,7 +92,8 @@ final class Rukino {
                 Matcher number=Pattern.compile("(?i)(?:серия\\s*)?([1-9][0-9]{0,3})(?:\\s*серия)?").matcher(label);
                 if (number.matches()) {
                     String link=ROOT+"/series/"+id+"/season_"+episode.group(2)+"/episode_"+number.group(1);
-                    episodes.put(new JSONObject().put("url",link).put("label","Серия "+number.group(1)));
+                    episodes.put(new JSONObject().put("url",link).put("label","Серия "+number.group(1)).put("season",episode.group(2))
+                            .put("name",text(a,".episode-title, .episode-name")));
                 }
                 continue;
             }
@@ -101,7 +102,8 @@ final class Rukino {
             Matcher part = EPISODE.matcher(URI.create(link).getPath());
             if (!part.matches() || !part.group(1).equals(id)) continue;
             if (a.hasAttr("data-episode-link")) {
-                episodes.put(new JSONObject().put("url", link).put("label", "Серия " + part.group(3)));
+                episodes.put(new JSONObject().put("url", link).put("label", "Серия " + part.group(3)).put("season",part.group(2))
+                        .put("name",text(a,".episode-title, .episode-name")));
             } else {
                 seasons.put(new JSONObject().put("url", link).put("label", "Сезон " + part.group(2)));
                 if (a.hasAttr("aria-current")) activeSeason = link;

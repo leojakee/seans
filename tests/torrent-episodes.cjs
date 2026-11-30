@@ -34,3 +34,13 @@ test('torrent does not skip gaps or choose between duplicate episodes', () => {
     rows = entries('S01E01.mp4', 'S01E02-a.mp4', 'S01E02-b.mp4');
     assert.equal(nextTorrentEntry(rows, rows[0]), null);
 });
+
+test('season folder supplies context for numbered episode files', () => {
+    const rows = entries('Season 2/03 - Return.mkv', 'Сезон 2/Серия 04.mp4', 'Season 2/05-06.mkv', 'Extras/01.mp4');
+    const byName = name => rows.find(row => row.name === name);
+    assert.equal(byName('03 - Return.mkv').season, 2);
+    assert.equal(byName('03 - Return.mkv').episode, 3);
+    assert.equal(byName('Серия 04.mp4').episode, 4);
+    assert.equal(byName('05-06.mkv').episode, null);
+    assert.equal(byName('01.mp4').episode, null);
+});

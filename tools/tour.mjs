@@ -1,0 +1,152 @@
+// node tools/tour.mjs [mobile|tv]. Debug APK and a running emulator are required.
+import assert from 'node:assert/strict';
+import {mkdirSync, writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {adb, appId, sleep, webView} from './device.mjs';
+
+const mode = process.argv[2] || 'mobile';
+if (!['mobile','tv'].includes(mode)) throw new Error('Use mobile or tv.');
+const output = resolve(process.env.SEANS_SHOTS || 'shots');
+mkdirSync(output, {recursive: true});
+adb('shell', 'am', 'start', '-W', '-n', appId + '/app.seans.cinema.MainActivity');
+const cdp = await webView();
+const run = expression => cdp.evaluate(expression);
+const code = fn => '(' + fn.toString() + ')()';
+
+async function shot(name, condition) {
+  if (condition) await cdp.until(condition);
+  await run("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
+  await sleep(500);
+  const unnamed = await run(code(() => [...document.querySelectorAll('button')].filter(button =>
+    button.getClientRects().length && !button.closest('[inert],#sidemenu:not(.open)') &&
+    !button.getAttribute('aria-label')?.trim() && !button.textContent.trim()).map(button => button.className)));
+  assert.deepEqual(unnamed, [], 'Icon buttons must be named in ' + name);
+  const png = adb('exec-out', 'screencap', '-p');
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  writeFileSync(resolve(output, mode + '-' + name + '.png'), png);
+  console.log(mode, name);
+}
+function key(code) { adb('shell', 'input', 'keyevent', code); }
+
+try {
+  await cdp.until("typeof openSection==='function'");
+  await run("typeof initialProfile==='undefined'?Promise.resolve():initialProfile");
+  await run(code(() => {
+    const year = new Date().getFullYear();
+    const item = {url:'https://fixture.invalid/series',title:'Северный свет',kind:'Сериал',year,score:'8.2',
+      poster:'https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg'};
+    const season = n => ({url:item.url+'/season/'+n,label:'Сезон '+n});
+    const episode = (s,n,name) => ({url:season(s).url+'/episode/'+n,label:'Серия '+n,season:s,name});
+    const series = [season(1),season(2)], chapters = [episode(2,1,'Встреча'),episode(2,2,'Письмо'),episode(2,3,'Дорога домой')];
+    const movie = {url:'https://fixture.invalid/movie',title:'Последний поезд',kind:'Фильм',year,
+      poster:'https://image.tmdb.org/t/p/w500/q6y0Go1tsGEsmtFryDOJo3dEmqu.jpg'};
+    const titles = [item,movie,...['Остров','Маяк','Тихий город','Дальний берег','Два утра','Янтарь'].map((title,i)=>({
+      ...([item,movie][i%2]),url:'https://fixture.invalid/title/'+i,title
+    }))];
+    const detailBase = {item,title:item.title,description:'Три истории из маленького города на севере.',
+      genres:'Драма',players:[],seasons:series,episodes:chapters,activeSeason:series[1].url,similar:[movie],
+      cast:[{name:'Елена Мирова',role:'Анна'},{name:'Илья Волков',role:'Алексей'}]};
+    const magnet = 'magnet:?xt=urn:btih:1234567890abcdef1234567890abcdef12345678';
+    const release = {title:'Северный свет S01–S02 1080p',magnet,size:'2 ГБ',seeds:9,tracker:'Тест'};
+    window.tourFixture = {item, series, chapters, detailBase, release};
+    const originalRequest = request;
+    request = async (method,args) => {
+      if (method === 'list') return {root:args.mirror || mirror,items:titles,categories:{}};
+      if (method === 'detail') return {...detailBase,page:args.url,activeEpisode:chapters.some(part=>part.url===args.url)?args.url:''};
+      if (method === 'offlineDownload') return {jobs:[],free:0};
+      if (method === 'update') return {newer:false,betaChannel:args.beta};
+      if (method === 'torrents') return {items:[release]};
+      if (method === 'torrentFiles') {
+        await new Promise(resolve=>setTimeout(resolve,200));
+        return {hash:'1234567890abcdef1234567890abcdef12345678',files:['S01E01','S02E01','S02E02','S02E03'].map((path,id)=>({id,path:path+'.mkv',bytes:80000000}))};
+      }
+      if (method === 'profileBackup') return {history:[],seriesTracks:{},seasonQuality:{},mirror};
+      if (method === 'releaseHistory') return {items:[],next:false};
+      return originalRequest(method,args);
+    };
+    if(dialog==='first')dialog='mode';
+    if(dialog)closeDialog();
+    viewings=[{item,page:chapters[0].url,title:'Северный свет, сезон 2, серия 1',position:8500,duration:30000,finished:true},
+      {item,page:chapters[1].url,title:'Северный свет, сезон 2, серия 2',position:10000,duration:35000,finished:false}];
+    home={root:mirror,items:titles,categories:{}};
+    feeds.clear();
+  }));
+  await run("applyMode("+JSON.stringify(mode)+");navigate('home')");
+  await shot('home', "document.querySelectorAll('.card').length>3");
+
+  await run("openSection('search');startSearch('Северный свет')");
+  await shot('search', "document.querySelector('#search-results .card')");
+  await run("openItem(tourFixture.item,tourFixture.chapters[1].url,document.querySelector('#search-results .card'))");
+  await shot('series', "document.querySelector('.episode-list [aria-current=true]')");
+  await run("document.querySelector('.episode-list').scrollIntoView({block:'center'})");
+  await shot('episodes');
+  await run("window.scrollTo(0,0);root.querySelector('.primary').focus();root.querySelector('.primary').click()");
+  await shot('watch-way', "dialog==='watch-way' && modal.querySelectorAll('.way').length>=2");
+  const tree = await cdp.send('Accessibility.getFullAXTree');
+  const named = tree.nodes.filter(node=>!node.ignored).map(node=>[node.role?.value,node.name?.value]);
+  assert.ok(named.some(([role,name])=>role==='dialog' && name==='Как смотреть'));
+  assert.ok(named.some(([role,name])=>role==='button' && name==='Закрыть'));
+  assert.ok(named.some(([role,name])=>role==='button' && name?.startsWith('Онлайн')));
+
+
+  if (mode === 'tv') {
+    await cdp.until("modal.contains(document.activeElement) && document.activeElement.textContent.includes('Онлайн')");
+    key('KEYCODE_DPAD_DOWN');
+    await cdp.until("document.activeElement.textContent.includes('Через торрент')");
+    key('KEYCODE_DPAD_CENTER');
+  } else {
+    await run("[...modal.querySelectorAll('.way')].find(row=>row.textContent.includes('Через торрент')).click()");
+  }
+  await shot('releases', "dialog==='torrent-list' && modal.querySelector('.source-options .option')");
+  if (mode === 'tv') {
+    await cdp.until("document.activeElement.textContent.includes('1080p')");
+    key('KEYCODE_DPAD_CENTER');
+  } else {
+    await run("modal.querySelector('.source-options .option').click()");
+  }
+  await shot('torrent-files', "dialog==='torrent-files' && modal.querySelector('.torrent-seasons [aria-pressed=true]')?.textContent==='Сезон 2' && modal.querySelector('.source-options [aria-current=true] strong')?.textContent==='Серия 2'");
+  if (mode === 'tv') {
+    await cdp.until("document.activeElement.matches('.source-options [aria-current=true]')");
+    key('KEYCODE_DPAD_DOWN');
+    await cdp.until("document.activeElement.textContent.includes('Серия 3')");
+  }
+  await run("closeDialog();openSection('downloads')");
+  await shot('downloads', "!!document.querySelector('.download-list')");
+  await run("downloadLinkDialog(()=>{})");
+  await shot('download-link', "dialog==='download-link'");
+  await run("closeDialog();openSection('library');profileSheet()");
+  await shot('profile', "dialog==='profile'");
+  await run("profilesDialog()");
+  await shot('profiles', "dialog==='profiles'");
+  await run("closeDialog();openSection('settings')");
+  await shot('settings', "root.querySelectorAll('.settings-row').length>6");
+  await run("tilesDialog()");
+  await shot('tiles', "dialog==='tiles'");
+  await run("closeDialog();errorReport()");
+  await shot('report', "dialog==='error-report' && modal.querySelector('textarea')");
+
+  if (mode === 'tv') {
+    const dialogs = [
+      ['modePicker(false)','mode'],['playbackDefaultDialog("video")','playback-default'],
+      ['manageSearchSites()','manage-sites'],['catalogSettings()','catalog-settings'],['metadataSettings()','metadata-settings'],
+      ['downloadCleanupSettings()','download-cleanup'],['updateDialog()','update'],['releaseHistoryDialog()','update'],
+      ['profileSheet()','profile'],['renameProfile()','profile'],['clearHistoryDialog()','profile'],
+      ['importDialog()','import'],['importProfile()','profile-import'],['exportProfile()','profile-backup'],
+    ];
+    for (const [action, name] of dialogs) {
+      await run("closeDialog();"+action);
+      await cdp.until("dialog==="+JSON.stringify(name)+" && modal.contains(document.activeElement)");
+      key('KEYCODE_DPAD_DOWN');
+      await cdp.until("modal.contains(document.activeElement) && document.activeElement.getClientRects().length");
+    }
+    await run("closeDialog();openItem(tourFixture.item,tourFixture.chapters[1].url,null)");
+    await cdp.until("root.querySelector('.actions .primary')");
+    await run("root.querySelector('.actions .primary').focus();root.querySelector('.actions .primary').click()");
+    await cdp.until("dialog==='watch-way' && modal.contains(document.activeElement)");
+    key('KEYCODE_BACK');
+    await cdp.until("!dialog && document.activeElement.matches('.actions .primary')");
+    console.log('TV dialog focus and return verified');
+  }
+} finally {
+  cdp.close();
+}
