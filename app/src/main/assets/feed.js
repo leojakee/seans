@@ -130,7 +130,7 @@ function showFeed(category,token){
 function feedShelf(category,title,excluded=new Set()){
     const feed=feedFor(category);
     const initialSlots=8, limit=24;
-    const host=posterGrid([],initialSlots);
+    const host=posterGrid([],initialSlots,true);
     const block=shelf(title,host,category);
     const visible=new Map();
     let scheduled=false, shown=initialSlots;

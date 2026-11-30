@@ -79,6 +79,17 @@ try {
   }));
   await run("applyMode("+JSON.stringify(mode)+");navigate('home')");
   await shot('home', "document.querySelectorAll('.card').length>3");
+  await run(code(() => {
+    ++version;
+    const base = tourFixture.item;
+    const films = Array.from({length:24}, (_,i)=>({...base,url:base.url+'/poster-check/'+i,title:'Постер '+(i+1)}));
+    root.replaceChildren(shelf('Проверка постеров',grid(films,true)));
+    window.scrollTo(0,0);
+  }));
+  await cdp.until("root.querySelectorAll('.card').length===24 && !!root.querySelector('.card:first-child img[src]')");
+  assert.equal(await run("!!root.querySelector('.card:last-child img[src]')"),false);
+  await run("root.querySelector('.card:last-child').scrollIntoView({block:'nearest',inline:'nearest'})");
+  await cdp.until("!!root.querySelector('.card:last-child img[src]')");
 
   await run("openSection('search');startSearch('Северный свет')");
   await shot('search', "document.querySelector('#search-results .card')");

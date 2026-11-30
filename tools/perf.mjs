@@ -59,6 +59,8 @@ if (startupOnly || args.includes('--startup')) {
         over20: frames.length ? frames.filter(ms => ms > 20).length : null,
         tasks: tasks.filter(([start]) => start <= last),
         cards: document.querySelectorAll('.grid .card').length,
+        shelfPosters: document.querySelectorAll('.grid.row .art img[src]').length,
+        imagesFetched: performance.getEntriesByType('resource').filter(entry => entry.initiatorType === 'img').length,
         fixture: window.perfFixtureSummary?.(),
       };
     };

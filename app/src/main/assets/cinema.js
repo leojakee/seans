@@ -238,8 +238,36 @@ function navigate(name) {
     else if(name==='settings')showSettings();
     else showLibrary();
 }
-function posterGrid(entries=[],placeholders=0){
+const shelfPosters=new Map();
+let shelfPosterObserver;
+function releaseShelfPoster(art){
+    const url=shelfPosters.get(art);
+    if(!url)return;
+    shelfPosters.delete(art);shelfPosterObserver.unobserve(art);
+    if(root.contains(art))art.append(img(url));
+}
+function queueShelfPoster(art,url){
+    if(!('IntersectionObserver' in window)){art.append(img(url,true));return;}
+    if(!shelfPosterObserver){
+        shelfPosterObserver=new IntersectionObserver(entries=>{
+            for(const entry of entries)if(entry.isIntersecting)releaseShelfPoster(entry.target);
+        });
+        // The document observer also drops targets from shelves removed on navigation.
+        new MutationObserver(records=>{
+            if(records.some(record=>record.removedNodes.length)){
+                for(const target of shelfPosters.keys())if(!root.contains(target))releaseShelfPoster(target);
+            }
+        }).observe(root,{childList:true,subtree:true});
+        root.addEventListener('focusin',event=>{
+            const art=event.target.closest('.card')?.querySelector('.art');
+            if(art)releaseShelfPoster(art);
+        });
+    }
+    shelfPosters.set(art,url);shelfPosterObserver.observe(art);
+}
+function posterGrid(entries=[],placeholders=0,visiblePosters=false){
     const host=el('div','grid');
+    host.visiblePosters=visiblePosters;
     updatePosterGrid(host,entries,placeholders);
     return host;
 }
@@ -262,7 +290,8 @@ function updatePosterGrid(host,entries,placeholders=0){
         const art=el('span','art'), fallback=el('span','art-fallback',name.slice(0,1));
         fallback.setAttribute('aria-hidden','true');art.append(fallback);
         if(src.startsWith('https://')){
-            art.append(img(src,true));
+            if(host.visiblePosters)queueShelfPoster(art,src);
+            else art.append(img(src,true));
         }
         if(item.kind==='Сериал'){
             const marker=el('span','tag-tv','TV');marker.setAttribute('aria-hidden','true');art.append(marker);
@@ -299,7 +328,7 @@ function grid(items,staged=false) {
 function shelfGrid(entries){
     // Fill one viewport of the horizontal shelf before adding the cards beyond it.
     const batch=8;
-    const host=posterGrid(entries.slice(0,batch));
+    const host=posterGrid(entries.slice(0,batch),0,true);
     if(entries.length>batch)host.ready=(async()=>{
         for(let end=batch*2;end<entries.length+batch;end+=batch){
             await afterFrame();
