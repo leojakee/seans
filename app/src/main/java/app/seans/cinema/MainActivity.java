@@ -261,6 +261,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 44));
         }
         @JavascriptInterface public String errorReport() { return ErrorJournal.report(MainActivity.this); }
+        @JavascriptInterface public String errorEntries() { return ErrorJournal.entries(MainActivity.this).toString(); }
         @JavascriptInterface public void logUiError(String operation,String type) { ErrorJournal.add(MainActivity.this,operation,type); }
         @JavascriptInterface public void shareReport(String text) {
             if(text==null || text.length()>12000)return;
@@ -475,6 +476,8 @@ public class MainActivity extends Activity {
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
                     else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
+                    else if (method.equals("downloadSize")) result = new JSONObject()
+                            .put("bytes",HttpTransfer.estimateSize(java.net.URI.create(a.getString("url"))));
                     else if (method.equals("offlineDownload")) {
                         if ("play".equals(a.optString("action"))) {
                             Uri uri = OfflineDownload.videoUri(MainActivity.this, a.optString("id"));

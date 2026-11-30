@@ -24,6 +24,17 @@ async function shot(name, condition) {
     button.getClientRects().length && !button.closest('[inert],#sidemenu:not(.open)') &&
     !button.getAttribute('aria-label')?.trim() && !button.textContent.trim()).map(button => button.className)));
   assert.deepEqual(unnamed, [], 'Icon buttons must be named in ' + name);
+  if (process.env.SEANS_TALKBACK && ['home','series','watch-way','downloads','settings'].includes(name)) {
+    assert.match(adb('shell','dumpsys','accessibility').toString(),/Bound services:.*TalkBack/i);
+    const tree = await cdp.send('Accessibility.getFullAXTree');
+    const expected = {home:'Смотреть',series:'Северный свет','watch-way':'Как смотреть',downloads:'Загрузки',settings:'Настройки'};
+    assert.ok(tree.nodes.some(node=>!node.ignored && node.name?.value===expected[name]), 'Accessible name on '+name);
+    adb('shell','uiautomator','dump','/sdcard/seans-accessibility.xml');
+    const hierarchy=adb('exec-out','cat','/sdcard/seans-accessibility.xml');
+    assert.ok(hierarchy.includes(`package="${appId}"`) && hierarchy.includes(expected[name]),
+      'Android accessibility tree must contain the app screen '+name);
+    writeFileSync(resolve(output,name+'-accessibility.xml'),hierarchy);
+  }
   const png = adb('exec-out', 'screencap', '-p');
   assert.equal(png.subarray(1, 4).toString(), 'PNG');
   writeFileSync(resolve(output, mode + '-' + name + '.png'), png);
@@ -46,20 +57,32 @@ try {
     const series = [season(1),season(2)], chapters = [episode(2,1,'Встреча'),episode(2,2,'Письмо'),episode(2,3,'Дорога домой')];
     const movie = {url:'https://fixture.invalid/movie',title:'Последний поезд',kind:'Фильм',year,
       poster:'https://image.tmdb.org/t/p/w500/q6y0Go1tsGEsmtFryDOJo3dEmqu.jpg'};
+    const suggestion = {...movie,url:'https://www.themoviedb.org/movie/1234'};
     const titles = [item,movie,...['Остров','Маяк','Тихий город','Дальний берег','Два утра','Янтарь'].map((title,i)=>({
       ...([item,movie][i%2]),url:'https://fixture.invalid/title/'+i,title
     }))];
     const detailBase = {item,title:item.title,description:'Три истории из маленького города на севере.',
-      genres:'Драма',players:[],seasons:series,episodes:chapters,activeSeason:series[1].url,similar:[movie],
+      genres:'Драма',players:[{type:'direct',label:'MP4',url:'https://fixture.invalid/first.mp4'}],
+      seasons:series,episodes:chapters,activeSeason:series[1].url,similar:[movie,titles[2]],
       cast:[{name:'Елена Мирова',role:'Анна'},{name:'Илья Волков',role:'Алексей'}]};
     const magnet = 'magnet:?xt=urn:btih:1234567890abcdef1234567890abcdef12345678';
     const release = {title:'Северный свет S01–S02 1080p',magnet,size:'2 ГБ',seeds:9,tracker:'Тест'};
-    window.tourFixture = {item, series, chapters, detailBase, release};
+    window.tourFixture = {item, series, chapters, detailBase, release,batches:[]};
     const originalRequest = request;
     request = async (method,args) => {
       if (method === 'list') return {root:args.mirror || mirror,items:titles,categories:{}};
-      if (method === 'detail') return {...detailBase,page:args.url,activeEpisode:chapters.some(part=>part.url===args.url)?args.url:''};
-      if (method === 'offlineDownload') return {jobs:[],free:0};
+      if (method === 'detail') {
+        if(args.url===movie.url)return {...detailBase,item:movie,title:movie.title,page:movie.url,seasons:[],episodes:[],activeSeason:'',similar:[]};
+        return {...detailBase,page:args.url,players:[{...detailBase.players[0],url:args.url+'.mp4'}],
+          activeEpisode:chapters.some(part=>part.url===args.url)?args.url:''};
+      }
+      if (method === 'downloadSize') return {bytes:104857600};
+      if (method === 'tmdbSearch') return {items:args.query==='Пос'?[suggestion]:[]};
+      if (method === 'tmdbTitle') return {item:suggestion,description:detailBase.description};
+      if (method === 'offlineDownload') {
+        if(args.action==='startBatch'){tourFixture.batches.push(args.items);return {added:args.items.length,existing:0};}
+        return {jobs:[],free:0};
+      }
       if (method === 'update') return {newer:false,betaChannel:args.beta};
       if (method === 'torrents') return {items:[release]};
       if (method === 'torrentFiles') {
@@ -97,6 +120,29 @@ try {
   await shot('series', "document.querySelector('.episode-list [aria-current=true]')");
   await run("document.querySelector('.episode-list').scrollIntoView({block:'center'})");
   await shot('episodes');
+  if (mode === 'tv') {
+    await run("const testParts=tourFixture.chapters.map(({name,...part})=>part);root.querySelector('.episode-list').replaceWith(partList(testParts,testParts[1].url,false,()=>{}));focus(root.querySelector('.episode-list [aria-current=true]'))");
+    await cdp.until("document.activeElement.matches('.episode-list.compact [aria-current=true]')");
+    key('KEYCODE_DPAD_RIGHT');
+    await cdp.until("document.activeElement.matches('.episode-list.compact .option:last-child')");
+    await shot('episode-grid');
+    await run("focus(root.querySelector('.cast-list li'))");
+    await cdp.until("document.activeElement.matches('.cast-list li:first-child')");
+    key('KEYCODE_DPAD_RIGHT');
+    await cdp.until("document.activeElement.matches('.cast-list li:nth-child(2)')");
+    await shot('cast');
+    await run("focus(root.querySelector('.similar .card'))");
+    await cdp.until("document.activeElement.matches('.similar .card:first-child')");
+    key('KEYCODE_DPAD_RIGHT');
+    await cdp.until("document.activeElement.matches('.similar .card:nth-child(2)')");
+    key('KEYCODE_DPAD_LEFT');
+    await cdp.until("document.activeElement.matches('.similar .card:first-child')");
+    key('KEYCODE_DPAD_CENTER');
+    await cdp.until("root.querySelector('h1')?.textContent==='Последний поезд'");
+    key('KEYCODE_BACK');
+    await cdp.until("document.activeElement.matches('.similar .card:first-child')");
+    await shot('similar');
+  }
   await run("window.scrollTo(0,0);root.querySelector('.primary').focus();root.querySelector('.primary').click()");
   await shot('watch-way', "dialog==='watch-way' && modal.querySelectorAll('.way').length>=2");
   const tree = await cdp.send('Accessibility.getFullAXTree');
@@ -131,6 +177,14 @@ try {
   }
   await run("closeDialog()");
   await cdp.until("!root.hasAttribute('aria-hidden') && !document.getElementById('chrome').hasAttribute('aria-hidden') && document.activeElement.matches('.actions .primary')");
+  await run("downloadSeason(tourFixture.item,tourFixture.chapters)");
+  await cdp.until("modal.querySelector('.source-options .option')?.textContent==='MP4'");
+  await run("modal.querySelector('.source-options .option').click()");
+  await shot('season-confirm', "modal.textContent.includes('3 серии') && modal.textContent.includes('300 МБ') && modal.querySelector('[role=switch]').checked");
+  assert.equal(await run('tourFixture.batches.length'),0);
+  await run("modal.querySelector('[role=switch]').click();modal.querySelector('.primary').click()");
+  await cdp.until("tourFixture.batches.length===1 && tourFixture.batches[0].length===3 && tourFixture.batches[0].every(job=>job.allowMetered)");
+  await run("closeDialog()");
   await run("openSection('downloads')");
   await shot('downloads', "!!document.querySelector('.download-list')");
   await run("downloadLinkDialog(()=>{})");
@@ -143,10 +197,35 @@ try {
   await shot('settings', "root.querySelectorAll('.settings-row').length>6");
   await run("tilesDialog()");
   await shot('tiles', "dialog==='tiles'");
-  await run("closeDialog();errorReport()");
-  await shot('report', "dialog==='error-report' && modal.querySelector('textarea')");
+  await run("closeDialog();downloadCleanupSettings()");
+  await shot('cleanup', "modal.querySelectorAll('.segment-options .option').length===6");
+  assert.ok(await run("innerWidth<360 || new Set([...modal.querySelectorAll('.cleanup-periods>.option')].map(row=>row.offsetTop)).size===1"),
+    'Cleanup periods must fit in one row at ordinary screen widths.');
+  await run("closeDialog();Cinema.logUiError('list','SocketTimeoutException');errorReport()");
+  await shot('report', "dialog==='error-report' && modal.querySelector('.report-errors li')?.textContent.includes('Каталог не ответил (таймаут)')");
+  assert.equal(await run("modal.textContent.includes('SocketTimeoutException')"),false);
 
   if (mode === 'tv') {
+    await run("closeDialog();searchDraft='';openSection('search')");
+    await cdp.until("document.activeElement.id==='title-query' && root.querySelector('.suggestion-row')");
+    key('KEYCODE_DPAD_DOWN');
+    await cdp.until("document.activeElement.matches('.suggestion-row .option')");
+    key('KEYCODE_DPAD_RIGHT');
+    await cdp.until("document.activeElement.matches('.suggestion-row .icon-button')");
+    key('KEYCODE_DPAD_LEFT');
+    await cdp.until("document.activeElement.matches('.suggestion-row .option')");
+    await shot('suggestions');
+    key('KEYCODE_DPAD_UP');
+    await cdp.until("document.activeElement.id==='title-query'");
+    await run("catalogEnabled=true;const input=$('title-query');input.value='Пос';input.dispatchEvent(new Event('input'))");
+    await cdp.until(`root.querySelector('.search-suggestions button[data-suggestion*="themoviedb"]')`);
+    key('KEYCODE_DPAD_DOWN');
+    await cdp.until("document.activeElement.dataset.suggestion?.includes('themoviedb')");
+    key('KEYCODE_DPAD_CENTER');
+    await cdp.until("root.querySelector('h1')?.textContent==='Последний поезд'");
+    key('KEYCODE_BACK');
+    await cdp.until("document.activeElement.dataset.suggestion?.includes('themoviedb')");
+    await run("catalogEnabled=false");
     const dialogs = [
       ['modePicker(false)','mode'],['playbackDefaultDialog("video")','playback-default'],
       ['manageSearchSites()','manage-sites'],['catalogSettings()','catalog-settings'],['metadataSettings()','metadata-settings'],

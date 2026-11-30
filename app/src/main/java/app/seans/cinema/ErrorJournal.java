@@ -11,7 +11,7 @@ final class ErrorJournal {
     private static final int LIMIT=30;
     private static final String STORE="error-journal";
 
-    private static JSONArray entries(Context context){
+    static JSONArray entries(Context context){
         String text=context.getSharedPreferences(STORE,0).getString("entries","[]");
         try{return new JSONArray(text);}
         catch(org.json.JSONException ignored){return new JSONArray();}

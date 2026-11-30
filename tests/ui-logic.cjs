@@ -84,6 +84,15 @@ test('plural uses the Russian forms for teens and compound numbers', () => {
         ['many','one','few','few','many','many','many','many','one','few','many','many']);
 });
 
+test('error preview uses local time and keeps technical categories out of the message', () => {
+    const summary=load('sources.js','errorSummary','downloadCleanupLabel');
+    const at=new Date(2026,10,30,18,11).toISOString();
+    const now=new Date(2026,10,30,20);
+    assert.equal(summary({at,operation:'list',type:'SocketTimeoutException'},now),'сегодня 18:11 · Каталог не ответил (таймаут)');
+    assert.equal(summary({at:'invalid',operation:'constructor',type:'IllegalStateException'},now),'Ошибка приложения');
+    assert.match(summary({at,operation:'detail',type:'UnknownHostException'},new Date(2026,11,1)),/18:11 · Не загрузилась карточка \(нет связи с сервером\)$/);
+});
+
 test('home shelf builds beyond the viewport in later frames and stops on navigation', async () => {
     const frames = [], batches = [];
     const host = {isConnected:true};

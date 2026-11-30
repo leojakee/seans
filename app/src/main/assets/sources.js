@@ -192,26 +192,50 @@ function showSettings() {
 function errorReport(){
     beginDialog('error-report','Отправить отчёт');
     const report=Cinema.errorReport();
-    const text=el('textarea','address import-text');text.rows=8;text.readOnly=true;text.value=report;
-    text.setAttribute('aria-label','Текст отчёта об ошибках');
+    const entries=readJson(Cinema.errorEntries(),'[]');
+    if(entries.length){
+        const list=el('ul','report-errors');
+        const summaries=[...new Set(entries.reverse().filter(Boolean).map(entry=>errorSummary(entry)))];
+        for(const summary of summaries.slice(0,5))list.append(el('li','',summary));
+        modal.append(list);
+    }else modal.append(el('p','note','Ошибок в журнале пока нет.'));
     const share=ibtn('external','Поделиться текстом',()=>Cinema.shareReport(report),'primary');
-    modal.append(text,share);focus(share);
+    modal.append(share);focus(share);
+}
+function errorSummary({at,operation,type},now=new Date()){
+    const catalog=['list','search','tmdbNew','tmdbTitle','tmdbSearch','tmdbGenres','kinopoisk'];
+    const messages={detail:'Не загрузилась карточка',torrentFiles:'Не загрузились файлы раздачи',
+        torrents:'Не загрузились раздачи',playback:'Ошибка воспроизведения',download:'Ошибка загрузки видео',
+        offlineDownload:'Ошибка в загрузках',update:'Не удалось проверить обновления',
+        profileBackup:'Не удалось сохранить профиль',profileRestore:'Не удалось восстановить профиль'};
+    const title=catalog.includes(operation)?'Каталог не ответил':
+        Object.prototype.hasOwnProperty.call(messages,operation)?messages[operation]:'Ошибка приложения';
+    const reason=/Timeout/i.test(type)?'таймаут':type==='UnknownHostException'?'нет связи с сервером':
+        /^SSL/.test(type)?'ошибка сертификата':type==='HttpStatusException'?'ошибка сервера':'';
+    const date=new Date(at);
+    const time=Number.isNaN(date.getTime())?'':date.toDateString()===now.toDateString()?'сегодня '+date.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):
+        date.toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+    return (time?time+' · ':'')+title+(reason?' ('+reason+')':'');
 }
 function downloadCleanupLabel(days){return days?'Через '+days+' '+plural(days,'день','дня','дней'):'Выключена';}
 function downloadCleanupSettings(){
     beginDialog('download-cleanup','Автоочистка загрузок');
     modal.append(el('p','note','Удалять досмотренные загрузки через выбранное число дней.'));
-    const current=Cinema.downloadCleanupDays(), periods=[0,1,3,7,14,30,60,90];
+    const current=Cinema.downloadCleanupDays(), periods=[0,1,3,7,14,30];
     function save(days){
         Cinema.setDownloadCleanupDays(days);settings();
         focus([...root.querySelectorAll('.settings-row')].find(button=>button.firstChild.textContent==='Автоочистка досмотренных загрузок'));
     }
+    const segments=el('div','segment-options cleanup-periods');
+    segments.setAttribute('role','group');segments.setAttribute('aria-label','Срок автоочистки');
     for(const days of periods){
-        const row=btn(downloadCleanupLabel(days),()=>save(days),'option');
-        row.setAttribute('aria-pressed',String(current===days));modal.append(row);
+        const row=btn(days?String(days)+(days===30?' дней':''):'Выкл',()=>save(days),'option');
+        row.setAttribute('aria-label',downloadCleanupLabel(days));
+        row.setAttribute('aria-pressed',String(current===days));segments.append(row);
     }
-    const custom=btn(periods.includes(current)?'Другой срок…':downloadCleanupLabel(current),()=>{
-        beginDialog('download-cleanup','Удалять через сколько дней?');
+    modal.append(segments);
+    const custom=btn('',()=>{
+        beginDialog('download-cleanup-custom','Удалять через сколько дней?');
         const input=el('input','address');input.inputMode='numeric';input.maxLength=3;
         input.value=current || '';input.setAttribute('aria-label','Число дней');
         remoteInput(input);
@@ -225,6 +249,8 @@ function downloadCleanupSettings(){
         },'primary');
         modal.append(input,status,saveButton);focus(input);
     },'option');
+    custom.append(el('strong','','Другой срок…'));
+    if(!periods.includes(current))custom.append(el('span','',downloadCleanupLabel(current)));
     custom.setAttribute('aria-pressed',String(!periods.includes(current)));modal.append(custom);
     focus(modal.querySelector('[aria-pressed=true]'));
 }
