@@ -21,8 +21,9 @@ local.properties
 .DS_Store
 Thumbs.db
 
-# Node (ui/)
+# Node and emulator screenshots
 node_modules/
+shots/
 
 # Signing keys and secrets: never commit
 *.jks

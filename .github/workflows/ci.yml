@@ -13,7 +13,7 @@ jobs:
         with:
           node-version: '22'
       - name: Page tests
-        run: node --test tests/series-source.cjs tests/web-quality.cjs tests/torrent-episodes.cjs tests/catalog-server.test.mjs
+        run: node --test tests/*.cjs tests/catalog-server.test.mjs
       - name: Page scripts parse
         run: for f in app/src/main/assets/*.js; do node --check "$f"; done
       - uses: actions/setup-java@v4
@@ -24,3 +24,34 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew -PparallelInstall :app:assembleDebug
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Capture phone screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && node tools/tour.mjs mobile
+      - name: Make screenshot sheet
+        if: always()
+        run: |
+          if compgen -G 'shots/mobile-*.png' > /dev/null; then
+            python -m pip install --user Pillow
+            python tools/sheet.py shots/sheet.png shots/mobile-*.png
+          fi
+      - name: Attach the debug APK and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seans-debug-tour
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            shots/*.png
+          if-no-files-found: ignore

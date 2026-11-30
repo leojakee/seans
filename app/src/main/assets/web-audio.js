@@ -6,6 +6,7 @@
         if(choice===null)return tracks.map(o=>({name:o.textContent.trim(),active:o.selected}));
         const target=tracks.find(o=>o.textContent.trim()===choice);
         if(!target)return false;
+        if(target.selected)return true;
         audio.selectedIndex=target.index;
         audio.dispatchEvent(new Event('change',{bubbles:true}));
         return true;
@@ -16,7 +17,7 @@
         if(!items.length || items.some(n=>/^\s*(?:\d+(?:\s|p\b|$)|(?:season|episode|сезон|серия)\s*\d)/i.test(n.textContent)))continue;
         if(choice===null)return items.map(n=>({name:n.textContent.trim(),active:/\bactive_/.test(n.className)}));
         const option=items.find(n=>n.textContent.trim()===choice);
-        if(option)option.click();
+        if(option && !/\bactive_/.test(option.className))option.click();
         return !!option;
     }
     return [];

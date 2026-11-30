@@ -19,18 +19,30 @@ let settingsReturn=null, refreshSearchOnReturn=false;
 function activeProfile(){return localStorage.getItem('activeProfile') || 'main';}
 function storeKey(name){const id=activeProfile();return id==='main'?name:name+'@'+id;}
 function profiles(){const list=readJson(localStorage.getItem('profiles'),'[]');return list.length?list:[{id:'main',name:localStorage.getItem('profileName') || 'Зритель'}];}
-Cinema.setProfile(activeProfile());
-let favorites=readJson(localStorage.getItem(storeKey('favorites')),'[]'), viewings=readJson(Cinema.history(),'[]');
+let favorites=readJson(localStorage.getItem(storeKey('favorites')),'[]'), viewings=[];
+let initialProfile;
 function saveFavorites(){localStorage.setItem(storeKey('favorites'),JSON.stringify(favorites));Cinema.syncFavorites(JSON.stringify(favorites));}
-Cinema.syncFavorites(JSON.stringify(favorites));
+async function loadInitialProfile(){
+    const profile=activeProfile();
+    try{
+        const data=await request('startupProfile',{profile,favorites});
+        if(profile!==activeProfile())return;
+        viewings=data.history;
+        if(tab==='library' && !currentItem && !root.contains(document.activeElement))showLibrary();
+        else if(tab==='continue' && !currentItem && !root.contains(document.activeElement))showContinue();
+    }catch(_){}
+}
 function readJson(raw,fallback) { try {return JSON.parse(raw || fallback);} catch (_) {return JSON.parse(fallback);} }
 function request(method,args) {
     const id=++serial;
     return new Promise((ok,no)=>{pending.set(id,{ok,no});Cinema.request(id,method,JSON.stringify(args));});
 }
-function reply(id,error,data) {
-    const cb=pending.get(id); if(!cb)return;
-    pending.delete(id); if(error)cb.no(new Error(error)); else cb.ok(JSON.parse(data));
+function reply(id,error,data,code){
+    const cb=pending.get(id);if(!cb)return;
+    pending.delete(id);
+    if(error){cb.no(Object.assign(new Error(error),{code}));return;}
+    try{cb.ok(JSON.parse(data));}
+    catch(error){Cinema.logUiError('reply','SyntaxError');cb.no(error);}
 }
 function el(tag,cls,text) {
     const n=document.createElement(tag); if(cls)n.className=cls; if(text)n.textContent=text; return n;
@@ -38,6 +50,13 @@ function el(tag,cls,text) {
 function btn(label,fn,cls='secondary') {const b=el('button',cls,label); b.type='button';b.onclick=fn;return b;}
 // Material Symbols outlines (Apache 2.0), drawn inline so every icon follows the text colour.
 const iconPaths={
+    logo:'M6 2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v2a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4v-2a2 2 0 0 0 0-4V4a2 2 0 0 1 2-2zm4 5v10l7-5z',
+    home:'M10 20v-6h4v6h5v-9h3L12 2 2 11h3v9z',
+    catalog:'M3 5h18v14H3zm2 2v4h6V7zm8 0v4h6V7zm-8 6v4h6v-4zm8 0v4h6v-4z',
+    search:'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',
+    phone:'M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z',
+    mic:'M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z',
+    check:'m9 16.17-4.17-4.17L3.41 13.41 9 19 21 7l-1.41-1.41z',
     play:'M8 5v14l11-7z',
     back:'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',
     close:'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
@@ -65,19 +84,21 @@ const iconPaths={
 };
 function icon(name){
     const box=el('span','icon');box.setAttribute('aria-hidden','true');
-    box.innerHTML='<svg viewBox="0 0 24 24"><path d="'+iconPaths[name]+'"/></svg>';
+    box.innerHTML='<svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="'+iconPaths[name]+'"/></svg>';
     return box;
 }
 // A button with an icon before its label; with label '' it becomes a round icon button named by aria-label.
 function ibtn(name,label,fn,cls='secondary',aria=''){
     const b=btn('',fn,label?cls:'icon-button '+cls);b.prepend(icon(name));
-    if(label)b.append(el('span','',label));else b.setAttribute('aria-label',aria);
+    if(label)b.append(el('span','',label));
+    b.setAttribute('aria-label',label || aria);
     return b;
 }
 // Secondary title actions: icon above a short label, an optional value line below.
 function barBtn(name,label,fn,value=''){
     const b=btn('',fn,'bar-action');b.append(icon(name),el('span','',label));
     if(value)b.append(el('small','',value));
+    b.setAttribute('aria-label',value?label+' · '+value:label);
     return b;
 }
 // Title row of a screen: back (phone, when given), the title, then icon actions.
@@ -92,29 +113,73 @@ function img(url,lazy=false) {
     if(url && url.startsWith('https://')) im.src=url; else im.hidden=true;
     im.onerror=()=>im.hidden=true; return im;
 }
+// Normalize TMDB URLs already stored in catalogue or profile data.
+function tmdbImage(url,size){
+    return typeof url==='string'?url.replace(
+        /^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)(?=\/)/i,
+        (_,prefix)=>prefix+size):'';
+}
 const meta=item=>[item.kind,item.year].filter(Boolean).join('  ·  ');
 function reveal(n) {
+    if(modal.contains(n)){n.scrollIntoView({block:'nearest',inline:'nearest'});return;}
     const r=n.getBoundingClientRect(), top=mode==='tv'?24:72;
     if(r.top<top || r.bottom>window.innerHeight-16)n.scrollIntoView({block:'center',inline:'nearest'});
     else n.scrollIntoView({block:'nearest',inline:'nearest'});
 }
-function focus(n) {if(n)requestAnimationFrame(()=>{if(n.isConnected){n.focus({preventScroll:true});reveal(n);}});}
+function focus(n) {
+    if(!n)return;
+    requestAnimationFrame(()=>{
+        if(!n.isConnected || (dialog && !modal.contains(n)) || n.closest('[inert]'))return;
+        n.focus({preventScroll:true});reveal(n);
+    });
+}
+function focusable(scope){
+    return [...scope.querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex]')].filter(n=>
+        !n.disabled && n.type!=='hidden' && !n.closest('[inert], #sidemenu:not(.open)') && n.getClientRects().length);
+}
 function note(title,message,action,label='Повторить') {
     const n=el('section','message'); n.append(el('h2','',title));
     if(message)n.append(el('p','',message)); if(action)n.append(btn(label,action));return n;
 }
-function failure(error,retry) {
-    root.append(note('Не удалось загрузить',error.message,retry),btn('Настройки зеркала',settings,'subtle'));
+const errorMessages={offline:'Нет подключения к интернету.',unavailable:'Сайт или сервер не отвечает.',empty:'Источник ничего не вернул.'};
+function errorPhrase(error){
+    return errorMessages[!navigator.onLine?'offline':error?.code] || errorMessages.unavailable;
 }
+function failure(error,retry,host=root){
+    const block=note(errorPhrase(error),'',retry);
+    block.setAttribute('role','alert');host.append(block);
+    settleFocus();
+}
+function netBanner(){
+    const chrome=$('chrome');
+    let banner=$('offline-banner');
+    if(!banner){
+        banner=el('p','offline-banner','Нет подключения');
+        banner.id='offline-banner';banner.setAttribute('role','status');banner.hidden=true;chrome.append(banner);
+    }
+    banner.hidden=navigator.onLine;
+}
+window.addEventListener('online',netBanner);
+window.addEventListener('offline',netBanner);
+window.addEventListener('error',event=>{
+    if(event.error)Cinema.logUiError('script',event.error.name || 'Error');
+});
+window.addEventListener('unhandledrejection',event=>{
+    Cinema.logUiError('promise',event.reason?.name || 'Error');
+});
 const categorySections={'Все':'home','Каталог':'catalog','Фильмы':'movies','Сериалы':'series'};
 function currentSection(){return tab==='home'?categorySections[category]:tab;}
-function drawChrome(){SeansUI.selectTab(tab,currentSection(),mode==='tv');}
 // Entrance motion: for a moment after a screen opens, whatever lands in it rises into place.
 // Later redraws (a favourite toggled, a download ticking) stay still.
 let enterTimer=0;
 function animateEnter(){
-    root.classList.remove('enter');void root.offsetWidth;root.classList.add('enter');
-    clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),1200);
+    root.classList.remove('enter');
+    clearTimeout(enterTimer);
+    if(mode==='tv')return;
+    requestAnimationFrame(()=>{
+        root.classList.add('enter');
+        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),200);
+    });
 }
 function setTab(value) {
     root.classList.remove('detail-page');animateEnter();
@@ -128,12 +193,12 @@ let menuOpen=false, menuReturn=null;
 function openMenu(){
     if(menuOpen || dialog)return;
     menuOpen=true;menuReturn=mode==='mobile'?document.querySelector('[data-tab=home]'):document.activeElement;
-    SeansUI.menu(true);root.inert=true;document.body.classList.add('menu-open');
+    drawMenu();root.inert=true;document.body.classList.add('menu-open');
     focus(document.querySelector('#sidemenu .on') || document.querySelector('#sidemenu button'));
 }
 function closeMenu(restore=true){
     if(!menuOpen)return;
-    menuOpen=false;SeansUI.menu(false);root.inert=false;document.body.classList.remove('menu-open');
+    menuOpen=false;drawMenu();root.inert=false;document.body.classList.remove('menu-open');
     if(restore)focus(menuReturn && menuReturn.isConnected && !menuReturn.closest('#sidemenu')?menuReturn:entry());
     menuReturn=null;
 }
@@ -144,7 +209,8 @@ function homeNavigation(){
 }
 function entry(){
     // Where focus lands after switching sections: the first card, else the first control of the page.
-    return root.querySelector('.card') || root.querySelector('button:not(.back),input') || document.querySelector('[data-tab].on');
+    return root.querySelector('.card') || root.querySelector('button:not(.back),input') ||
+        document.querySelector(mode==='tv'?'#sidemenu [aria-current=page]':'[data-tab].on');
 }
 function openSection(id){
     closeMenu(false);
@@ -160,8 +226,8 @@ function openSection(id){
 function navigate(name) {
     if(name==='settings' && tab!=='settings')settingsReturn={tab,category};
     setTab(name);
-    if(name==='home')showHome();
-    else if(name==='search'){
+    if(name==='home')return showHome();
+    if(name==='search'){
         showSearch();
         if(refreshSearchOnReturn){refreshSearchOnReturn=false;startSearch(query);}
     }
@@ -170,8 +236,60 @@ function navigate(name) {
     else if(name==='settings')showSettings();
     else showLibrary();
 }
+function posterGrid(entries=[],placeholders=0){
+    const host=el('div','grid');
+    updatePosterGrid(host,entries,placeholders);
+    return host;
+}
+function updatePosterGrid(host,entries,placeholders=0){
+    const cards=new Map([...host.children].filter(n=>n.dataset.key).map(n=>[n.dataset.key,n]));
+    const active=document.activeElement;
+    const children=entries.map(({item,title,meta,focusId,open,progress})=>{
+        const key=focusId || item.url;
+        const card=cards.get(key) || btn('',null,'card');
+        const name=title || item.title;
+        const src=tmdbImage(item.poster,'w342');
+        const signature=JSON.stringify([item.url,name,src,item.kind,item.score,meta,progress]);
+        card.dataset.key=key;card.dataset.url=item.url;
+        if(focusId)card.dataset.focusId=focusId;else delete card.dataset.focusId;
+        card.onclick=()=>open(card);
+        if(card.dataset.signature===signature)return card;
+        card.dataset.signature=signature;
+        const details=[name,meta,item.score?'Оценка '+item.score:'',progress>0?'Просмотрено '+Math.min(100,Math.round(progress*100))+'%':''];
+        card.setAttribute('aria-label',details.filter(Boolean).join(', '));
+        const art=el('span','art'), fallback=el('span','art-fallback',name.slice(0,1));
+        fallback.setAttribute('aria-hidden','true');art.append(fallback);
+        if(src.startsWith('https://')){
+            const cover=img(src,true);
+            cover.decoding='async';art.append(cover);
+        }
+        if(item.kind==='Сериал'){
+            const marker=el('span','tag-tv','TV');marker.setAttribute('aria-hidden','true');art.append(marker);
+        }
+        if(item.score)art.append(el('span','score',item.score));
+        if(progress>0){
+            const bar=el('span','progress'), fill=el('i');
+            const percent=Math.min(100,Math.round(progress*100));
+            bar.setAttribute('aria-hidden','true');
+            fill.style.width=percent+'%';bar.append(fill);art.append(bar);
+        }
+        card.replaceChildren(art,el('strong','',name),el('small','',meta));
+        return card;
+    });
+    for(let i=0;i<placeholders;i++){
+        const placeholder=el('div');
+        placeholder.setAttribute('aria-hidden','true');
+        placeholder.append(el('div','sk-art'),el('div','sk-line'),el('div','sk-line short'));
+        children.push(placeholder);
+    }
+    children.forEach((child,i)=>{
+        if(host.children[i]!==child)host.insertBefore(child,host.children[i] || null);
+    });
+    while(host.children.length>children.length)host.lastElementChild.remove();
+    if(active?.isConnected && host.contains(active) && document.activeElement!==active)active.focus({preventScroll:true});
+}
 function grid(items) {
-    return SeansUI.grid(items.map(item=>({item,meta:meta(item),open:button=>openItem(item,item.url,button)})));
+    return posterGrid(items.map(item=>({item,meta:meta(item),open:button=>openItem(item,item.url,button)})));
 }
 async function getDetail(url) {
     if(detailCache.has(url)){const hit=detailCache.get(url);detailCache.delete(url);detailCache.set(url,hit);return hit;}
@@ -179,6 +297,8 @@ async function getDetail(url) {
     if(detailCache.size>=40)detailCache.delete(detailCache.keys().next().value);
     detailCache.set(url,data);return data;
 }
+let firstHome=true;
+const afterFrame=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
 async function showHome() {
     const token=++version;
     root.replaceChildren();
@@ -190,7 +310,10 @@ async function showHome() {
     if(!home){
         // Start from the catalogue saved last time, then refresh it quietly; skeleton cards while nothing is known.
         const cached=readJson(localStorage.getItem('homeCache'),'null');
-        if(cached && cached.root===mirror && Array.isArray(cached.items) && cached.items.length){home=cached;refreshHome();}
+        if(cached && cached.root===mirror && Array.isArray(cached.items) && cached.items.length){
+            home=cached;
+            afterFrame().then(refreshHome);
+        }
         else{
             root.append(skeleton());
             try {const data=await catalogWithFallback(token);if(token!==version)return;home=data;cacheHome(data);}
@@ -205,7 +328,7 @@ async function showHome() {
     }
     if(token!==version)return;
     root.replaceChildren();
-    showShelves(token);
+    return showShelves(token);
 }
 function settleFocus(){
     // On a TV something must always be focused, or the remote seems dead.
@@ -222,14 +345,29 @@ function homeCategories(){
     }
     return row;
 }
-function showShelves(token){
+let genreShelvesRequest;
+function genreShelvesEnabled(){return localStorage.getItem('genreShelves')!=='false';}
+async function appendGenreShelves(token){
+    if(!Cinema.tmdbEnabled() || !genreShelvesEnabled())return;
+    if(!genreShelvesRequest)genreShelvesRequest=request('tmdbGenres',{}).catch(()=>{genreShelvesRequest=null;return null;});
+    const data=await genreShelvesRequest;
+    for(const genre of data?.shelves || []){
+        await afterFrame();
+        if(token!==version)return;
+        root.append(shelf(genre.title,grid(genre.items)));
+        settleFocus();
+    }
+}
+async function showShelves(token){
+    const opening=firstHome;
+    firstHome=false;
     if(mode!=='tv')root.append(homeCategories());
     const banner=updateBanner();if(banner)root.append(banner);
     const recent=recentTitles(home?.items || []);
     const featured=recent.find(item=>item.backdrop || item.poster);
     if(mode!=='tv' && featured){
         const hero=el('section','home-feature');
-        hero.append(img(featured.backdrop||featured.poster),el('div','home-feature-shade'));
+        hero.append(img(featured.backdrop?tmdbImage(featured.backdrop,'w1280'):tmdbImage(featured.poster,'w342')),el('div','home-feature-shade'));
         const caption=el('div','home-feature-copy');
         const watch=ibtn('play','Смотреть',()=>openItem(featured,featured.url,watch),'primary');
         const saved=()=>favorites.some(item=>item.url===featured.url);
@@ -249,11 +387,20 @@ function showShelves(token){
         caption.append(el('h1','',featured.title),el('p','meta',meta(featured)),actions);
         hero.append(caption);root.append(hero);
     }
+    if(opening){
+        if(mode==='tv')root.append(skeleton(1));
+        await initialProfile;
+        if(token!==version)return;
+        if(mode==='tv')root.querySelector('.skeleton')?.remove();
+    }
     const continued=viewings.filter(h=>!h.finished).slice(0,16);
     if(continued.length){
         const resume=continueGrid(continued,mode==='tv' && continued.length===1);
         root.append(shelf('Досмотреть',resume));
     }
+    settleFocus();
+    await afterFrame();
+    if(token!==version)return;
     const showRecent=items=>{
         const rest=featured && items.length>1?items.filter(item=>searchKey(item)!==searchKey(featured)):items;
         return shelf('Новое в каталоге',grid(rest.length?rest:items),'Каталог','Все');
@@ -269,9 +416,18 @@ function showShelves(token){
         });
     }else if(recent.length)root.append(showRecent(recent));
     const alreadyShown=new Set([...recent,...continued.map(item=>item.item)].map(searchKey));
-    root.append(feedShelf('Фильмы','Фильмы',alreadyShown),feedShelf('Сериалы','Сериалы',alreadyShown));
-    if(favorites.length)root.append(shelf('Избранное',grid(favorites.slice(0,16))));
+    for(const name of ['Фильмы','Сериалы']){
+        await afterFrame();
+        if(token!==version)return;
+        root.append(feedShelf(name,name,alreadyShown));
+    }
+    if(favorites.length){
+        await afterFrame();
+        if(token!==version)return;
+        root.append(shelf('Избранное',grid(favorites.slice(0,16))));
+    }
     settleFocus();
+    appendGenreShelves(token);
 }
 function recentTitles(items,year=new Date().getFullYear()){
     return items.filter(item=>Number(item.year)===year)
@@ -303,10 +459,11 @@ function cacheHome(data){
     try{localStorage.setItem('homeCache',JSON.stringify({root:data.root,items:data.items.slice(0,40),categories:data.categories||{},next:data.next||''}));}catch(_){}
 }
 async function refreshHome(){
+    const site=mirror;
     try{
-        const data=await request('list',{mirror});
+        const data=await request('list',{mirror:site});
+        if(site!==mirror)return;
         acceptCatalog(data);home=data;cacheHome(data);
-        if(tab==='home' && category==='Все' && !currentItem && !dialog && !menuOpen && !root.contains(document.activeElement))showHome();
     }catch(_){} // The saved catalogue stays on screen; the next start tries again.
 }
 function selectCategory(value) {
@@ -321,7 +478,7 @@ function shelf(title,region,moreCategory,moreLabel='Ещё') {
     block.append(head,region);return block;
 }
 function continueGrid(list,compact=false) {
-    const region=SeansUI.grid(list.map(h=>{
+    const region=posterGrid(list.map(h=>{
         const position=h.position?'С '+clock(h.position):'Недавно открыто';
         const episode=compact && h.title?.match(/(\d+) сезон\s*,\s*(\d+) сери/i);
         const context=episode?'Сезон '+episode[1]+' · серия '+episode[2]:'';
@@ -348,6 +505,8 @@ function profileSheet(){
         ['Изменить имя','Хранится только на этом устройстве',renameProfile],
         ['Экспорт избранного','Отправить файл на другое устройство',exportFavorites],
         ['Импорт избранного','Добавить из файла или текста',importDialog],
+        ['Резервная копия профиля','Избранное, история, позиции и настройки',exportProfile],
+        ['Восстановить профиль','Открыть JSON-копию',importProfile],
         ['Очистить историю','«Досмотреть» и позиции просмотра',clearHistoryDialog]];
     for(const [title,hint,fn] of rows){
         const b=btn('',fn,'option');b.append(el('strong','',title),el('span','',hint));modal.append(b);
@@ -356,7 +515,7 @@ function profileSheet(){
 }
 function renameProfile(){
     beginDialog('profile','Как вас зовут?');
-    const input=el('input','address');input.value=profileName();input.maxLength=40;input.setAttribute('aria-label','Имя');
+    const input=el('input','address');input.value=profileName();input.maxLength=40;input.setAttribute('aria-label','Имя');remoteInput(input);
     const save=btn('Сохранить',()=>{
         const name=input.value.trim() || 'Зритель';
         saveProfiles(profiles().map(p=>p.id===activeProfile()?{...p,name}:p));closeDialog();showLibrary();
@@ -381,7 +540,7 @@ function profilesDialog(){
     }
     const add=ibtn('add','Новый профиль',()=>{
         beginDialog('profiles','Новый профиль');
-        const input=el('input','address');input.maxLength=40;input.placeholder='Имя';input.setAttribute('aria-label','Имя профиля');
+        const input=el('input','address');input.maxLength=40;input.placeholder='Имя';input.setAttribute('aria-label','Имя профиля');remoteInput(input);
         const create=btn('Создать',()=>{
             const name=input.value.trim();if(!name){input.focus();return;}
             const id='p'+Date.now().toString(36);
@@ -409,6 +568,7 @@ let fileImportTarget=null;
 function importDialog(){
     beginDialog('import','Импорт избранного');
     const area=el('textarea','address import-text');area.rows=5;area.placeholder='Вставьте сюда экспортированный текст';
+    area.setAttribute('aria-label','Текст избранного');remoteInput(area);
     const status=el('p','note','Выберите файл, который сохранили через «Экспорт», или вставьте его текст.');
     const pick=btn('Выбрать файл',()=>{
         fileImportTarget={token:++serial,button:pick};
@@ -430,9 +590,9 @@ function importResult(text,error){
     root.prepend(note('Импорт готов','Добавлено: '+added.length+(items.length>added.length?' · уже были: '+(items.length-added.length):'')));
 }
 function finishFileImport(token,text,error){
-    if(dialog==='import' && fileImportTarget?.token===token && fileImportTarget.button.isConnected){
-        fileImportTarget=null;importResult(text,error);
-    }
+    if(fileImportTarget?.token!==token)return;
+    const target=fileImportTarget;fileImportTarget=null;
+    if(target.button.isConnected)(target.apply || importResult)(text,error);
 }
 function clearHistoryDialog(){
     beginDialog('profile','Очистить историю?');
@@ -601,9 +761,12 @@ function empty(name,title,text,action){
     return box;
 }
 // A thumbnail for list rows: the title's poster when the download knows it, else an icon.
-function thumb(item,fallback='movie'){
+function thumb(item,fallback='movie',thumbnail=''){
     const box=el('span','thumb');
-    if(item?.poster?.startsWith('https://'))box.append(img(item.poster,true));else box.append(icon(fallback));
+    box.setAttribute('aria-hidden','true');
+    if(item?.poster?.startsWith('https://'))box.append(img(tmdbImage(item.poster,'w342'),true));
+    else if(thumbnail)box.append(img(location.origin+thumbnail,true));
+    else box.append(icon(fallback));
     return box;
 }
 // Offline downloads: a queue of files. The page asks the native queue for a snapshot and redraws rows in place.
@@ -645,8 +808,8 @@ function renderOfflineShelf(shelf,data){
             offlineSort==='name'?a.title.localeCompare(b.title,'ru'):offlineSort==='size'?(b.total-a.total):(b.created-a.created));
         list.replaceChildren(...rows.map(job=>{
             const row=el('div','offline-file');const status=el('p','row-report');status.setAttribute('role','status');
-            const actions=el('div','row-actions');actions.append(ibtn('play','',()=>playDownload(job.id,status),'accent','Смотреть офлайн'));
-            row.append(thumb(job.item,'movie'),el('p','row-title',job.title),el('p','row-meta',downloadSize(job.total)),actions,status);
+            const actions=el('div','row-actions');actions.append(ibtn('play','',()=>playDownload(job.id,status),'','Смотреть офлайн'));
+            row.append(thumb(job.item,'movie',job.thumbnail),el('p','row-title',job.title),el('p','row-meta',downloadSize(job.total)),actions,status);
             return row;
         }));
         if(!rows.length)list.append(el('p','note section','Ничего не найдено.'));
@@ -654,7 +817,7 @@ function renderOfflineShelf(shelf,data){
     const parts=[head,controls];
     if(ready.length>5){
         const filter=el('input','address offline-filter');filter.type='search';filter.placeholder='Найти в скачанном';
-        filter.setAttribute('aria-label','Найти в скачанном');filter.value=offlineFilter;
+        filter.setAttribute('aria-label','Найти в скачанном');filter.value=offlineFilter;remoteInput(filter);
         filter.oninput=()=>{offlineFilter=filter.value;draw();};
         parts.push(filter);
     }
@@ -692,9 +855,13 @@ function showDownloads(){
             const box=el('div','download-row');
             const name=el('p','download-title');const status=el('p','row-meta');const progress=el('progress','download-progress');
             const report=el('p','row-report');report.setAttribute('role','status');const buttons=el('div','download-buttons');
-            box.append(thumb(job.item,'download'),name,status,progress,buttons,report);
-            r={box,name,status,progress,buttons,report,phase:''};rows.set(job.id,r);
+            box.append(thumb(job.item,'download',job.thumbnail),name,status,progress,buttons,report);
+            r={box,name,status,progress,buttons,report,phase:'',thumbnail:job.thumbnail};rows.set(job.id,r);
         }
+        if(r.thumbnail!==job.thumbnail){
+            r.box.firstChild.replaceWith(thumb(job.item,'download',job.thumbnail));r.thumbnail=job.thumbnail;
+        }
+        r.thumbnailPending=job.thumbnailPending;
         r.name.textContent=job.title;
         r.status.textContent=downloadLabel(job);
         r.progress.hidden=!job.total || job.phase==='ready' || job.phase==='deleting';
@@ -710,7 +877,7 @@ function showDownloads(){
             if(keepFocus)focus(addLink);
             return r.box;
         }
-        if(job.phase==='ready')r.buttons.append(ibtn('play','',()=>playDownload(job.id,r.report),'accent','Смотреть'));
+        if(job.phase==='ready')r.buttons.append(ibtn('play','',()=>playDownload(job.id,r.report),'','Смотреть'));
         if(job.phase==='paused'||job.phase==='error'||job.phase==='noSpace')r.buttons.append(ibtn('download','',()=>act(job.id,'resume'),'','Продолжить'));
         if(job.phase==='restart')r.buttons.append(ibtn('retry','',()=>act(job.id,'restart'),'','Скачать заново'));
         if(job.phase==='running'||job.phase==='waiting'||job.phase==='waitingStorage')r.buttons.append(ibtn('pause','',()=>act(job.id,'pause'),'','Пауза'));
@@ -750,7 +917,7 @@ function showDownloads(){
     refresh();
     const poll=setInterval(()=>{
         if(!list.isConnected){clearInterval(poll);return;}
-        if([...rows.values()].some(r=>!['ready','paused','error','restart','noSpace'].includes(r.phase)))refresh();
+        if([...rows.values()].some(r=>r.thumbnailPending || !['ready','paused','error','restart','noSpace'].includes(r.phase)))refresh();
     },1500);
 }
 function downloadLinkDialog(done){
@@ -762,6 +929,7 @@ function mountDownloadForm(container,done){
     const form=el('form','download-form');
     const input=el('input');input.type='url';input.required=true;input.placeholder='https://…';input.setAttribute('aria-label','Прямая ссылка на MP4');
     const titleInput=el('input');titleInput.type='text';titleInput.maxLength=120;titleInput.placeholder='Как назвать файл';titleInput.setAttribute('aria-label','Название видео');
+    remoteInput(input);remoteInput(titleInput);
     const network=el('label','note');const metered=el('input');metered.type='checkbox';
     network.append(metered,document.createTextNode('Можно через мобильную сеть'));
     const urlField=el('label','download-field');urlField.append(el('span','','Прямая ссылка на MP4'),input);
@@ -896,16 +1064,108 @@ async function openItem(item,page,from,hint=null) {
             }
         }
         showDetail(true);
-    }catch(e){if(token===version){root.replaceChildren(backButton());
-        root.append(note('Не удалось открыть карточку',e.message,otherSites,'Другие источники'),btn('Повторить',()=>openItem(item,page,from,hint)));}}
+    }catch(e){if(token===version){
+        root.replaceChildren(backButton());failure(e,()=>openItem(item,page,from,hint));
+    }}
 }
-// Episode chips show what was watched: a grey dot when finished, an orange one when started.
-function markWatched(list){
-    return list.map(ep=>{
-        const seen=viewings.find(v=>v.page===ep.url);
-        if(!seen)return ep;
-        return Object.assign({},ep,{seen:seen.finished?'finished':'started'});
+function mp4Sources(data){
+    return (data.players || []).filter(source=>{
+        if(source.type!=='direct')return false;
+        try {
+            const url=new URL(source.url);
+            return url.protocol==='https:' && !url.username && !url.password && !url.hash && /\.mp4$/i.test(url.pathname);
+        }catch(_){return false;}
     });
+}
+async function downloadSeason(item,parts){
+    beginDialog('download-season','Скачать сезон');
+    const status=el('p','note','Ищу MP4-источники…');status.setAttribute('role','status');modal.append(status);
+    const options=el('div','source-options');modal.append(options);
+    async function load(){
+        try {
+            const first=await getDetail(parts[0].url);
+            if(!options.isConnected)return;
+            const sources=mp4Sources(first).filter((source,i,all)=>all.filter(other=>other.label===source.label).length===1);
+            status.textContent=sources.length?'Выберите источник для всех серий. Загрузка начнётся по Wi-Fi.':'У этого сезона нет прямого MP4-источника.';
+            for(const source of sources)options.append(btn(source.label,()=>enqueue(source),'option'));
+            if(mode==='tv' && document.activeElement.classList.contains('modal-dismiss'))focus(options.querySelector('button'));
+        }catch(e){
+            if(options.isConnected){status.textContent=errorPhrase(e);options.replaceChildren(btn('Повторить',load));}
+        }
+    }
+    async function enqueue(source){
+        options.replaceChildren();focus(modal.querySelector('.modal-dismiss'));
+        const jobs=[], missing=[];
+        for(let start=0;start<parts.length;start+=3){
+            if(!options.isConnected)return;
+            status.textContent='Проверяю серии '+(start+1)+'–'+Math.min(start+3,parts.length)+' из '+parts.length+'…';
+            await Promise.all(parts.slice(start,start+3).map(async(part,index)=>{
+                try{
+                    const data=await getDetail(part.url);
+                    const matches=mp4Sources(data).filter(candidate=>candidate.label===source.label);
+                    if(matches.length===1){
+                        jobs[start+index]={url:matches[0].url,title:[item.title,part.label,part.name].filter(Boolean).join(' · '),item,page:part.url};
+                        return;
+                    }
+                }catch(_){}
+                missing[start+index]=part.label;
+            }));
+        }
+        if(!options.isConnected)return;
+        if(missing.length){
+            status.textContent='Не удалось найти MP4 для всех серий: '+missing.filter(Boolean).join(', ')+'.';
+            options.append(btn('Другой источник',load));focus(options.firstChild);return;
+        }
+        try {
+            const result=await request('offlineDownload',{action:'startBatch',items:jobs});
+            if(!options.isConnected)return;
+            status.textContent='Добавлено: '+result.added+' · уже в загрузках: '+result.existing+'.'+(result.error?' '+result.error:'');
+            options.append(btn('К загрузкам',()=>{closeDialog();openSection('downloads');}));focus(options.firstChild);
+        }catch(e){
+            if(options.isConnected){status.textContent=e.message;options.append(btn('Повторить',()=>enqueue(source)));focus(options.firstChild);}
+        }
+    }
+    load();
+}
+function partList(parts,current,isSeason,choose){
+    const list=el('div',isSeason?'part-seasons':'episode-list');
+    const history=new Map(), torrentHistory=new Map();
+    if(!isSeason)for(const viewing of viewings){
+        history.set(viewing.page,viewing);
+        if(!viewing.page.includes('#torrent-') || viewing.item?.url!==currentItem?.url)continue;
+        const match=viewing.title.match(/ · Сезон (\d+) · серия (\d+)$/i);
+        if(match){
+            const key=Number(match[1])+':'+Number(match[2]);
+            if(!torrentHistory.has(key))torrentHistory.set(key,viewing);
+        }
+    }
+    for(const part of parts){
+        const row=btn('',()=>choose(part,isSeason),'option');
+        if(isSeason){
+            row.setAttribute('aria-pressed',String(part.url===current));
+            row.append(el('strong','',part.label));
+        }else{
+            row.dataset.episode=part.url;
+            const seen=history.get(part.url) || torrentHistory.get(Number(part.season)+':'+partNumber(part));
+            if(part.url===current)row.setAttribute('aria-current','true');
+            const label=el('strong','',part.label);
+            row.append(label);
+            if(part.name && part.name!==part.label)row.append(el('span','',part.name));
+            if(seen?.finished || (seen?.duration>0 && seen.position>0)){
+                const progress=el('progress','episode-progress');
+                progress.max=seen.duration || 1;progress.value=seen.finished?progress.max:Math.min(progress.max,seen.position);
+                if(seen.finished)progress.setAttribute('aria-hidden','true');
+                else progress.setAttribute('aria-label','Просмотрено '+Math.round(100*progress.value/progress.max)+'%');
+                row.append(progress);
+            }
+            if(seen?.finished){
+                const finished=el('span','episode-finished');finished.append(icon('check'),document.createTextNode('Досмотрено'));
+                row.append(finished);
+            }
+        }
+        list.append(row);
+    }
+    return list;
 }
 // Called by the player when an episode ends and the countdown runs out: open the next episode with the same voice-over.
 async function playNextEpisode(){
@@ -944,7 +1204,10 @@ async function selectPart(part,isSeason,options={}) {
         if(isSeason)focus(root.querySelector('[data-episode]'));
         // Season, then episode, then voice-over: picking an episode opens the voice-over list from every source.
         else if(seriesContext() && !options.quiet)watchWay();
-    }catch(e){if(token===version)loading.replaceWith(el('p','note part-loading',e.message));}
+    }catch(e){if(token===version){
+        loading.replaceChildren();failure(e,()=>selectPart(part,isSeason,options),loading);
+        if(mode==='tv')focus(loading.querySelector('button'));
+    }}
 }
 function backButton(){return ibtn('back','',back,'back','Назад');}
 // «Смотреть» asks how: online through the sites' players, or through a torrent. Both are first-class ways.
@@ -970,13 +1233,26 @@ function watchWay(online=()=>otherSites(),external=false){
         ()=>torrentDialog(item,year,hint));
     focus(modal.querySelector('.option'));
 }
+function promotePlayAction(actions,button,rank){
+    const current=actions.querySelector('.primary');
+    if(current && Number(current.dataset.actionRank || 0)>rank){
+        button.classList.add('secondary');current.after(button);return current;
+    }
+    if(current){
+        current.classList.remove('primary');current.classList.add('secondary');
+    }
+    button.dataset.actionRank=String(rank);
+    button.classList.add('primary');
+    actions.prepend(button);
+    return button;
+}
 function showDetail(moveFocus=false) {
     const item=currentItem,d=detail;
     document.body.classList.add('is-detail');
     if(moveFocus)animateEnter();
     root.replaceChildren(backButton());
     // Title page: the backdrop behind everything, poster beside the facts (TV and tablets), actions under them.
-    const bg=el('div','title-bg');bg.append(img(d.backdrop||item.poster));root.append(bg);
+    const bg=el('div','title-bg');bg.append(img(d.backdrop?tmdbImage(d.backdrop,'w1280'):tmdbImage(item.poster,'w342')));root.append(bg);
     root.classList.add('detail-page');
     const banner=el('div','title-head'),poster=el('div','title-poster'),h=el('div','title-info');
     poster.append(img(item.poster));
@@ -1001,14 +1277,14 @@ function showDetail(moveFocus=false) {
     // Secondary actions, collected first and laid out in one fixed order below.
     let siteButton=null,qualityButton=null,saveButton=null,dropButton=null;
     if(movie || tmdb && !hasEpisodeList){
-        actions.append(SeansUI.playActions('Смотреть',false,()=>watchWay()));
+        actions.append(playActions('Смотреть',false,()=>watchWay()));
         primary=actions.querySelector('.primary');
     }else if(selectable && (d.players.length || series)) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
-        const website=!series && isWebsite(d.players[selected]);
+        const website=!series && !!d.players[selected] && isWebsite(d.players[selected]);
         const label=website?'Открыть плеер сайта':past?'Продолжить с '+clock(past.position):'Смотреть';
-        actions.append(SeansUI.playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
-        if(!series && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
+        actions.append(playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
+        if(!series && d.players[selected] && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
     }else if(selectable)body.append(el('p','section note','На этой странице не найден поддерживаемый плеер.'));
     else if(episodes.length){
         // A series opens on its season: offer the next episode right away instead of making the viewer hunt for it.
@@ -1049,13 +1325,21 @@ function showDetail(moveFocus=false) {
     request('offlineDownload',{}).then(data=>{
         const job=(data.jobs || []).find(j=>j.phase==='ready' && (j.page===d.page || j.item && j.item.url===item.url && !hasEpisodeList));
         if(!job || !actions.isConnected)return;
-        actions.querySelectorAll('.primary').forEach(b=>b.classList.add('demoted'));
-        actions.prepend(ibtn('play','Смотреть скачанное',()=>playDownload(job.id),'primary downloaded'));
+        const previous=actions.querySelector('.primary');
+        const button=ibtn('play','Смотреть скачанное',()=>playDownload(job.id),'downloaded');
+        const main=promotePlayAction(actions,button,1);
+        if(mode==='tv' && previous===document.activeElement && main!==previous)focus(main);
     }).catch(()=>{});
     const resume=viewings.find(x=>!x.finished && (x.page===d.page || (x.item && x.item.url===item.url)));
     if(resume){
         dropButton=barBtn('close','Убрать',()=>{
-            Cinema.forgetViewing(resume.page);viewings=viewings.filter(x=>x!==resume);showDetail();focus(root.querySelector('[data-star]'));
+            beginDialog('remove-viewing','Убрать из «Досмотреть»?');
+            modal.append(el('p','note','Сохранённая позиция просмотра будет удалена.'));
+            const remove=btn('Убрать',()=>{
+                Cinema.forgetViewing(resume.page);viewings=viewings.filter(x=>x!==resume);
+                closeDialog();showDetail();focus(root.querySelector('[data-star]'));
+            },'danger');
+            modal.append(remove);focus(modal.querySelector('.modal-dismiss'));
         },'из «Досмотреть»');
     }
     const favorite=favorites.some(x=>x.url===item.url);
@@ -1065,19 +1349,20 @@ function showDetail(moveFocus=false) {
     });star.dataset.star='';star.setAttribute('aria-pressed',String(favorite));
     bar.append(...[star,saveButton,qualityButton,siteButton,dropButton].filter(Boolean));
     // Back from «Досмотреть» on a torrent episode: continue it from the card.
-    if(resumeTorrent && resumeTorrent.url===item.url){
+    if(resumeTorrent && resumeTorrent.url===item.url && viewings.some(row=>row.page===resumeTorrent.page && !row.finished)){
         const r=resumeTorrent;
         const part=r.title.startsWith(item.title+' · ')?r.title.slice(item.title.length+3):'';
-        actions.querySelectorAll('.primary').forEach(b=>b.classList.add('demoted'));
-        primary=ibtn('play',(r.position?'Продолжить с '+clock(r.position):'Продолжить')+(part?' · '+part:''),
-            ()=>playLocalTorrent(item,r.page,r.title,r.hash,r.index),'primary');
-        actions.prepend(primary);
+        const resume=ibtn('play',(r.position?'Продолжить с '+clock(r.position):'Продолжить')+(part?' · '+part:''),
+            ()=>playLocalTorrent(item,r.page,r.title,r.hash,r.index),'');
+        primary=promotePlayAction(actions,resume,2);
     }
     if(seasons.length) {
-        body.append(el('h3','section','Сезоны'),SeansUI.parts(seasons,sectionPage,true,selectPart));
+        body.append(el('h3','section','Сезоны'),partList(seasons,sectionPage,true,selectPart));
     }
     if(episodes.length){
-        body.append(el('h3','section','Серии'),SeansUI.parts(markWatched(episodes),activeEpisode,false,selectPart));
+        const heading=el('div','shelf-head section');
+        heading.append(el('h3','','Серии'),ibtn('download','Скачать сезон',()=>downloadSeason(item,episodes.slice()),'secondary'));
+        body.append(heading,partList(episodes,activeEpisode,false,selectPart));
     }
     if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
     if(activeEpisode)body.append(el('p','section',d.title));
@@ -1090,12 +1375,53 @@ function showDetail(moveFocus=false) {
     about.hidden=!d.description;
     about.append(aboutTitle,synopsis);
     updateSynopsis(synopsis,d.description);
-    if(d.cast?.length){about.hidden=false;about.append(el('h3','section','В ролях'),el('p','synopsis',d.cast.join(', ')));}
+    if(d.cast?.length){about.hidden=false;appendCast(about,d.cast);}
     if(d.trailer){about.hidden=false;about.append(ibtn('trailer','Трейлер',()=>Cinema.openTrailer(d.trailer),'secondary section'));}
     body.append(about);
+    if(d.similar?.length)body.append(shelf('Похожие',grid(d.similar)));
+    if(!tmdb)appendTmdbExtras(item,body,about);
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
     function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
+}
+function appendCast(about,people){
+    const cast=el('ul','cast-list');
+    const section=el('section','cast');section.append(el('h3','section','В ролях'),cast);
+    for(const raw of people){
+        const person=typeof raw==='string'?{name:raw}:raw;
+        if(!person?.name)continue;
+        const row=el('li'),photo=el('span','cast-photo',person.name.slice(0,1));
+        photo.setAttribute('aria-hidden','true');
+        if(person.photo)photo.append(img(person.photo,true));
+        row.append(photo,el('strong','',person.name));
+        if(person.role)row.append(el('small','',person.role));
+        cast.append(row);
+    }
+    if(!cast.children.length)return;
+    about.hidden=false;
+    const previous=about.querySelector('.cast');
+    if(previous)previous.replaceWith(section);else about.append(section);
+}
+const tmdbExtras=new Map();
+function appendTmdbExtras(item,body,about){
+    if(!Cinema.tmdbEnabled() || !item.year || !item.title)return;
+    const key=searchKey(item);
+    if(!tmdbExtras.has(key)){
+        if(tmdbExtras.size>=40)tmdbExtras.delete(tmdbExtras.keys().next().value);
+        const lookup=request('tmdbSearch',{query:item.title}).then(data=>{
+            const found=data.items.filter(entry=>entry.kind===item.kind && String(entry.year)===String(item.year) &&
+                (searchText(entry.title)===searchText(item.title) || searchText(entry.originalTitle || '')===searchText(item.title)));
+            const match=found.length===1 && tmdbTitle(found[0].url);
+            return match?request('tmdbTitle',{type:match[1],id:match[2]}):null;
+        });
+        tmdbExtras.set(key,lookup);
+        lookup.catch(()=>{if(tmdbExtras.get(key)===lookup)tmdbExtras.delete(key);});
+    }
+    tmdbExtras.get(key).then(data=>{
+        if(!body.isConnected || !data)return;
+        if(data.cast?.length)appendCast(about,data.cast);
+        if(data.similar?.length)body.append(shelf('Похожие',grid(data.similar)));
+    }).catch(()=>{});
 }
 async function appendSeriesParts(item,original,body){
     const section=el('section','section');
@@ -1126,15 +1452,17 @@ async function appendSeriesParts(item,original,body){
         const open=(part,isSeason)=>selectPart(part,isSeason,{catalogBase:candidate.url,
             parts:{seasons:show.seasons,episodes:episodeRows,sectionPage:firstSeason}});
         if(show.seasons.length){
-            section.append(el('h3','','Сезоны'),SeansUI.parts(show.seasons,'',true,open));
+            section.append(el('h3','','Сезоны'),partList(show.seasons,'',true,open));
         }
         if(!episodeRows.length && firstSeason){
             const first=await getDetail(firstSeason);
             episodeRows=first.episodes;
         }
         if(section.isConnected && episodeRows.length){
-            section.append(el('h3','section',show.seasons.length?'Серии · '+show.seasons[0].label.toLowerCase():'Серии'),
-                SeansUI.parts(markWatched(episodeRows),'',false,open));
+            const heading=el('div','shelf-head section');
+            heading.append(el('h3','',show.seasons.length?'Серии · '+show.seasons[0].label.toLowerCase():'Серии'),
+                ibtn('download','Скачать сезон',()=>downloadSeason(item,episodeRows.slice()),'secondary'));
+            section.append(heading,partList(episodeRows,'',false,open));
         }
     }catch(_){
         if(section.isConnected && !section.querySelector('button')){
@@ -1169,7 +1497,7 @@ function enrichDetail(item,d,poster,about,synopsis){
         }
         const cast=[...new Set((data.persons || []).filter(person=>person.enProfession==='actor' || person.profession==='актеры')
             .map(person=>person.name || person.enName).filter(Boolean))].slice(0,8);
-        if(cast.length){about.hidden=false;about.append(el('h3','section','В ролях'),el('p','synopsis',cast.join(', ')));}
+        if(cast.length && !about.querySelector('.cast'))appendCast(about,cast);
         const trailers=(data.videos?.trailers || []).filter(video=>typeof video.url==='string' &&
             /^https:\/\/(?:rutube\.ru|www\.rutube\.ru|vk\.com|vkvideo\.ru|www\.youtube\.com|youtube\.com|youtu\.be)\//.test(video.url));
         const trailer=trailers.find(video=>/^https:\/\/(?:rutube\.ru|www\.rutube\.ru|vk\.com|vkvideo\.ru)\//.test(video.url)) || trailers[0];
@@ -1206,13 +1534,21 @@ function beginDialog(kind,title){
     if(!dialog)priorFocus=document.activeElement;
     dialog=kind;veil.dataset.kind=kind;veil.hidden=false;
     closeMenu(false);
-    for(const n of [document.querySelector('header'),$('tabs'),root].filter(Boolean))n.inert=true;
-    document.body.style.overflow='hidden';modal.replaceChildren();const h=el('h2','',title);h.id='modalTitle';
+    for(const n of [$('chrome'),root])n.setAttribute('inert','');
+    document.body.style.overflow='hidden';modal.replaceChildren();modal.scrollTop=0;
+    const h=el('h2','',title);h.id='modalTitle';
     if(kind!=='first'){
         const heading=el('div','modal-heading');
-        const dismiss=btn('',dismissDialog,'modal-dismiss');dismiss.append(icon('close'));dismiss.setAttribute('aria-label','Закрыть');
+        const dismiss=ibtn('close','',dismissDialog,'modal-dismiss','Закрыть');
         heading.append(h,dismiss);modal.append(heading);
     }else modal.append(h);
+    // Give a dialog with asynchronous content a focus target as soon as it opens.
+    if(mode==='tv')requestAnimationFrame(()=>{
+        if(!dialog || !h.isConnected || modal.contains(document.activeElement))return;
+        const options=focusable(modal);
+        const target=options.find(n=>!n.classList.contains('modal-dismiss')) || options[0];
+        if(target){target.focus({preventScroll:true});reveal(target);}
+    });
 }
 function dismissDialog(){
     if(dialog==='manage-sites'){finishSiteSettings();return;}
@@ -1225,7 +1561,7 @@ veil.addEventListener('click',event=>{
 function closeDialog(){
     if(dialog==='first')return;
     dialog='';delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
-    for(const n of [document.querySelector('header'),$('tabs'),root].filter(Boolean))n.inert=false;
+    for(const n of [$('chrome'),root])n.removeAttribute('inert');
     focus(priorFocus?.isConnected && !priorFocus.closest('#sidemenu') && priorFocus!==document.body?priorFocus:entry());priorFocus=null;
 }
 function applyMode(value) {
@@ -1247,16 +1583,16 @@ function tilesDialog(focusKey=''){
     const t=tileSettings();
     function choose(change){localStorage.setItem('tiles',JSON.stringify({...tileSettings(),...change}));applyTiles();}
     modal.append(el('h3','section','Сколько в ряду'));
-    const counts=el('div','wrap');
+    const counts=el('div','tile-options');
     const options=mode==='tv'?[0,4,5,6,7,8,9]:[0,2,3,4,5];
     for(const n of options){
-        const b=btn(n?String(n):'Авто',()=>{choose({cols:n});tilesDialog('c'+n);},'chip'+(t.cols===n?' active':''));
+        const b=btn(n?String(n):'Авто',()=>{choose({cols:n});tilesDialog('c'+n);},'option');
         b.dataset.key='c'+n;b.setAttribute('aria-pressed',String(t.cols===n));counts.append(b);
     }
     modal.append(counts,el('h3','section','Размер'));
-    const sizes=el('div','wrap');
+    const sizes=el('div','tile-options');
     for(const s of ['s','m','l']){
-        const b=btn(tileSizes[s],()=>{choose({size:s});tilesDialog('s'+s);},'chip'+(t.size===s?' active':''));
+        const b=btn(tileSizes[s],()=>{choose({size:s});tilesDialog('s'+s);},'option');
         b.dataset.key='s'+s;b.setAttribute('aria-pressed',String(t.size===s));sizes.append(b);
     }
     modal.append(sizes,btn('Готово',settings,'primary section'));
@@ -1265,7 +1601,14 @@ function tilesDialog(focusKey=''){
 }
 function modePicker(first) {
     beginDialog(first?'first':'mode','Как будете смотреть?');
-    modal.append(SeansUI.modes(choose,mode));
+    for(const [id,kind,label,description] of [
+        ['tv','source','Телевизор','Управление пультом'],['mobile','phone','Телефон','Сенсорное управление']
+    ]){
+        const choice=btn('',()=>choose(id),'option way');
+        choice.dataset.mode=id;
+        if(mode)choice.setAttribute('aria-pressed',String(mode===id));
+        choice.append(icon(kind),el('strong','',label),el('span','',description));modal.append(choice);
+    }
     const preferred=mode==='tv'||(!mode && Cinema.isTelevision())?'tv':'mobile';
     focus(modal.querySelector('[data-mode="'+preferred+'"]'));
     function choose(v){applyMode(v);dialog='mode';closeDialog();if(first){navigate('home');if(v==='tv')focus(entry());}else{drawChrome();settings();}}
@@ -1284,8 +1627,14 @@ function back() {
         return true;
     }
     if(currentItem){
-        const url=currentItem.url,scroll=returnScroll;currentItem=null;detail=null;navigate(tab);
-        requestAnimationFrame(()=>{window.scrollTo(0,scroll);const b=[...root.querySelectorAll('.card')].find(n=>n.dataset.url===url || (titleButton && titleButton.dataset.focusId && titleButton.dataset.focusId===n.dataset.focusId));focus(b || entry());});
+        const url=currentItem.url,scroll=returnScroll,focusId=titleButton?.dataset.focusId;
+        const pendingPage=navigate(tab),token=version;
+        Promise.resolve(pendingPage).then(()=>requestAnimationFrame(()=>{
+            if(token!==version || dialog || menuOpen)return;
+            window.scrollTo(0,scroll);
+            const cards=[...root.querySelectorAll('.card')];
+            focus(cards.find(node=>focusId && node.dataset.focusId===focusId) || cards.find(node=>node.dataset.url===url) || entry());
+        }));
         return true;
     }
     if(tab!=='home'){navigate('home');focus(entry());return true;}
@@ -1294,7 +1643,7 @@ function back() {
 }
 function moveFocus(key){
     const scope=dialog?modal:menuOpen?$('sidemenu'):document;
-    const nodes=[...scope.querySelectorAll('button,input,select,textarea,summary')].filter(n=>!n.disabled && !n.closest('[inert], #sidemenu:not(.open)') && n.getClientRects().length);
+    const nodes=focusable(scope);
     if(menuOpen && key==='ArrowRight'){closeMenu();return true;}
     const card=document.activeElement.closest('.card');
     if(mode==='tv' && !dialog && !menuOpen && key==='ArrowLeft' && card){
@@ -1320,12 +1669,26 @@ function moveFocus(key){
 }
 document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){e.preventDefault();back();return;}
+    if(dialog && e.key==='Tab'){
+        const nodes=focusable(modal).filter(n=>n.tabIndex>=0);
+        const index=nodes.indexOf(document.activeElement);
+        if(index===-1 || (e.shiftKey?index===0:index===nodes.length-1)){
+            e.preventDefault();
+            focus(e.shiftKey?nodes[nodes.length-1]:nodes[0]);
+        }
+        return;
+    }
     if(!e.key.startsWith('Arrow'))return;
     followFirstResult=false;
     if((e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') && !e.target.readOnly && e.target.type!=='checkbox' && ['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();moveFocus(e.key);
 });
+initialProfile=afterFrame().then(loadInitialProfile);
 if(mode==='tv'||mode==='mobile'){applyMode(mode);navigate('home');if(mode==='tv')focus(entry());}
-else modePicker(true);
-setTimeout(()=>checkUpdate().then(info=>{if(info.newer && tab==='home' && category==='Все' && !currentItem && !dialog)showHome();}).catch(()=>{}),4000);
+else {drawChrome();modePicker(true);}
+setTimeout(()=>checkUpdate().then(info=>{
+    if(info.newer && tab==='home' && category==='Все' && !currentItem && !dialog && !root.querySelector('.update-banner')){
+        const banner=updateBanner();if(banner)root.prepend(banner);
+    }
+}).catch(()=>{}),4000);
 setTimeout(openLaunch,300);

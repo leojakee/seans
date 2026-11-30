@@ -9,7 +9,27 @@ final class History {
     /** History of the active profile: "library" for the first one, "library-<id>" for the others. */
     static android.content.SharedPreferences prefs(Context context) {
         String profile = context.getSharedPreferences("settings",0).getString("profile","main");
+        return prefs(context,profile);
+    }
+    static android.content.SharedPreferences prefs(Context context,String profile) {
         return context.getSharedPreferences("main".equals(profile) ? "library" : "library-" + profile,0);
+    }
+    static JSONArray validateBackup(JSONArray history) throws JSONException {
+        if(history.length()>80)throw new JSONException("Too many viewing records");
+        JSONArray rows=new JSONArray();
+        java.util.Set<String> pages=new java.util.HashSet<>();
+        for(int i=0;i<history.length();i++){
+            JSONObject row=history.getJSONObject(i), item=row.getJSONObject("item");
+            String page=row.getString("page"), url=item.getString("url");
+            if(!(page.startsWith("https://") || page.startsWith("content://")) ||
+                    !(url.startsWith("https://") || url.startsWith("content://")) || !pages.add(page))
+                throw new JSONException("Invalid viewing record");
+            item.getString("title");
+            rows.put(new JSONObject().put("item",item).put("page",page).put("title",row.getString("title"))
+                    .put("position",Math.max(0,row.optLong("position"))).put("duration",Math.max(0,row.optLong("duration")))
+                    .put("finished",row.optBoolean("finished")));
+        }
+        return rows;
     }
     static JSONArray all(Context context) {
         try { return new JSONArray(prefs(context).getString("history","[]")); }

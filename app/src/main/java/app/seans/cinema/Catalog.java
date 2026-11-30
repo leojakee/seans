@@ -173,7 +173,11 @@ final class Catalog {
             String link = url(a,"href");
             Matcher m = EPISODE.matcher(link);
             if (!localLink(doc.location(),link) || !m.find() || !seen.add(link)) continue;
-            episodes.put(new JSONObject().put("url",link).put("label","Серия " + m.group(2)).put("season",m.group(1)));
+            String label="Серия "+m.group(2);
+            Element caption=a.selectFirst(".episode-title, .ep-title, [data-episode-title]");
+            String name=caption==null?a.attr("title"):caption.text();
+            episodes.put(new JSONObject().put("url",link).put("label",label).put("season",m.group(1))
+                    .put("name",name.equalsIgnoreCase(label)?"":name));
         }
         for (Element e : doc.select("video[src], video source[src]")) {
             String link = url(e,"src");
