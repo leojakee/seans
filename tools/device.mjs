@@ -56,7 +56,8 @@ export async function webView() {
     });
   }
   async function evaluate(expression) {
-    const result = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
+    const result = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true})
+      .catch(error => { throw new Error(error.message + ' while evaluating: ' + expression.slice(0, 140), {cause:error}); });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || expression);
     return result.result.value;
   }

@@ -7,7 +7,8 @@ const { test } = require('node:test');
 function load(file, name, next, context = {}) {
     const source = readFileSync(join(__dirname, '../app/src/main/assets', file), 'utf8');
     const start = source.indexOf('function ' + name + '(');
-    const end = source.indexOf('function ' + next + '(', start + 1);
+    const boundary = source.indexOf('function ' + next + '(', start + 1);
+    const end = boundary < 0 ? -1 : source.lastIndexOf('\n', boundary);
     assert.ok(start >= 0 && end > start, name);
     return vm.runInNewContext(source.slice(start, end) + '\n' + name, context);
 }
@@ -81,4 +82,82 @@ test('plural uses the Russian forms for teens and compound numbers', () => {
     const plural=load('cinema.js','plural','showDownloads');
     assert.deepEqual([0,1,2,4,5,11,14,20,21,22,25,111].map(n=>plural(n,'one','few','many')),
         ['many','one','few','few','many','many','many','many','one','few','many','many']);
+});
+
+test('home shelf builds beyond the viewport in later frames and stops on navigation', async () => {
+    const frames = [], batches = [];
+    const host = {isConnected:true};
+    const create = load('cinema.js','shelfGrid','getDetail',{
+        posterGrid:items=>{batches.push(items);return host;},
+        updatePosterGrid:(target,items)=>{assert.equal(target,host);batches.push(items);},
+        afterFrame:()=>new Promise(resolve=>frames.push(resolve))
+    });
+    assert.equal(create(Array.from({length:20},(_,i)=>i)),host);
+    assert.deepEqual(batches.map(items=>items.length),[8]);
+    frames.shift()();
+    await new Promise(setImmediate);
+    assert.deepEqual(batches.map(items=>items.length),[8,16]);
+    host.isConnected=false;
+    frames.shift()();
+    await host.ready;
+    assert.deepEqual(batches.map(items=>items.length),[8,16]);
+});
+
+test('a launch target stays pending until the first-run mode has been selected', () => {
+    let reads = 0;
+    const opened = [];
+    const globals = {
+        dialog:'first',
+        Cinema:{takeLaunch:()=>{reads++;return '{"section":"downloads"}';}},
+        readJson:JSON.parse,closeMenu:()=>{},closeDialog:()=>{},
+        openSection:section=>opened.push(section),
+    };
+    const launch = load('cinema.js','openLaunch','showContinue',globals);
+    launch();
+    assert.equal(reads,0);
+    globals.dialog='';
+    launch();
+    assert.equal(reads,1);
+    assert.deepEqual(opened,['downloads']);
+});
+
+test('catalogue views share requests in flight and allow a retry after failure', async () => {
+    const waits = [];
+    const loadPage = load('sources.js','catalogPage','firstAvailableCatalog',{
+        catalogPages:new Map(),
+        request:(method,args)=>new Promise((resolve,reject)=>waits.push({method,args,resolve,reject}))
+    });
+    const site = 'https://fixture.invalid';
+    const first = loadPage(site);
+    assert.equal(loadPage(site,''),first);
+    const category = loadPage(site,'/movies');
+    assert.notEqual(first,category);
+    assert.equal(waits.length,2);
+    const timeout = new Error('timeout');
+    waits[0].reject(timeout);
+    await assert.rejects(first,timeout);
+    const retry = loadPage(site);
+    assert.notEqual(retry,first);
+    waits[1].resolve('movies');
+    waits[2].resolve('home');
+    assert.deepEqual(await Promise.all([category,retry]),['movies','home']);
+});
+
+test('catalogue fallback keeps three requests in flight and stops after a winner', async () => {
+    const waits = [];
+    const pick = load('sources.js','firstAvailableCatalog','catalogWithFallback',{
+        version:7,
+        catalogPage:site=>new Promise((resolve,reject)=>waits.push({site,resolve,reject}))
+    });
+    const first = pick(['a','b','c','d','e'],7,new Error('offline'));
+    assert.deepEqual(waits.map(row=>row.site),['a','b','c']);
+    waits[0].reject(new Error('timeout'));
+    await new Promise(setImmediate);
+    assert.deepEqual(waits.map(row=>row.site),['a','b','c','d']);
+    waits[3].resolve('result');
+    assert.equal(await first,'result');
+    waits[1].reject(new Error('timeout'));
+    waits[2].resolve('older result');
+    await new Promise(setImmediate);
+    assert.equal(waits.length,4);
 });

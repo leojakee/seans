@@ -54,10 +54,39 @@ function selectSite(data) {
     switchSite(data);results=null;query='';searchDraft='';detailCache.clear();
     searchFilters.site='';closeDialog();navigate('home');focus(entry());
 }
+const catalogPages=new Map();
+function catalogPage(mirror,page=''){
+    const key=JSON.stringify([mirror,page]);
+    if(!catalogPages.has(key)){
+        const loading=request('list',{mirror,page}).finally(()=>catalogPages.delete(key));
+        catalogPages.set(key,loading);
+    }
+    return catalogPages.get(key);
+}
+function firstAvailableCatalog(sites,token,error){
+    return new Promise((resolve,reject)=>{
+        let next=0, active=0, settled=false;
+        function dispatch(){
+            if(settled)return;
+            if(token!==version || (next===sites.length && active===0)){
+                settled=true;reject(error);return;
+            }
+            while(active<3 && next<sites.length){
+                active++;
+                catalogPage(sites[next++]).then(data=>{
+                    if(settled)return;
+                    settled=true;
+                    if(token===version)resolve(data);else reject(error);
+                },()=>{active--;dispatch();});
+            }
+        }
+        dispatch();
+    });
+}
 async function catalogWithFallback(token) {
     const preferred=mirror;
     try {
-        const data=await request('list',{mirror:preferred});
+        const data=await catalogPage(preferred);
         if(token===version)switchSite(data);
         return data;
     } catch(originalError) {
@@ -65,13 +94,7 @@ async function catalogWithFallback(token) {
         const backups=knownSites().filter(s=>s!==preferred);
         if(!backups.length)throw originalError;
         root.replaceChildren(note('Ищу рабочее зеркало…',siteName(preferred)+' не ответил.'));
-        // Resolve as soon as one backup returns cards, even if another has timed out.
-        const data=await new Promise((resolve,reject)=>{
-            let remaining=backups.length;
-            backups.forEach(site=>request('list',{mirror:site}).then(resolve,()=>{
-                if(--remaining===0)reject(originalError);
-            }));
-        });
+        const data=await firstAvailableCatalog(backups,token,originalError);
         if(token===version)switchSite(data);
         return data;
     }
@@ -141,7 +164,7 @@ function showSettings() {
             setting('Открытие торрентов',()=>playbackDefaultDialog('torrent'),playbackDefaultLabel('torrent')),
             settingSwitch('Всегда максимальное качество',Cinema.maximumQuality(),value=>Cinema.setMaximumQuality(value)),
             settingSwitch('Уведомления о новых сериях',Cinema.episodeAlerts(),value=>Cinema.setEpisodeAlerts(value)),
-            ...(Cinema.tmdbEnabled()?[settingSwitch('Жанры на главной',genreShelvesEnabled(),
+            ...(tmdbAvailable()?[settingSwitch('Жанры на главной',genreShelvesEnabled(),
                 value=>localStorage.setItem('genreShelves',String(value)))]:[])),
         settingGroup('Источники',
             setting('Источники поиска',manageSearchSites,searchSites().length),
@@ -157,7 +180,7 @@ function showSettings() {
             if(Cinema.betaUpdates()===value)caption.textContent=available();
         })));
     root.replaceChildren(page);
-    if(Cinema.tmdbEnabled()){
+    if(tmdbAvailable()){
         const credits=el('section','credits');
         const logo=img('https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg');
         logo.width=86;logo.alt='TMDB';
@@ -207,7 +230,7 @@ function downloadCleanupSettings(){
 }
 function catalogSettings(){
     beginDialog('catalog-settings','Основной каталог');
-    modal.append(el('p','note',Cinema.tmdbEnabled()?'Резервный каталог для полки «Новое».':
+    modal.append(el('p','note',tmdbAvailable()?'Резервный каталог для полки «Новое».':
         'Сайт, из которого заполняется полка «Новое в каталоге». Поиск использует все включённые источники.'));
     const input=el('input','address');input.type='url';input.setAttribute('aria-label','Адрес зеркала');input.value=mirror;remoteInput(input);
     const info=el('p','note');info.setAttribute('role','status');

@@ -67,6 +67,10 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         readLaunch(intent);
+        dispatchLaunch();
+    }
+
+    private void dispatchLaunch() {
         if (web != null && pendingLaunch != null) web.evaluateJavascript("window.openLaunch && openLaunch()", null);
     }
 
@@ -87,6 +91,9 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setTextZoom(100);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view,String url) {
+                if ((BASE+"index.html").equals(url)) dispatchLaunch();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String uri = r.getUrl().toString();
@@ -426,7 +433,7 @@ public class MainActivity extends Activity {
                         String profile=a.optString("profile");
                         if(!profile.equals(getSharedPreferences("settings",0).getString("profile","main")))setProfile(profile);
                         syncFavorites(a.getJSONArray("favorites").toString());
-                        result=new JSONObject().put("history",History.all(MainActivity.this));
+                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled());
                     }
                     else if (method.equals("profileBackup")) result = profileBackup();
                     else if (method.equals("profileRestore")) result = restoreProfile(a);

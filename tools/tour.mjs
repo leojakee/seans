@@ -15,7 +15,10 @@ const code = fn => '(' + fn.toString() + ')()';
 
 async function shot(name, condition) {
   if (condition) await cdp.until(condition);
-  await run("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
+  await run(`new Promise(done=>{
+    const timeout=setTimeout(done,1500);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(timeout);done();}));
+  })`);
   await sleep(500);
   const unnamed = await run(code(() => [...document.querySelectorAll('button')].filter(button =>
     button.getClientRects().length && !button.closest('[inert],#sidemenu:not(.open)') &&
@@ -30,7 +33,10 @@ function key(code) { adb('shell', 'input', 'keyevent', code); }
 
 try {
   await cdp.until("typeof openSection==='function'");
-  await run("typeof initialProfile==='undefined'?Promise.resolve():initialProfile");
+  await run(`typeof initialProfile==='undefined'?Promise.resolve():new Promise(done=>{
+    const timeout=setTimeout(done,2000);
+    initialProfile.finally(()=>{clearTimeout(timeout);done();});
+  })`);
   await run(code(() => {
     const year = new Date().getFullYear();
     const item = {url:'https://fixture.invalid/series',title:'Северный свет',kind:'Сериал',year,score:'8.2',
@@ -73,6 +79,17 @@ try {
   }));
   await run("applyMode("+JSON.stringify(mode)+");navigate('home')");
   await shot('home', "document.querySelectorAll('.card').length>3");
+  await run(code(() => {
+    ++version;
+    const base = tourFixture.item;
+    const films = Array.from({length:24}, (_,i)=>({...base,url:base.url+'/poster-check/'+i,title:'Постер '+(i+1)}));
+    root.replaceChildren(shelf('Проверка постеров',grid(films,true)));
+    window.scrollTo(0,0);
+  }));
+  await cdp.until("root.querySelectorAll('.card').length===24 && !!root.querySelector('.card:first-child img[src]')");
+  assert.equal(await run("!!root.querySelector('.card:last-child img[src]')"),false);
+  await run("root.querySelector('.card:last-child').scrollIntoView({block:'nearest',inline:'nearest'})");
+  await cdp.until("!!root.querySelector('.card:last-child img[src]')");
 
   await run("openSection('search');startSearch('Северный свет')");
   await shot('search', "document.querySelector('#search-results .card')");
@@ -87,7 +104,9 @@ try {
   assert.ok(named.some(([role,name])=>role==='dialog' && name==='Как смотреть'));
   assert.ok(named.some(([role,name])=>role==='button' && name==='Закрыть'));
   assert.ok(named.some(([role,name])=>role==='button' && name?.startsWith('Онлайн')));
-
+  assert.equal(await run("modal.contains(document.activeElement)"),true);
+  assert.ok(!named.some(([role,name])=>role==='button' && name==='Продолжить с 0:10'),
+    'Background controls must be hidden from accessibility while a dialog is open.');
 
   if (mode === 'tv') {
     await cdp.until("modal.contains(document.activeElement) && document.activeElement.textContent.includes('Онлайн')");
@@ -110,7 +129,9 @@ try {
     key('KEYCODE_DPAD_DOWN');
     await cdp.until("document.activeElement.textContent.includes('Серия 3')");
   }
-  await run("closeDialog();openSection('downloads')");
+  await run("closeDialog()");
+  await cdp.until("!root.hasAttribute('aria-hidden') && !document.getElementById('chrome').hasAttribute('aria-hidden') && document.activeElement.matches('.actions .primary')");
+  await run("openSection('downloads')");
   await shot('downloads', "!!document.querySelector('.download-list')");
   await run("downloadLinkDialog(()=>{})");
   await shot('download-link', "dialog==='download-link'");

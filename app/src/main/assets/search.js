@@ -226,7 +226,7 @@ function searchSuggestions(panel,input){
         const current=++serial, value=input.value.trim();
         if(results && value===query){panel.hidden=true;panel.replaceChildren();return;}
         draw();
-        if(value.length<2 || value.length>100 || /:\/\//.test(value) || !Cinema.tmdbEnabled())return;
+        if(value.length<2 || value.length>100 || /:\/\//.test(value) || !tmdbAvailable())return;
         timer=setTimeout(()=>request('tmdbSearch',{query:value}).then(data=>{
             if(current===serial && panel.isConnected && (!results || value!==query))draw(data.items || []);
         }).catch(()=>{}),250);

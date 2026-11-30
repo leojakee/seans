@@ -21,12 +21,12 @@ async function feedStep(feed,site){
     try{
         if(!site.started){
             site.started=true;
-            const data=home && home.root===site.site ? home : await request('list',{mirror:site.site});
+            const data=home && home.root===site.site ? home : await catalogPage(site.site);
             site.root=data.root || site.site;
             const own=feed.kind && data.categories && data.categories[feed.category];
             if(own){
                 // The site has a page of its own for films or series: read that instead of the mixed front page.
-                const first=await request('list',{mirror:site.root,page:own});
+                const first=await catalogPage(site.root,own);
                 site.items.push(...first.items);
                 if(first.next){site.visited.add(first.next);site.pages.push(first.next);}
             }else{
@@ -36,7 +36,7 @@ async function feedStep(feed,site){
         }else{
             const page=site.pages.shift();
             if(page){
-                const data=await request('list',{mirror:site.root,page});
+                const data=await catalogPage(site.root,page);
                 site.items.push(...data.items);
                 if(data.next && !site.visited.has(data.next)){site.visited.add(data.next);site.pages.push(data.next);}
             }
@@ -130,10 +130,10 @@ function showFeed(category,token){
 function feedShelf(category,title,excluded=new Set()){
     const feed=feedFor(category);
     const initialSlots=8, limit=24;
-    const host=posterGrid([],initialSlots);
+    const host=posterGrid([],initialSlots,true);
     const block=shelf(title,host,category);
     const visible=new Map();
-    let scheduled=false;
+    let scheduled=false, shown=initialSlots;
     function schedule(){
         if(scheduled)return;
         scheduled=true;
@@ -150,9 +150,10 @@ function feedShelf(category,title,excluded=new Set()){
         }
         const loading=feedBusy(feed) || feed.sites.some(s=>!s.started && !s.done);
         const entries=feedEntries([...visible.values()]).map(entry=>({...entry,meta:meta(entry.item)}));
-        updatePosterGrid(host,entries,loading?Math.max(0,initialSlots-visible.size):0);
+        updatePosterGrid(host,entries.slice(0,shown),loading?Math.max(0,initialSlots-visible.size):0);
         block.hidden=!visible.size && !loading;
         settleFocus();
+        if(entries.length>shown){shown+=initialSlots;schedule();}
     }
     feed.listeners.add(schedule);
     if(!feed.sites.some(s=>s.started)){
