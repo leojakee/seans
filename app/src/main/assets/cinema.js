@@ -1159,12 +1159,15 @@ function partList(parts,current,isSeason,choose){
                 row.append(progress);
             }
             if(seen?.finished){
+                row.classList.add('finished');
                 const finished=el('span','episode-finished');finished.append(icon('check'),document.createTextNode('Досмотрено'));
                 row.append(finished);
             }
         }
         list.append(row);
     }
+    // Episodes without their own names read better as a grid of numbers than as a long list of «Серия N».
+    if(isSeason || !parts.some(part=>part.name && part.name!==part.label))list.classList.add('compact');
     return list;
 }
 // Called by the player when an episode ends and the countdown runs out: open the next episode with the same voice-over.

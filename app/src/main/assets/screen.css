@@ -569,3 +569,40 @@ body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
 .cast-photo img[hidden]{display:none}
 
 .tv button.settings-row:focus{background:var(--focus);color:#111}.tv button.settings-row:focus .settings-value{color:#444}
+
+/* ---------- 2.2-beta.9: polish after the plain-JS chrome ---------- */
+/* Bottom bar: tabs are not round icon buttons. */
+body:not(.tv) #tabs .nav-tab.icon-button{width:auto;background:none;border-radius:var(--r-m)}
+body:not(.tv) #tabs .nav-tab .icon{width:24px;height:24px}
+body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);outline:2px solid var(--focus)}
+/* Switches: orange when on, the knob slides. */
+.switch-track:after{transition:transform var(--fast) var(--ease),background var(--fast)}
+.switch-track{transition:background var(--fast)}
+.settings-switch input:checked+.switch-track{background:var(--accent)}
+.settings-switch input:checked+.switch-track:after{background:#fff}
+/* Recent searches: quiet rows with a small cross, not red blocks. */
+.suggestion-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.suggestion-row:last-of-type{border-bottom:0}
+.suggestion-row>.option{flex:1;min-height:48px;margin:0;padding:10px 4px;background:none}
+.suggestion-row>.icon-button{width:40px;height:40px}
+.suggestion-row>.icon-button .icon{width:18px;height:18px}
+/* Tile counts and sizes: one row of segments, not a tall list. */
+.tile-options{display:flex;flex-wrap:wrap;gap:8px}
+.tile-options>.option{flex:1 1 0;min-width:56px;min-height:44px;margin:0;padding:8px 10px;justify-items:center;grid-template-columns:1fr;text-align:center}
+.tile-options>.option:after{display:none}
+.tile-options>.option[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+
+/* Seasons, and episodes without names: a compact grid. Current is orange, watched is dimmed with a full bar. */
+.part-seasons.compact,.episode-list.compact{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.compact>.option{position:relative;overflow:hidden;min-height:44px;margin:0;padding:8px 10px;grid-template-columns:1fr;justify-items:center;text-align:center}
+.compact>.option strong{font-size:14px}
+.compact>.option:after{display:none}
+.compact>.option[aria-pressed=true],.compact>.option[aria-current=true]{background:var(--accent);color:var(--on-accent)}
+.compact>.option.finished:not([aria-current=true]){color:var(--text-3)}
+.compact .episode-finished,.compact>.option>span{display:none}
+.compact .episode-progress{position:absolute;left:0;right:0;bottom:0;width:100%;height:3px;margin:0;border-radius:0}
+.tv .part-seasons.compact,.tv .episode-list.compact{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.part-seasons.compact>.option,.episode-list.compact>.option{background:var(--surface-2);border:0;border-radius:var(--r-s)}
+.part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true]{background:var(--accent);color:var(--on-accent)}
+.tv #sidemenu .nav-entry>.icon svg{width:26px;height:26px}
+.tv #sidemenu .menu-head .logo-mark{width:34px;height:34px}
