@@ -202,10 +202,10 @@ function searchSuggestions(panel,input){
             const line=el('div','suggestion-row');
             const use=btn(term,()=>{input.value=term;startSearch(term);},'option');
             use.dataset.suggestion='term:'+term;
-            const remove=ibtn('delete','',()=>{
+            const remove=ibtn('close','',()=>{
                 localStorage.setItem(storeKey('recentSearches'),JSON.stringify(recentQueries().filter(q=>q!==term)));
                 draw(rows,true);renderSearchResults();
-            },'danger','Удалить запрос «'+term+'»');
+            },'plain','Удалить запрос «'+term+'»');
             remove.dataset.suggestion='remove:'+term;
             line.append(use,remove);panel.append(line);
         }
