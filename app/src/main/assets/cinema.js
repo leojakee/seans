@@ -14,6 +14,8 @@ let serial=0, version=0, tab='home', category='Все', mirror=Cinema.mirror();
 let mode=localStorage.getItem('mode') || '', dialog='', priorFocus=null;
 let home=null, results=null, query='', detail=null, selected=0, seasons=[], episodes=[];
 let currentItem=null, returnScroll=0, titleButton=null, sectionPage='', activeEpisode='';
+const relatedHistory=[];
+let similarFocusUrl='';
 let settingsReturn=null, refreshSearchOnReturn=false;
 // Profiles: favourites, searches and history belong to the active profile; the first profile keeps the old keys.
 function activeProfile(){return localStorage.getItem('activeProfile') || 'main';}
@@ -137,7 +139,7 @@ function focus(n) {
 }
 function focusable(scope,visible=true){
     return [...scope.querySelectorAll('button,input,select,textarea,summary,a[href],[tabindex]')].filter(n=>
-        !n.disabled && n.type!=='hidden' && !n.closest('[inert], [aria-hidden=true], #sidemenu:not(.open)') && (!visible || n.getClientRects().length));
+        !n.disabled && n.type!=='hidden' && !n.closest('[inert], [hidden], [aria-hidden=true], #sidemenu:not(.open)') && (!visible || n.getClientRects().length));
 }
 function note(title,message,action,label='Повторить') {
     const n=el('section','message'); n.append(el('h2','',title));
@@ -183,9 +185,10 @@ function animateEnter(){
         clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),200);
     });
 }
-function setTab(value) {
-    root.classList.remove('detail-page');animateEnter();
-    tab=value;detail=null;currentItem=null;++version;
+function setTab(value,animate=true) {
+    root.classList.remove('detail-page');
+    if(animate)animateEnter();
+    tab=value;detail=null;currentItem=null;relatedHistory.length=0;++version;
     document.body.dataset.tab=value;document.body.classList.remove('is-detail');
     drawChrome();
     window.scrollTo(0,0);
@@ -211,6 +214,7 @@ function homeNavigation(){
 }
 function entry(){
     // Where focus lands after switching sections: the first card, else the first control of the page.
+    if(tab==='search' && !currentItem && $('title-query'))return $('title-query');
     return root.querySelector('.card') || root.querySelector('button:not(.back),input') ||
         document.querySelector(mode==='tv'?'#sidemenu [aria-current=page]':'[data-tab].on');
 }
@@ -225,9 +229,9 @@ function openSection(id){
     }
     if(mode==='tv')setTimeout(()=>focus(entry()),60);
 }
-function navigate(name) {
+function navigate(name,animate=true) {
     if(name==='settings' && tab!=='settings')settingsReturn={tab,category};
-    setTab(name);
+    setTab(name,animate);
     if(name==='home')return showHome();
     if(name==='search'){
         showSearch();
@@ -359,7 +363,7 @@ async function showHome() {
         const cached=readJson(localStorage.getItem('homeCache'),'null');
         if(cached && cached.root===mirror && Array.isArray(cached.items) && cached.items.length){
             home=cached;
-            afterFrame().then(refreshHome);
+            initialProfile.then(afterFrame).then(refreshHome);
         }
         else{
             root.append(skeleton());
@@ -414,7 +418,12 @@ async function showShelves(token){
     const featured=recent.find(item=>item.backdrop || item.poster);
     if(mode!=='tv' && featured){
         const hero=el('section','home-feature');
-        hero.append(img(featured.backdrop?tmdbImage(featured.backdrop,'w1280'):tmdbImage(featured.poster,'w342')),el('div','home-feature-shade'));
+        const artwork=featured.backdrop?tmdbImage(featured.backdrop,'w1280'):tmdbImage(featured.poster,'w342');
+        hero.append(el('div','home-feature-shade'));
+        if(opening)afterFrame().then(()=>{
+            if(hero.isConnected && token===version)hero.prepend(img(artwork));
+        });
+        else hero.prepend(img(artwork));
         const caption=el('div','home-feature-copy');
         const watch=ibtn('play','Смотреть',()=>openItem(featured,featured.url,watch),'primary');
         const saved=()=>favorites.some(item=>item.url===featured.url);
@@ -1059,7 +1068,7 @@ function partNumber(part) {
 }
 // An episode watched through a torrent opens its series card with «Продолжить» first, never the video by itself.
 let resumeTorrent=null;
-async function openItem(item,page,from,hint=null) {
+async function openItem(item,page,from,hint=null,similarUrl='') {
     const torrent=page?.match(/#torrent-([a-f0-9]{40})-(\d+)$/i);
     resumeTorrent=null;
     if(torrent){
@@ -1072,6 +1081,7 @@ async function openItem(item,page,from,hint=null) {
         return;
     }
     followFirstResult=false;
+    similarFocusUrl=similarUrl;
     if(!currentItem){returnScroll=window.scrollY;titleButton=from;}
     const token=++version;currentItem=item;detail=null;selected=0;activeEpisode='';sectionPage='';episodes=[];seasons=[];
     root.classList.remove('detail-page');
@@ -1114,7 +1124,7 @@ async function openItem(item,page,from,hint=null) {
         }
         showDetail(true);
     }catch(e){if(token===version){
-        root.replaceChildren(backButton());failure(e,()=>openItem(item,page,from,hint));
+        root.replaceChildren(backButton());failure(e,()=>openItem(item,page,from,hint,similarUrl));
     }}
 }
 function mp4Sources(data){
@@ -1135,14 +1145,14 @@ async function downloadSeason(item,parts){
             const first=await getDetail(parts[0].url);
             if(!options.isConnected)return;
             const sources=mp4Sources(first).filter((source,i,all)=>all.filter(other=>other.label===source.label).length===1);
-            status.textContent=sources.length?'Выберите источник для всех серий. Загрузка начнётся по Wi-Fi.':'У этого сезона нет прямого MP4-источника.';
-            for(const source of sources)options.append(btn(source.label,()=>enqueue(source),'option'));
+            status.textContent=sources.length?'Выберите источник для всех серий.':'У этого сезона нет прямого MP4-источника.';
+            for(const source of sources)options.append(btn(source.label,()=>prepare(source),'option'));
             if(mode==='tv' && document.activeElement.classList.contains('modal-dismiss'))focus(options.querySelector('button'));
         }catch(e){
             if(options.isConnected){status.textContent=errorPhrase(e);options.replaceChildren(btn('Повторить',load));}
         }
     }
-    async function enqueue(source){
+    async function prepare(source){
         options.replaceChildren();focus(modal.querySelector('.modal-dismiss'));
         const jobs=[], missing=[];
         for(let start=0;start<parts.length;start+=3){
@@ -1165,13 +1175,49 @@ async function downloadSeason(item,parts){
             status.textContent='Не удалось найти MP4 для всех серий: '+missing.filter(Boolean).join(', ')+'.';
             options.append(btn('Другой источник',load));focus(options.firstChild);return;
         }
-        try {
-            const result=await request('offlineDownload',{action:'startBatch',items:jobs});
-            if(!options.isConnected)return;
-            status.textContent='Добавлено: '+result.added+' · уже в загрузках: '+result.existing+'.'+(result.error?' '+result.error:'');
-            options.append(btn('К загрузкам',()=>{closeDialog();openSection('downloads');}));focus(options.firstChild);
-        }catch(e){
-            if(options.isConnected){status.textContent=e.message;options.append(btn('Повторить',()=>enqueue(source)));focus(options.firstChild);}
+        status.textContent='В сезоне '+jobs.length+' '+plural(jobs.length,'серия','серии','серий')+'.';
+        const size=el('p','note','Примерный объём: определяю…');size.setAttribute('role','status');
+        const wifi=settingSwitch('Только по Wi-Fi',true,()=>{});
+        const confirm=btn('Скачать',enqueue,'primary');
+        confirm.disabled=true;
+        options.classList.add('season-confirmation');
+        options.append(size,wifi,confirm,btn('Другой источник',()=>{
+            options.classList.remove('season-confirmation');
+            options.replaceChildren();status.textContent='Ищу MP4-источники…';load();
+        },'secondary'));
+        focus(wifi.querySelector('input'));
+
+        const sample=[...new Set([0,Math.floor(jobs.length/2),jobs.length-1])];
+        const estimates=[];
+        let timeout;
+        await Promise.race([
+            Promise.all(sample.map(i=>request('downloadSize',{url:jobs[i].url})
+                .then(data=>estimates.push(Number(data.bytes))).catch(()=>{}))),
+            new Promise(resolve=>{timeout=setTimeout(resolve,3000);})
+        ]);
+        clearTimeout(timeout);
+        if(size.isConnected){
+            const known=estimates.filter(bytes=>bytes>0 && Number.isFinite(bytes));
+            const total=known.length?known.reduce((sum,bytes)=>sum+bytes,0)*jobs.length/known.length:0;
+            size.textContent=total?'Примерный объём: '+downloadSize(total):'Примерный объём неизвестен.';
+            confirm.disabled=false;
+        }
+        async function enqueue(){
+            if(confirm.disabled)return;
+            const allowMetered=!wifi.querySelector('input').checked;
+            options.querySelectorAll('button,input').forEach(control=>{control.disabled=true;});
+            focus(modal.querySelector('.modal-dismiss'));
+            status.textContent='Добавляю серии в очередь…';
+            try {
+                const result=await request('offlineDownload',{action:'startBatch',items:jobs.map(job=>({...job,allowMetered}))});
+                if(!options.isConnected)return;
+                status.textContent='Добавлено: '+result.added+' · уже в загрузках: '+result.existing+'.'+(result.error?' '+result.error:'');
+                options.replaceChildren(btn('К загрузкам',()=>{closeDialog();openSection('downloads');}));focus(options.firstChild);
+            }catch(e){
+                if(!options.isConnected)return;
+                status.textContent=errorPhrase(e);
+                options.querySelectorAll('button,input').forEach(control=>{control.disabled=false;});focus(confirm);
+            }
         }
     }
     load();
@@ -1196,15 +1242,18 @@ function partList(parts,current,isSeason,choose){
         }else{
             row.dataset.episode=part.url;
             const seen=history.get(part.url) || torrentHistory.get(Number(part.season)+':'+partNumber(part));
+            const name=part.name && part.name!==part.label?part.name:'';
+            const watched=seen?.finished?'Досмотрено':seen?.duration>0 && seen.position>0?
+                'Просмотрено '+Math.min(100,Math.round(100*seen.position/seen.duration))+'%':'';
+            row.setAttribute('aria-label',[part.label,name,watched].filter(Boolean).join(', '));
             if(part.url===current)row.setAttribute('aria-current','true');
             const label=el('strong','',part.label);
             row.append(label);
-            if(part.name && part.name!==part.label)row.append(el('span','',part.name));
+            if(name)row.append(el('span','',name));
             if(seen?.finished || (seen?.duration>0 && seen.position>0)){
                 const progress=el('progress','episode-progress');
                 progress.max=seen.duration || 1;progress.value=seen.finished?progress.max:Math.min(progress.max,seen.position);
-                if(seen.finished)progress.setAttribute('aria-hidden','true');
-                else progress.setAttribute('aria-label','Просмотрено '+Math.round(100*progress.value/progress.max)+'%');
+                progress.setAttribute('aria-hidden','true');
                 row.append(progress);
             }
             if(seen?.finished){
@@ -1430,10 +1479,10 @@ function showDetail(moveFocus=false) {
     if(d.cast?.length){about.hidden=false;appendCast(about,d.cast);}
     if(d.trailer){about.hidden=false;about.append(ibtn('trailer','Трейлер',()=>Cinema.openTrailer(d.trailer),'secondary section'));}
     body.append(about);
-    if(d.similar?.length)body.append(shelf('Похожие',grid(d.similar)));
     if(!tmdb)appendTmdbExtras(item,body,about);
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
+    if(d.similar?.length)appendSimilar(body,d.similar);
     function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
 }
 function appendCast(about,people){
@@ -1443,6 +1492,7 @@ function appendCast(about,people){
         const person=typeof raw==='string'?{name:raw}:raw;
         if(!person?.name)continue;
         const row=el('li'),photo=el('span','cast-photo',person.name.slice(0,1));
+        if(mode==='tv')row.tabIndex=0;
         photo.setAttribute('aria-hidden','true');
         if(person.photo)photo.append(img(person.photo,true));
         row.append(photo,el('strong','',person.name));
@@ -1452,7 +1502,28 @@ function appendCast(about,people){
     if(!cast.children.length)return;
     about.hidden=false;
     const previous=about.querySelector('.cast');
-    if(previous)previous.replaceWith(section);else about.append(section);
+    if(previous){
+        const active=document.activeElement;
+        const focusedIndex=[...previous.querySelectorAll('li')].indexOf(active);
+        previous.replaceWith(section);
+        if(focusedIndex>=0)focus([...cast.children].find(row=>row.textContent===active.textContent) || cast.children[0]);
+    }else about.append(section);
+}
+function appendSimilar(body,items){
+    if(body.querySelector('.similar'))return;
+    const entries=items.map(item=>({item,meta:meta(item),open:button=>{
+        relatedHistory.push({item:currentItem,page:resumeTorrent?.page || activeEpisode || sectionPage || detail.page,url:item.url});
+        openItem(item,item.url,button);
+    }}));
+    const row=shelfGrid(entries), block=shelf('Похожие',row);
+    block.classList.add('similar');body.append(block);
+    if(!similarFocusUrl)return;
+    const url=similarFocusUrl;
+    similarFocusUrl='';
+    Promise.resolve(row.ready).then(()=>{
+        if(body.isConnected && !dialog && !menuOpen)
+            focus([...row.querySelectorAll('.card')].find(card=>card.dataset.url===url));
+    });
 }
 const tmdbExtras=new Map();
 function appendTmdbExtras(item,body,about){
@@ -1472,7 +1543,7 @@ function appendTmdbExtras(item,body,about){
     tmdbExtras.get(key).then(data=>{
         if(!body.isConnected || !data)return;
         if(data.cast?.length)appendCast(about,data.cast);
-        if(data.similar?.length)body.append(shelf('Похожие',grid(data.similar)));
+        if(data.similar?.length)appendSimilar(body,data.similar);
     }).catch(()=>{});
 }
 async function appendSeriesParts(item,original,body){
@@ -1645,14 +1716,16 @@ function tilesDialog(focusKey=''){
     const t=tileSettings();
     function choose(change){localStorage.setItem('tiles',JSON.stringify({...tileSettings(),...change}));applyTiles();}
     modal.append(el('h3','section','Сколько в ряду'));
-    const counts=el('div','tile-options');
+    const counts=el('div','segment-options');
+    counts.setAttribute('role','group');counts.setAttribute('aria-label','Сколько в ряду');
     const options=mode==='tv'?[0,4,5,6,7,8,9]:[0,2,3,4,5];
     for(const n of options){
         const b=btn(n?String(n):'Авто',()=>{choose({cols:n});tilesDialog('c'+n);},'option');
         b.dataset.key='c'+n;b.setAttribute('aria-pressed',String(t.cols===n));counts.append(b);
     }
     modal.append(counts,el('h3','section','Размер'));
-    const sizes=el('div','tile-options');
+    const sizes=el('div','segment-options');
+    sizes.setAttribute('role','group');sizes.setAttribute('aria-label','Размер плиток');
     for(const s of ['s','m','l']){
         const b=btn(tileSizes[s],()=>{choose({size:s});tilesDialog('s'+s);},'option');
         b.dataset.key='s'+s;b.setAttribute('aria-pressed',String(t.size===s));sizes.append(b);
@@ -1684,6 +1757,7 @@ function back() {
     if(dialog==='first')return false;
     if(dialog==='torrent-list'){watchWay();return true;}
     if(dialog==='manage-sites'){finishSiteSettings();return true;}
+    if(dialog==='download-cleanup-custom'){downloadCleanupSettings();return true;}
     if(dialog==='tiles' && tab==='settings'){settings();return true;}
     if(dialog){closeDialog();return true;}
     if(tab==='settings'){
@@ -1693,7 +1767,9 @@ function back() {
         return true;
     }
     if(currentItem){
-        const url=currentItem.url,scroll=returnScroll,focusId=titleButton?.dataset.focusId;
+        const parent=relatedHistory.pop();
+        if(parent){openItem(parent.item,parent.page,null,null,parent.url);return true;}
+        const url=currentItem.url,scroll=returnScroll,focusId=titleButton?.dataset.focusId,suggestion=titleButton?.dataset.suggestion;
         const pendingPage=navigate(tab),token=version;
         Promise.resolve(pendingPage).then(async()=>{
             if(token!==version)return;
@@ -1702,7 +1778,9 @@ function back() {
                 if(token!==version || dialog || menuOpen)return;
                 window.scrollTo(0,scroll);
                 const cards=[...root.querySelectorAll('.card')];
-                focus(cards.find(node=>focusId && node.dataset.focusId===focusId) || cards.find(node=>node.dataset.url===url) || entry());
+                const suggestionButton=suggestion && [...root.querySelectorAll('[data-suggestion]')].find(node=>node.dataset.suggestion===suggestion);
+                focus(suggestionButton || cards.find(node=>focusId && node.dataset.focusId===focusId) ||
+                    cards.find(node=>node.dataset.url===url) || (suggestion && $('title-query')) || entry());
             });
         });
         return true;
@@ -1768,7 +1846,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();moveFocus(e.key);
 });
 initialProfile=afterFrame().then(loadInitialProfile);
-if(mode==='tv'||mode==='mobile'){applyMode(mode);navigate('home');if(mode==='tv')focus(entry());}
+if(mode==='tv'||mode==='mobile'){applyMode(mode);navigate('home',false);if(mode==='tv')focus(entry());}
 else {drawChrome();modePicker(true);}
 setTimeout(()=>checkUpdate().then(info=>{
     if(info.newer && tab==='home' && category==='Все' && !currentItem && !dialog && !root.querySelector('.update-banner')){

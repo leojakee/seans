@@ -9,9 +9,6 @@
     --r-s:8px;--r-m:12px;--r-l:16px;--r-xl:22px;
     --space:16px;--gap:12px;--control:44px;--control-l:48px;
     --fast:.12s;--enter:.2s;--ease:cubic-bezier(.2,.7,.2,1);
-    /* Older names still used by scripts and inline styles. */
-    --ink:var(--text);--muted:var(--text-2);--panel:var(--surface);--panel-2:var(--surface-2);--gold:var(--accent-text);--badge:var(--accent);
-    --control-height:var(--control);--control-radius:var(--r-m);--control-border:var(--line-strong);--motion-fast:var(--fast);--motion-enter:var(--enter);--ease-out:var(--ease);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -80,7 +77,6 @@ main{padding-top:4px;padding-bottom:40px;min-height:70vh}
 .primary:focus-visible,.tv .primary:focus{outline:2px solid var(--focus);outline-offset:3px}
 .icon-button{display:inline-grid;place-items:center;flex:none;width:var(--control);height:var(--control);border-radius:50%;color:var(--text);background:var(--surface-2)}
 .icon-button.plain{background:none;color:var(--text-2)}
-.icon-button.accent{background:var(--accent);color:var(--on-accent)}
 .icon-button:focus-visible,.tv .icon-button:focus{background:var(--focus);color:#111;outline:none}
 .play-actions{display:contents}
 
@@ -114,7 +110,6 @@ input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px}
 .page-head{display:flex;align-items:center;gap:8px;min-height:56px;margin:0 0 8px}
 .page-head .page-title{flex:1;margin:0}
 .page-head .icon-button{background:none;color:var(--text-2)}
-.page-head .icon-button.back-button{margin-left:-10px;color:var(--text)}
 .page-title{font-size:26px;margin:8px 0 16px}
 .message{padding:28px 4px;text-align:center}
 .message h2{font-size:18px;margin-bottom:6px}
@@ -191,7 +186,6 @@ main.detail-page{position:relative;isolation:isolate}
 .detailbody{max-width:1000px;margin-top:4px}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 .actions .primary{min-height:var(--control-l);padding-inline:28px}
-.primary.demoted{background:var(--surface-2);color:var(--text)}
 /* Secondary actions under «Смотреть»: an icon with a short label, one row, like a remote's soft keys. */
 .action-bar{display:flex;gap:4px;margin-top:14px;overflow-x:auto;scrollbar-width:none}
 .action-bar::-webkit-scrollbar{display:none}
@@ -212,8 +206,8 @@ main.detail-page{position:relative;isolation:isolate}
 
 /* ---------- Lists: downloads, offline files, sources ---------- */
 .list{display:grid}
-.list-row,.download-row,.offline-file{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:12px 0;border-bottom:1px solid var(--line)}
-.list-row:last-child,.download-row:last-child,.offline-file:last-child{border-bottom:0}
+.download-row,.offline-file{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.download-row:last-child,.offline-file:last-child{border-bottom:0}
 .thumb{grid-row:1/span 3;width:52px;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--surface-2);display:grid;place-items:center;color:var(--text-3)}
 .thumb img{width:100%;height:100%;object-fit:cover}
 .thumb .icon{width:22px;height:22px}
@@ -229,14 +223,12 @@ main.detail-page{position:relative;isolation:isolate}
 .storage{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:12px 14px;border-radius:var(--r-m);background:var(--surface);font-size:13px;color:var(--text-2)}
 .storage .icon{color:var(--text-3)}
 .storage strong{color:var(--text);font-weight:500}
-.download-summary{margin:0}
 .offline-controls{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
 .offline-filter{margin-bottom:8px}
 .empty{padding:40px 8px;text-align:center;color:var(--text-2)}
 .empty .icon{width:40px;height:40px;color:var(--text-3);margin-bottom:10px}
 .empty h2{font-size:17px;color:var(--text);margin-bottom:4px}
 .empty p{max-width:34ch;margin:0 auto}
-.tools-list{margin-top:8px}
 
 /* Profile row in «Моё» */
 .profile-row{display:flex;align-items:center;gap:14px;width:100%;padding:12px 0;margin-bottom:8px}
@@ -282,7 +274,8 @@ main.detail-page{position:relative;isolation:isolate}
 .settings-switch{position:relative;cursor:pointer}
 .settings-switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
 .switch-track{display:block;flex:none;width:38px;height:22px;padding:3px;border-radius:11px;background:var(--surface-3);pointer-events:none}
-.switch-track:after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--text-2)}
+.switch-track:after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--text-2);transition:transform var(--enter) var(--ease)}
+.tv .switch-track:after{transition:none}
 .settings-switch input:checked+.switch-track{background:var(--text-2)}
 .settings-switch input:checked+.switch-track:after{transform:translateX(16px);background:var(--bg)}
 .credits{margin-top:28px;display:grid;gap:8px;justify-items:start}
@@ -387,7 +380,7 @@ main.detail-page{position:relative;isolation:isolate}
 .tv .search-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
 .tv .home-categories .chip,.tv .library-sections .chip{font-size:19px;min-height:52px}
 .tv .page-head .settings-shortcut{display:none}
-.tv .list-row,.tv .download-row,.tv .offline-file{padding:16px 0}
+.tv .download-row,.tv .offline-file{padding:16px 0}
 .tv .thumb{width:64px}
 .tv .row-title,.tv .download-title{font-size:19px}
 .tv .logo-mark{width:34px;height:34px}.tv .logo-text{font-size:25px}
@@ -416,7 +409,6 @@ body:not(.tv) #tabs .nav-tab[aria-current=page]{color:var(--accent);background:n
 body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-icon{background:var(--accent-soft)}
 .tab-icon{display:flex;align-items:center;justify-content:center;width:56px;height:28px;border-radius:14px;transition:none}
 .tab-label{font-size:11px;line-height:1.2;font-weight:500;white-space:nowrap}
-body:not(.tv) #tabs .home-chevron{display:none}
 body:not(.tv) #sidemenu{inset:auto 8px calc(var(--bottom-bar) + 8px);width:min(360px,calc(100% - 16px));max-height:calc(100vh - var(--bottom-bar) - 24px);
     padding:8px;border:1px solid var(--line);border-radius:var(--r-l);opacity:0;visibility:hidden;transform:translateY(8px);
     transition:transform var(--enter) var(--ease),opacity var(--enter)}
@@ -545,11 +537,13 @@ body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
 .option.way[aria-pressed=true]:after{grid-column:3}
 .tv #sidemenu:not(.open) .nav-entry:focus>.icon{outline:2px solid var(--focus);outline-offset:-4px;border-radius:var(--r-s);color:var(--focus)}
 
-.part-seasons,.torrent-seasons,.tile-options{display:grid;gap:2px}
+.part-seasons,.torrent-seasons{display:grid;gap:2px}
 .part-seasons .option,.episode-list .option,.torrent-seasons .option{margin-top:0;border-radius:0;border-bottom:1px solid var(--line);background:transparent}
 .part-seasons .option[aria-pressed=true],.episode-list .option[aria-current=true],.torrent-seasons .option[aria-pressed=true]{background:var(--accent-soft)}
 :is(.part-seasons,.episode-list,.torrent-seasons) .option:focus-visible,.tv :is(.part-seasons,.episode-list,.torrent-seasons) .option:focus{background:var(--focus)}
 .episode-progress{width:min(180px,100%);height:4px;accent-color:var(--text-2);margin-top:6px}
+.episode-progress::-webkit-progress-bar{background:var(--surface-3)}
+.episode-progress::-webkit-progress-value{background:var(--text-2)}
 .episode-finished .icon{width:16px;height:16px;vertical-align:middle;margin-right:4px}
 
 .cast-list{list-style:none;padding:4px 0;display:grid;grid-auto-flow:column;grid-auto-columns:110px;gap:14px;overflow:auto}
@@ -559,12 +553,11 @@ body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
 .cast-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .search-suggestions{margin:0 0 12px}
 .search-suggestions h3{margin:10px 0 4px;font-size:14px;color:var(--text-2)}
-.suggestion-row{display:flex;gap:8px;align-items:center}
-.suggestion-row .option{flex:1;min-width:0}
-.suggestion-row .danger{width:var(--control);height:var(--control);padding:0;flex:none}
 
 .offline-banner{padding:8px var(--space);text-align:center;background:var(--surface-2);color:var(--text);font-weight:600}
-.tv .cast-list{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}
+.tv .cast-list{grid-auto-flow:row;grid-template-columns:repeat(auto-fill,minmax(108px,142px))}
+.tv .cast-list li{border-radius:var(--r-s);min-width:0}
+.tv .cast-list li:focus{outline-offset:-2px}
 
 .cast-photo img[hidden]{display:none}
 
@@ -575,34 +568,37 @@ body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
 body:not(.tv) #tabs .nav-tab.icon-button{width:auto;background:none;border-radius:var(--r-m)}
 body:not(.tv) #tabs .nav-tab .icon{width:24px;height:24px}
 body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);outline:2px solid var(--focus)}
-/* Switches: orange when on, the knob slides. */
-.switch-track:after{transition:transform var(--fast) var(--ease),background var(--fast)}
-.switch-track{transition:background var(--fast)}
-.settings-switch input:checked+.switch-track{background:var(--accent)}
-.settings-switch input:checked+.switch-track:after{background:#fff}
 /* Recent searches: quiet rows with a small cross, not red blocks. */
 .suggestion-row{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
 .suggestion-row:last-of-type{border-bottom:0}
-.suggestion-row>.option{flex:1;min-height:48px;margin:0;padding:10px 4px;background:none}
-.suggestion-row>.icon-button{width:40px;height:40px}
+.suggestion-row>.option{flex:1;min-width:0;min-height:48px;margin:0;padding:10px 4px;background:none}
+.suggestion-row>.icon-button{width:var(--control);height:var(--control);flex:none}
 .suggestion-row>.icon-button .icon{width:18px;height:18px}
-/* Tile counts and sizes: one row of segments, not a tall list. */
-.tile-options{display:flex;flex-wrap:wrap;gap:8px}
-.tile-options>.option{flex:1 1 0;min-width:56px;min-height:44px;margin:0;padding:8px 10px;justify-items:center;grid-template-columns:1fr;text-align:center}
-.tile-options>.option:after{display:none}
-.tile-options>.option[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.segment-options{display:flex;flex-wrap:wrap;gap:6px}
+.segment-options>.option{flex:1 1 auto;width:auto;min-width:44px;min-height:var(--control);margin:0;padding:8px;justify-items:center;grid-template-columns:1fr;text-align:center}
+.segment-options>.option:after{display:none}
+.segment-options>.option[aria-pressed=true],.compact>.option:is([aria-pressed=true],[aria-current=true]){
+    outline:1px solid var(--text-2);outline-offset:-1px;background:var(--surface-3)
+}
+.segment-options>.option:focus-visible,.compact>.option:focus-visible,
+.tv :is(.segment-options,.compact)>.option:focus{background:var(--focus);color:#111;outline:2px solid var(--focus)}
+.cleanup-periods{margin:12px 0}
+.report-errors{margin:0 0 12px;padding:0;list-style:none}
+.report-errors li{padding:8px 0;border-bottom:1px solid var(--line)}
+.report-errors li:last-child{border:0}
+.source-options.season-confirmation{gap:10px}
 
-/* Seasons, and episodes without names: a compact grid. Current is orange, watched is dimmed with a full bar. */
+/* Seasons and unnamed episodes use a compact grid. */
 .part-seasons.compact,.episode-list.compact{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
 .compact>.option{position:relative;overflow:hidden;min-height:44px;margin:0;padding:8px 10px;grid-template-columns:1fr;justify-items:center;text-align:center}
 .compact>.option strong{font-size:14px}
 .compact>.option:after{display:none}
-.compact>.option[aria-pressed=true],.compact>.option[aria-current=true]{background:var(--accent);color:var(--on-accent)}
 .compact>.option.finished:not([aria-current=true]){color:var(--text-3)}
 .compact .episode-finished,.compact>.option>span{display:none}
 .compact .episode-progress{position:absolute;left:0;right:0;bottom:0;width:100%;height:3px;margin:0;border-radius:0}
 .tv .part-seasons.compact,.tv .episode-list.compact{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
 .part-seasons.compact>.option,.episode-list.compact>.option{background:var(--surface-2);border:0;border-radius:var(--r-s)}
-.part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true]{background:var(--accent);color:var(--on-accent)}
+.part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true]{background:var(--surface-3)}
+.tv :is(.part-seasons,.episode-list).compact>.option:focus,:is(.part-seasons,.episode-list).compact>.option:focus-visible{background:var(--focus);color:#111}
 .tv #sidemenu .nav-entry>.icon svg{width:26px;height:26px}
 .tv #sidemenu .menu-head .logo-mark{width:34px;height:34px}

@@ -190,6 +190,7 @@ function voiceResult(text){
 function recentQueries(){
     return readJson(localStorage.getItem(storeKey('recentSearches')),'[]');
 }
+let cachedSuggestions={value:'',items:[]};
 function searchSuggestions(panel,input){
     let timer=0, serial=0;
     function draw(rows=[],restore=false){
@@ -212,7 +213,7 @@ function searchSuggestions(panel,input){
         if(rows.length)panel.append(el('h3','','Подсказки TMDB'));
         for(const item of rows){
             const row=btn('',()=>{
-                input.value=item.title;searchDraft=item.title;openItem(item,item.url,row);
+                openItem(item,item.url,row);
             },'option');
             row.dataset.suggestion=item.url;
             row.append(el('strong','',item.title),el('span','',meta(item)));panel.append(row);
@@ -225,10 +226,13 @@ function searchSuggestions(panel,input){
         clearTimeout(timer);
         const current=++serial, value=input.value.trim();
         if(results && value===query){panel.hidden=true;panel.replaceChildren();return;}
+        if(cachedSuggestions.value===value){draw(cachedSuggestions.items);return;}
         draw();
         if(value.length<2 || value.length>100 || /:\/\//.test(value) || !tmdbAvailable())return;
         timer=setTimeout(()=>request('tmdbSearch',{query:value}).then(data=>{
-            if(current===serial && panel.isConnected && (!results || value!==query))draw(data.items || []);
+            if(current===serial && panel.isConnected && (!results || value!==query)){
+                cachedSuggestions={value,items:data.items || []};draw(cachedSuggestions.items);
+            }
         }).catch(()=>{}),250);
     };
 }
@@ -260,6 +264,17 @@ function showSearch() {
     remoteInput(queryInput);
     const suggestions=el('section','search-suggestions');
     suggestions.setAttribute('aria-label','Подсказки поиска');
+    queryInput.addEventListener('keydown',event=>{
+        const first=suggestions.querySelector('button');
+        if(mode==='tv' && queryInput.readOnly && event.key==='ArrowDown' && first && !suggestions.hidden){
+            event.preventDefault();event.stopPropagation();focus(first);
+        }
+    });
+    suggestions.addEventListener('keydown',event=>{
+        if(mode==='tv' && event.key==='ArrowUp' && event.target===suggestions.querySelector('button')){
+            event.preventDefault();event.stopPropagation();focus(queryInput);
+        }
+    });
     const updateSuggestions=searchSuggestions(suggestions,queryInput);
     queryInput.oninput=()=>{searchDraft=queryInput.value;updateSuggestions();};
     const form=el('form','search-form');
@@ -274,6 +289,7 @@ function showSearch() {
     function updateToggle(){
         const count=filterCount();
         toggle.lastChild.textContent='Фильтры'+(count?' · '+count:'');
+        toggle.setAttribute('aria-label',count?'Фильтры, выбрано '+count:'Фильтры');
         toggle.setAttribute('aria-expanded',String(filtersOpen));panel.hidden=!filtersOpen;
     }
     for(const {key,label,choices} of fields){
