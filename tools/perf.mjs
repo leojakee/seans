@@ -1,6 +1,9 @@
-// node tools/perf.mjs [метка] [--startup] — кадры WebView через CDP.
+// node tools/perf.mjs [метка] [--startup|--startup-only] [--repeat=3] — кадры WebView через CDP.
 const args = process.argv.slice(2);
 const label = args.find(arg => !arg.startsWith('--')) || 'run';
+const startupOnly = args.includes('--startup-only');
+const repeat = Number(args.find(arg => arg.startsWith('--repeat='))?.slice(9) || 1);
+if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) throw new Error('Use --repeat=1..10');
 const list = await (await fetch(new URL('/json', process.env.SEANS_CDP || 'http://127.0.0.1:9222'))).json();
 const page = list.find(p => p.type === 'page' && p.url.includes('appassets')) || list[0];
 const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -19,13 +22,14 @@ const run = async expression => {
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-if (args.includes('--startup')) {
+if (startupOnly || args.includes('--startup')) {
   await call('Page.enable', {});
   const probe = `(() => {
     const frames = [], tasks = [];
-    let last = performance.now();
+    let firstFrame = null, last = null;
     function frame(now) {
-      frames.push(+(now - last).toFixed(1));
+      if (last === null) firstFrame = +now.toFixed(1);
+      else frames.push(+(now - last).toFixed(1));
       last = now;
       if (now < 3000) requestAnimationFrame(frame);
     }
@@ -33,15 +37,18 @@ if (args.includes('--startup')) {
     new PerformanceObserver(list => tasks.push(...list.getEntries().map(e => [Math.round(e.startTime), e.duration])))
       .observe({type: 'longtask', buffered: true});
     window.startupPerf = () => ({
-      frames: frames.length, firstFrame: frames[0], worst: Math.max(...frames), worstAfterFirst: Math.max(...frames.slice(1)),
+      frames: frames.length, firstFrame, worstFrame: frames.length ? Math.max(...frames) : null,
+      p95: frames.slice().sort((a, b) => a - b)[Math.ceil(frames.length * .95) - 1] ?? null,
       over20: frames.filter(ms => ms > 20).length, tasks: tasks.filter(([start]) => start < 3000),
       cards: document.querySelectorAll('.grid .card').length,
     });
   })()`;
   const {identifier} = await call('Page.addScriptToEvaluateOnNewDocument', {source: probe});
-  await call('Page.reload', {});
-  await sleep(3800);
-  console.log(label, 'startup', JSON.stringify(await run('startupPerf()')));
+  for (let i = 1; i <= repeat; i++) {
+    await call('Page.reload', {});
+    await sleep(3800);
+    console.log(label, 'startup', i, JSON.stringify(await run('startupPerf()')));
+  }
   await call('Page.removeScriptToEvaluateOnNewDocument', {identifier});
 }
 const measure = (action, ms = 1500) => `new Promise(done=>{const t=[];let last=performance.now();const end=last+${ms};
@@ -57,10 +64,12 @@ const steps = [
   ['settings', "openSection('settings')"],
   ['dialog', "tilesDialog()"],
 ];
-for (const [name, action, prepare] of steps) {
-  if (prepare) { await run(prepare); await sleep(400); }
-  console.log(label, name, JSON.stringify(await run(measure(action))));
-  await sleep(600);
+if (!startupOnly) {
+  for (const [name, action, prepare] of steps) {
+    if (prepare) { await run(prepare); await sleep(400); }
+    console.log(label, name, JSON.stringify(await run(measure(action))));
+    await sleep(600);
+  }
+  await run('closeDialog()');
 }
-await run('closeDialog()');
 ws.close();

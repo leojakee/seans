@@ -7,7 +7,8 @@ const { test } = require('node:test');
 function load(file, name, next, context = {}) {
     const source = readFileSync(join(__dirname, '../app/src/main/assets', file), 'utf8');
     const start = source.indexOf('function ' + name + '(');
-    const end = source.indexOf('function ' + next + '(', start + 1);
+    const boundary = source.indexOf('function ' + next + '(', start + 1);
+    const end = boundary < 0 ? -1 : source.lastIndexOf('\n', boundary);
     assert.ok(start >= 0 && end > start, name);
     return vm.runInNewContext(source.slice(start, end) + '\n' + name, context);
 }
@@ -81,4 +82,41 @@ test('plural uses the Russian forms for teens and compound numbers', () => {
     const plural=load('cinema.js','plural','showDownloads');
     assert.deepEqual([0,1,2,4,5,11,14,20,21,22,25,111].map(n=>plural(n,'one','few','many')),
         ['many','one','few','few','many','many','many','many','one','few','many','many']);
+});
+
+test('home shelf builds beyond the viewport in later frames and stops on navigation', async () => {
+    const frames = [], batches = [];
+    const host = {isConnected:true};
+    const create = load('cinema.js','shelfGrid','getDetail',{
+        posterGrid:items=>{batches.push(items);return host;},
+        updatePosterGrid:(target,items)=>{assert.equal(target,host);batches.push(items);},
+        afterFrame:()=>new Promise(resolve=>frames.push(resolve))
+    });
+    assert.equal(create(Array.from({length:20},(_,i)=>i)),host);
+    assert.deepEqual(batches.map(items=>items.length),[8]);
+    frames.shift()();
+    await new Promise(setImmediate);
+    assert.deepEqual(batches.map(items=>items.length),[8,16]);
+    host.isConnected=false;
+    frames.shift()();
+    await host.ready;
+    assert.deepEqual(batches.map(items=>items.length),[8,16]);
+});
+
+test('a launch target stays pending until the first-run mode has been selected', () => {
+    let reads = 0;
+    const opened = [];
+    const globals = {
+        dialog:'first',
+        Cinema:{takeLaunch:()=>{reads++;return '{"section":"downloads"}';}},
+        readJson:JSON.parse,closeMenu:()=>{},closeDialog:()=>{},
+        openSection:section=>opened.push(section),
+    };
+    const launch = load('cinema.js','openLaunch','showContinue',globals);
+    launch();
+    assert.equal(reads,0);
+    globals.dialog='';
+    launch();
+    assert.equal(reads,1);
+    assert.deepEqual(opened,['downloads']);
 });

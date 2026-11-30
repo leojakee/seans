@@ -141,7 +141,7 @@ function showSettings() {
             setting('Открытие торрентов',()=>playbackDefaultDialog('torrent'),playbackDefaultLabel('torrent')),
             settingSwitch('Всегда максимальное качество',Cinema.maximumQuality(),value=>Cinema.setMaximumQuality(value)),
             settingSwitch('Уведомления о новых сериях',Cinema.episodeAlerts(),value=>Cinema.setEpisodeAlerts(value)),
-            ...(Cinema.tmdbEnabled()?[settingSwitch('Жанры на главной',genreShelvesEnabled(),
+            ...(tmdbAvailable()?[settingSwitch('Жанры на главной',genreShelvesEnabled(),
                 value=>localStorage.setItem('genreShelves',String(value)))]:[])),
         settingGroup('Источники',
             setting('Источники поиска',manageSearchSites,searchSites().length),
@@ -157,7 +157,7 @@ function showSettings() {
             if(Cinema.betaUpdates()===value)caption.textContent=available();
         })));
     root.replaceChildren(page);
-    if(Cinema.tmdbEnabled()){
+    if(tmdbAvailable()){
         const credits=el('section','credits');
         const logo=img('https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg');
         logo.width=86;logo.alt='TMDB';
@@ -207,7 +207,7 @@ function downloadCleanupSettings(){
 }
 function catalogSettings(){
     beginDialog('catalog-settings','Основной каталог');
-    modal.append(el('p','note',Cinema.tmdbEnabled()?'Резервный каталог для полки «Новое».':
+    modal.append(el('p','note',tmdbAvailable()?'Резервный каталог для полки «Новое».':
         'Сайт, из которого заполняется полка «Новое в каталоге». Поиск использует все включённые источники.'));
     const input=el('input','address');input.type='url';input.setAttribute('aria-label','Адрес зеркала');input.value=mirror;remoteInput(input);
     const info=el('p','note');info.setAttribute('role','status');

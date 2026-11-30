@@ -133,7 +133,7 @@ function feedShelf(category,title,excluded=new Set()){
     const host=posterGrid([],initialSlots);
     const block=shelf(title,host,category);
     const visible=new Map();
-    let scheduled=false;
+    let scheduled=false, shown=initialSlots;
     function schedule(){
         if(scheduled)return;
         scheduled=true;
@@ -150,9 +150,10 @@ function feedShelf(category,title,excluded=new Set()){
         }
         const loading=feedBusy(feed) || feed.sites.some(s=>!s.started && !s.done);
         const entries=feedEntries([...visible.values()]).map(entry=>({...entry,meta:meta(entry.item)}));
-        updatePosterGrid(host,entries,loading?Math.max(0,initialSlots-visible.size):0);
+        updatePosterGrid(host,entries.slice(0,shown),loading?Math.max(0,initialSlots-visible.size):0);
         block.hidden=!visible.size && !loading;
         settleFocus();
+        if(entries.length>shown){shown+=initialSlots;schedule();}
     }
     feed.listeners.add(schedule);
     if(!feed.sites.some(s=>s.started)){
