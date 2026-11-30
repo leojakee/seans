@@ -15,7 +15,10 @@ const code = fn => '(' + fn.toString() + ')()';
 
 async function shot(name, condition) {
   if (condition) await cdp.until(condition);
-  await run("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
+  await run(`new Promise(done=>{
+    const timeout=setTimeout(done,1500);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(timeout);done();}));
+  })`);
   await sleep(500);
   const unnamed = await run(code(() => [...document.querySelectorAll('button')].filter(button =>
     button.getClientRects().length && !button.closest('[inert],#sidemenu:not(.open)') &&
@@ -30,7 +33,10 @@ function key(code) { adb('shell', 'input', 'keyevent', code); }
 
 try {
   await cdp.until("typeof openSection==='function'");
-  await run("typeof initialProfile==='undefined'?Promise.resolve():initialProfile");
+  await run(`typeof initialProfile==='undefined'?Promise.resolve():new Promise(done=>{
+    const timeout=setTimeout(done,2000);
+    initialProfile.finally(()=>{clearTimeout(timeout);done();});
+  })`);
   await run(code(() => {
     const year = new Date().getFullYear();
     const item = {url:'https://fixture.invalid/series',title:'Северный свет',kind:'Сериал',year,score:'8.2',
