@@ -13,7 +13,7 @@ if (catalogUrl && !(catalogUrl ==~ /https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-
     throw new GradleException('SEANS_CATALOG_URL must be an HTTPS base URL')
 }
 
-def appVersion = '2.2-beta.12'
+def appVersion = '2.2-beta.13'
 def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
 def section = journal.indexOf('## ' + appVersion)
 if (section < 0) throw new GradleException("Missing changelog for " + appVersion)
@@ -33,7 +33,7 @@ android {
         testInstrumentationRunner 'app.seans.cinema.UpgradeProbe'
         minSdk 26
         targetSdk 35
-        versionCode 34
+        versionCode 35
         versionName appVersion
         resValue 'string', 'version_highlights', highlights.join('|')
     }
