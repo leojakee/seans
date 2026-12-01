@@ -171,6 +171,8 @@ public final class OfflineDownload extends Worker {
                 update(context, id, job -> job.put("pause", true));
                 if (work != null && work.getState() == WorkInfo.State.ENQUEUED)
                     WorkManager.getInstance(context).cancelWorkById(work.getId()).getResult().get(5, TimeUnit.SECONDS);
+                JSONObject paused=find(jobs(context),id);
+                if(paused!=null && !video(context,paused).isFile())notifyTransfer(context,id,paused,true);
                 break;
             }
             case "resume": {
@@ -475,6 +477,26 @@ public final class OfflineDownload extends Worker {
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL,"Загрузки",NotificationManager.IMPORTANCE_DEFAULT));
     }
 
+    private static PendingIntent control(Context context,String id,String action){
+        Intent intent=new Intent(context,DownloadAction.class).setAction(action)
+                .setData(new android.net.Uri.Builder().scheme("seans").authority("download").appendPath(id).build()).putExtra("id",id);
+        return PendingIntent.getBroadcast(context,0,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    private static void notifyTransfer(Context context,String id,JSONObject job,boolean paused){
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        if(manager==null || !manager.areNotificationsEnabled())return;
+        ensureChannel(manager);
+        Notification.Builder builder=new Notification.Builder(context,CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download).setOnlyAlertOnce(true)
+                .setContentTitle(job.optString("title")).setContentText(paused?"Загрузка на паузе":"Идёт загрузка")
+                .setContentIntent(PendingIntent.getActivity(context,0,new Intent(context,MainActivity.class).setAction(OPEN_DOWNLOADS),PendingIntent.FLAG_IMMUTABLE))
+                .setOngoing(!paused)
+                .addAction(0,paused?"Продолжить":"Пауза",control(context,id,paused?"resume":"pause"))
+                .addAction(0,"Отмена",control(context,id,"delete"));
+        try{manager.notify(id.hashCode(),builder.build());}catch(SecurityException ignored){}
+    }
+
     private static void notifyReady(Context context, String id, String title) {
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         if (notifications == null || !notifications.areNotificationsEnabled()) return;
@@ -498,12 +520,22 @@ public final class OfflineDownload extends Worker {
         if (id == null) id = "legacy"; // A task queued by the single-slot version before the update.
         JSONObject job = find(jobs(context), id);
         if (isStopped() || job == null) return Result.success();
+        String action=getInputData().getString("notificationAction");
+        if(action!=null){
+            if(job.optBoolean("deleting") || video(context,job).isFile())return Result.success();
+            try{
+                if("resume".equals(action) && job.optBoolean("pause") && active(context,id)!=null)return Result.retry();
+                command(context,new JSONObject().put("action",action).put("id",id));
+                return Result.success();
+            }catch(Exception e){ErrorJournal.add(context,"download",e.getClass().getSimpleName());return Result.failure();}
+        }
         if (getInputData().getBoolean("delete",false)) return finishDeletion(context,id,job);
         if (getInputData().getBoolean("thumbnail",false)) {
             if(!job.optBoolean("deleting")) captureThumbnail(context,id,job);
             return Result.success();
         }
         if (job.optBoolean("pause")) return Result.success();
+        notifyTransfer(context,id,job,false);
         String jobId = id;
         try {
             HttpTransfer.Checkpoint result = new HttpDownloadFile(folder(context, job).toPath())
@@ -518,6 +550,7 @@ public final class OfflineDownload extends Worker {
         } catch (HttpTransfer.RestartRequired e) {
             ErrorJournal.add(context,"download",e.getClass().getSimpleName());
             if (!isStopped()) try { update(context, jobId, j -> j.put("error", e.getMessage()).put("restartRequired", true)); } catch (IOException ignored) { }
+            context.getSystemService(NotificationManager.class).cancel(jobId.hashCode());
             return Result.failure();
         } catch (HttpDownloadFile.Busy e) {
             return Result.retry();
@@ -528,6 +561,7 @@ public final class OfflineDownload extends Worker {
                 update(context,jobId,j -> j.put("noSpace",noSpace)
                         .put("error",noSpace ? "Недостаточно места для загрузки." : String.valueOf(e.getMessage())));
             } catch (IOException ignored) { }
+            context.getSystemService(NotificationManager.class).cancel(jobId.hashCode());
             return Result.failure();
         }
     }
