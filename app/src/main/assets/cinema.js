@@ -528,11 +528,12 @@ function detailSkeleton(){
 function cacheHome(data){
     try{localStorage.setItem('homeCache',JSON.stringify({root:data.root,items:data.items.slice(0,40),categories:data.categories||{},next:data.next||''}));}catch(_){}
 }
+let cacheGeneration=0;
 async function refreshHome(){
-    const site=mirror;
+    const generation=cacheGeneration, site=mirror;
     try{
         const data=await catalogPage(site);
-        if(site!==mirror)return;
+        if(site!==mirror || generation!==cacheGeneration)return;
         acceptCatalog(data);home=data;cacheHome(data);
     }catch(_){} // The saved catalogue stays on screen; the next start tries again.
 }

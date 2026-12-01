@@ -195,6 +195,33 @@ function settingSwitch(label,checked,change){
     row.lastChild.setAttribute('aria-hidden','true');
     return row;
 }
+async function cacheDialog(){
+    beginDialog('cache','Очистить кэш');
+    const status=el('p','note','Считаю размер…');
+    modal.append(status);
+    async function measure(){
+        const data=await request('cacheSize',{});
+        const bytes=data.bytes+new Blob([localStorage.getItem('homeCache') || '']).size;
+        return new Intl.NumberFormat('ru',{maximumFractionDigits:1}).format(bytes/1024)+' КБ';
+    }
+    try{
+        const size=await measure();
+        if(!status.isConnected)return;
+        status.textContent='Картинки и сохранённый каталог занимают '+size+'.';
+        const clear=btn('Очистить',async()=>{
+            clear.disabled=true;
+            try{
+                await request('clearCache',{});
+                cacheGeneration++;
+                localStorage.removeItem('homeCache');
+                home=null;feeds.clear();detailCache.clear();catalogPages.clear();movieMetadata.clear();
+                status.textContent='Кэш очищен. Занято '+await measure()+'.';
+                if(status.isConnected){clear.remove();const done=btn('Готово',closeDialog);modal.append(done);focus(done);}
+            }catch(_){status.textContent='Не удалось очистить кэш.';clear.disabled=false;}
+        },'danger');
+        modal.append(clear);focus(clear);
+    }catch(_){if(status.isConnected)status.textContent='Не удалось определить размер кэша.';}
+}
 function showSettings() {
     const page=el('section','settings-page');
     const available=()=>updateInfo?.newer?'есть '+updateInfo.latest:'';
@@ -216,6 +243,7 @@ function showSettings() {
             setting('ПоискКино',metadataSettings,Cinema.metadataEnabled()?'Подключён':'Подключить')),
         settingGroup('Загрузки',setting('Автоочистка досмотренных загрузок',downloadCleanupSettings,
             downloadCleanupLabel(Cinema.downloadCleanupDays()))),
+        settingGroup('Хранилище',setting('Очистить кэш',cacheDialog)),
         settingGroup('Поддержка',setting('Отправить отчёт',errorReport)),
         settingGroup('Обновления',updates,settingSwitch('Бета-версии',Cinema.betaUpdates(),async value=>{
             Cinema.setBetaUpdates(value);updateInfo=null;

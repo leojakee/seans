@@ -217,6 +217,14 @@ public class MainActivity extends Activity {
         setRequestedOrientation(tv ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
 
+    private static long cacheBytes(File entry) {
+        if (entry.isFile()) return entry.length();
+        File[] children = entry.listFiles();
+        long bytes = 0;
+        if (children != null) for (File child : children) bytes += cacheBytes(child);
+        return bytes;
+    }
+
     final class Bridge {
         @JavascriptInterface public int downloadCleanupDays() { return OfflineDownload.cleanupDays(MainActivity.this); }
         @JavascriptInterface public void setDownloadCleanupDays(int days) {
@@ -482,6 +490,18 @@ public class MainActivity extends Activity {
                     }
                     else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
+                    else if (method.equals("cacheSize")) {
+                        result = new JSONObject().put("bytes", cacheBytes(new File(getCacheDir(), "WebView"))
+                                + cacheBytes(new File(getDir("webview", MODE_PRIVATE), "Default/Cache")));
+                    } else if (method.equals("clearCache")) {
+                        java.util.concurrent.FutureTask<Void> clear = new java.util.concurrent.FutureTask<>(() -> {
+                            web.clearCache(true);
+                            return null;
+                        });
+                        runOnUiThread(clear);
+                        clear.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                        result = new JSONObject();
+                    }
                     else if (method.equals("downloadSize")) result = new JSONObject()
                             .put("bytes",HttpTransfer.estimateSize(java.net.URI.create(a.getString("url"))));
                     else if (method.equals("offlineDownload")) {
