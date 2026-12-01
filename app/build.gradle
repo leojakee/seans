@@ -13,13 +13,6 @@ if (catalogUrl && !(catalogUrl ==~ /https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-
     throw new GradleException('SEANS_CATALOG_URL must be an HTTPS base URL')
 }
 
-def appVersion = '2.2-beta.13'
-def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
-def section = journal.indexOf('## ' + appVersion)
-if (section < 0) throw new GradleException("Missing changelog for " + appVersion)
-def highlights = journal.drop(section + 1).takeWhile { !it.startsWith('#') }
-        .findAll { it.startsWith('- ') }.take(5).collect { it.substring(2) }
-
 android {
     namespace 'app.seans.cinema'
     compileSdk 35
@@ -34,7 +27,12 @@ android {
         minSdk 26
         targetSdk 35
         versionCode 35
-        versionName appVersion
+        versionName '2.2-beta.13'
+        def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
+        def section = journal.indexOf('## ' + versionName)
+        if (section < 0) throw new GradleException("Missing changelog for " + versionName)
+        def highlights = journal.drop(section + 1).takeWhile { !it.startsWith('#') }
+                .findAll { it.startsWith('- ') }.take(5).collect { it.substring(2) }
         resValue 'string', 'version_highlights', highlights.join('|')
     }
     signingConfigs {

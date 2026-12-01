@@ -232,7 +232,7 @@ function openSection(id){
 function navigate(name,animate=true) {
     if(name==='settings' && tab!=='settings')settingsReturn={tab,category};
     setTab(name,animate);
-    const token=version;
+    let token=version;
     function failed(error){
         Cinema.logUiError('render'+name,error?.name || 'Error');
         if(token!==version || tab!==name)return;
@@ -241,6 +241,7 @@ function navigate(name,animate=true) {
     }
     try{
         const pending=renderSection(name);
+        token=version;
         if(pending && typeof pending.then==='function')return pending.catch(failed);
         return pending;
     }catch(error){failed(error);}
@@ -248,8 +249,9 @@ function navigate(name,animate=true) {
 function renderSection(name){
     if(name==='home')return showHome();
     if(name==='search'){
-        showSearch();
+        const rendered=showSearch();
         if(refreshSearchOnReturn){refreshSearchOnReturn=false;startSearch(query);}
+        return rendered;
     }
     else if(name==='continue')showContinue();
     else if(name==='downloads')return showDownloads();
@@ -1711,7 +1713,7 @@ function closeDialog(){
         n.removeAttribute('aria-hidden');
     }
     focus(priorFocus?.isConnected && !priorFocus.closest('#sidemenu') && priorFocus!==document.body?priorFocus:entry());priorFocus=null;
-    queueMicrotask(showUpdateHighlights);
+    if(highlightsPending)queueMicrotask(showUpdateHighlights);
 }
 function applyMode(value) {
     mode=value;localStorage.setItem('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');
@@ -1861,8 +1863,10 @@ document.addEventListener('keydown',e=>{
     if((e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') && !e.target.readOnly && e.target.type!=='checkbox' && ['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();moveFocus(e.key);
 });
+let highlightsPending=true;
 function showUpdateHighlights(){
-    if(dialog || document.hidden)return;
+    if(!highlightsPending || dialog || document.hidden)return;
+    highlightsPending=false;
     const info=readJson(Cinema.updateHighlights(),'null');
     if(!info?.text)return;
     beginDialog('highlights','Что нового в '+info.version);

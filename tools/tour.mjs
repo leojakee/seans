@@ -102,6 +102,15 @@ try {
   }));
   await run("applyMode("+JSON.stringify(mode)+");navigate('home')");
   await shot('home', "document.querySelectorAll('.card').length>3");
+  if(await run("typeof renderSection==='function'")){
+    for(const [section,fn] of [['library','showLibrary'],['downloads','showDownloads'],['search','showSearch']]){
+      await run(`window.tourRender=window[${JSON.stringify(fn)}];window[${JSON.stringify(fn)}]=()=>{throw new Error('tour')};navigate(${JSON.stringify(section)})`);
+      await cdp.until("root.querySelector('[role=alert] button')===document.activeElement");
+      await run(`window[${JSON.stringify(fn)}]=window.tourRender;document.activeElement.click()`);
+      await cdp.until("!root.querySelector('[role=alert]')");
+    }
+    await run("navigate('home')");
+  }
   await run("editSearchSite()");
   await shot('add-site',"dialog==='edit-search-site' && modal.querySelector('input')");
   await run("closeDialog()");
