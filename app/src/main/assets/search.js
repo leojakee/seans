@@ -343,34 +343,37 @@ function showSearch() {
     const toggle=ibtn('quality','Фильтры',()=>{filtersOpen=!filtersOpen;updateToggle();},'chip');
     toggle.id='search-filter-toggle';toggle.setAttribute('aria-controls',panel.id);
     function updateToggle(){
+        if(filtersOpen && !panel.childElementCount)buildFilterPanel();
         const count=filterCount();
         toggle.lastChild.textContent='Фильтры'+(count?' · '+count:'');
         toggle.setAttribute('aria-label',count?'Фильтры, выбрано '+count:'Фильтры');
         toggle.setAttribute('aria-expanded',String(filtersOpen));panel.hidden=!filtersOpen;
     }
-    for(const {key,label,choices} of fields){
-        const field=el('label','filter-field');
-        const control=el(choices?'select':'input');control.dataset.filter=key;
-        if(choices){
-            for(const [value,text] of choices){
-                const option=el('option','',text);option.value=value;control.append(option);
+    function buildFilterPanel(){
+        for(const {key,label,choices} of fields){
+            const field=el('label','filter-field');
+            const control=el(choices?'select':'input');control.dataset.filter=key;
+            if(choices){
+                for(const [value,text] of choices){
+                    const option=el('option','',text);option.value=value;control.append(option);
+                }
+            }else{
+                control.inputMode='numeric';control.maxLength=4;control.placeholder='Любой';remoteInput(control);
             }
-        }else{
-            control.inputMode='numeric';control.maxLength=4;control.placeholder='Любой';remoteInput(control);
+            control.value=searchFilters[key];
+            control[choices?'onchange':'oninput']=()=>{
+                searchFilters[key]=control.value.trim();updateToggle();
+                if(key==='kind')for(const chip of root.querySelectorAll('.search-quick button'))
+                    chip.setAttribute('aria-pressed',String(chip.dataset.kind===control.value));
+                if(key==='site' && results)startSearch(query);else renderSearchResults();
+            };
+            field.append(el('span','',label),control);panel.append(field);
         }
-        control.value=searchFilters[key];
-        control[choices?'onchange':'oninput']=()=>{
-            searchFilters[key]=control.value.trim();updateToggle();
-            if(key==='kind')for(const chip of root.querySelectorAll('.search-quick button'))
-                chip.setAttribute('aria-pressed',String(chip.dataset.kind===control.value));
-            if(key==='site' && results)startSearch(query);else renderSearchResults();
-        };
-        field.append(el('span','',label),control);panel.append(field);
+        panel.append(btn('Сбросить фильтры',()=>{
+            const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
+            showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
+        },'subtle'));
     }
-    panel.append(btn('Сбросить фильтры',()=>{
-        const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
-        showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
-    },'subtle'));
     updateToggle();
     const out=el('section');out.id='search-results';
     root.append(form,suggestions,toggle,panel);updateSuggestions();

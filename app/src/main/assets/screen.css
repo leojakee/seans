@@ -618,3 +618,5 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 
 .tv .release-controls .chip:focus,.tv .search-quick .chip:focus,.tv .release-controls select:focus,.tv .filter-field select:focus {background:var(--focus);color:#111;outline:2px solid var(--focus);outline-offset:2px}
 .release-tags .release-tag {background:var(--surface-3)}
+
+.tv .address:focus {outline:2px solid var(--focus);outline-offset:2px}
