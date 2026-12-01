@@ -1711,6 +1711,7 @@ function closeDialog(){
         n.removeAttribute('aria-hidden');
     }
     focus(priorFocus?.isConnected && !priorFocus.closest('#sidemenu') && priorFocus!==document.body?priorFocus:entry());priorFocus=null;
+    queueMicrotask(showUpdateHighlights);
 }
 function applyMode(value) {
     mode=value;localStorage.setItem('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');
@@ -1860,9 +1861,21 @@ document.addEventListener('keydown',e=>{
     if((e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') && !e.target.readOnly && e.target.type!=='checkbox' && ['ArrowLeft','ArrowRight'].includes(e.key))return;
     e.preventDefault();moveFocus(e.key);
 });
+function showUpdateHighlights(){
+    if(dialog || document.hidden)return;
+    const info=readJson(Cinema.updateHighlights(),'null');
+    if(!info?.text)return;
+    beginDialog('highlights','Что нового в '+info.version);
+    const list=el('ul','note');
+    for(const text of info.text.split('|'))list.append(el('li','',text));
+    const done=btn('Готово',closeDialog,'primary');
+    modal.append(list,done);focus(done);
+    Cinema.markHighlightsSeen(info.version);
+}
 initialProfile=afterFrame().then(loadInitialProfile);
 if(mode==='tv'||mode==='mobile'){applyMode(mode);navigate('home',false);if(mode==='tv')focus(entry());}
 else {drawChrome();modePicker(true);}
+initialProfile.then(afterFrame).then(showUpdateHighlights);
 setTimeout(()=>checkUpdate().then(info=>{
     if(info.newer && tab==='home' && category==='Все' && !currentItem && !dialog && !root.querySelector('.update-banner')){
         const banner=updateBanner();if(banner)root.prepend(banner);

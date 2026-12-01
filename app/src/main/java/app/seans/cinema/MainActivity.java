@@ -226,6 +226,18 @@ public class MainActivity extends Activity {
     }
 
     final class Bridge {
+        @JavascriptInterface public String updateHighlights() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                if (info.firstInstallTime == info.lastUpdateTime || info.versionName.equals(
+                        getPreferences(0).getString("seenHighlights", ""))) return "";
+                return new JSONObject().put("version", info.versionName)
+                        .put("text", getString(R.string.version_highlights)).toString();
+            } catch (Exception ignored) { return ""; }
+        }
+        @JavascriptInterface public void markHighlightsSeen(String version) {
+            getPreferences(0).edit().putString("seenHighlights", version).apply();
+        }
         @JavascriptInterface public int downloadCleanupDays() { return OfflineDownload.cleanupDays(MainActivity.this); }
         @JavascriptInterface public void setDownloadCleanupDays(int days) {
             OfflineDownload.configureCleanup(MainActivity.this,Math.max(0,Math.min(365,days)));
