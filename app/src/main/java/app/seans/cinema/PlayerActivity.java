@@ -83,6 +83,7 @@ public class PlayerActivity extends Activity {
     private ImageView cursor;
     private String stream = "", mime = "";
     private Map<String,String> headers = new HashMap<>();
+    private boolean resumeChosen;
     private long seek;
     private final Runnable save = new Runnable() {
         public void run() { record(); if (player != null) ui.postDelayed(this,5000); }
@@ -108,7 +109,20 @@ public class PlayerActivity extends Activity {
         screen = new FrameLayout(this);
         screen.setBackgroundColor(PlayerDesign.BACKGROUND);
         setContentView(screen);
-        resolve();
+        if(seek>0 && state==null && !"channel".equals(item.optString("kind"))){
+            PlayerDesign.Panel choice=design.beginDialog("Продолжить просмотр?");
+            String time=android.text.format.DateUtils.formatElapsedTime(seek/1000);
+            choice.options(Arrays.asList("Продолжить с "+time,"С начала"),0,index->{
+                resumeChosen=true;choice.dismiss();
+                if(index==1){
+                    seek=0;
+                    History.save(this,item,detail.optString("page"),detail.optString("title"),0,0,false);
+                }
+                resolve();
+            });
+            choice.setOnDismissListener(d->{if(!resumeChosen)finish();});
+            choice.show();
+        }else resolve();
     }
     private int dp(int value) { return Math.round(getResources().getDisplayMetrics().density * value); }
     private void toolbar(boolean showStatus) {
