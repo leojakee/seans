@@ -21,7 +21,16 @@ public final class UpgradeProbe extends Instrumentation {
                 c.getSharedPreferences("settings",0).edit().putString("profile","p123").commit();
                 c.getSharedPreferences("library-p123",0).edit().putString("history","[{\"item\":"+item+
                     ",\"page\":\"https://legacy.example/film\",\"title\":\"Legacy film\",\"position\":43210,\"duration\":98765,\"finished\":false}]").commit();
-                if(fixture.equals("2.1"))c.getSharedPreferences("offline-video",0).edit().clear()
+                if(fixture.equals("2.1")){
+                    org.json.JSONArray jobs=new org.json.JSONArray();
+                    for(int i=1;i<=2;i++){
+                        String id=String.format(java.util.Locale.ROOT,"%016x",i);
+                        jobs.put(new org.json.JSONObject().put("id",id).put("folder",id).put("pause",true)
+                            .put("url","https://legacy.example/"+i+".mp4").put("title",i==1?"First download":"Second download"));
+                    }
+                    c.getSharedPreferences("offline-video",0).edit().clear().putString("jobs",jobs.toString()).commit();
+                }
+                if(fixture.equals("single"))c.getSharedPreferences("offline-video",0).edit().clear()
                     .putString("title","Legacy download").putString("url","https://legacy.example/file.mp4").putBoolean("pause",true).commit();
             }
             runOnMainSync(()->WebView.setWebContentsDebuggingEnabled(true));

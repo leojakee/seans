@@ -5,13 +5,13 @@ import {test} from 'node:test';
 
 test('2.0.x and 2.1 data survive startup in the release WebView',{skip:!process.env.SEANS_UPGRADE_TEST},async()=>{
     assert.match(adb('shell','getprop','ro.kernel.qemu').toString().trim(),/^1$/);
-    for(const format of ['2.0','2.1']){
+    for(const format of ['2.0','single','2.1']){
         adb('shell','am','force-stop',appId);
         adb('shell','am','instrument','-e','fixture',format,
             appId+'.test/app.seans.cinema.UpgradeProbe');
         const c=await webView();
         try{
-            await c.until("typeof activeProfile==='function' && activeProfile()==='p123' && favorites[0]?.title==='Legacy film'");
+            await c.until("performance.getEntriesByType('navigation')[0]?.type==='reload' && typeof activeProfile==='function' && activeProfile()==='p123' && favorites[0]?.title==='Legacy film'");
             const state=await c.evaluate(`(async()=>{await initialProfile;return {
                 favorites,viewings,profiles:profiles(),active:activeProfile(),sites:knownSites(),mode,
                 disabled:JSON.parse(localStorage.disabledSites),jobs:(await request('offlineDownload',{action:'list'})).jobs
@@ -21,7 +21,8 @@ test('2.0.x and 2.1 data survive startup in the release WebView',{skip:!process.
             assert.ok(state.profiles.some(p=>p.id==='p123' && p.name==='Legacy'));
             assert.ok(state.sites.includes('https://legacy.example'));assert.deepEqual(state.disabled,['https://legacy.example']);
             assert.equal(state.mode,'mobile');
-            if(format==='2.1')assert.ok(state.jobs.some(job=>job.title==='Legacy download' && job.id==='legacy'));
+            if(format==='2.1')assert.deepEqual(state.jobs.map(j=>j.title),['First download','Second download']);
+            if(format==='single')assert.ok(state.jobs.some(job=>job.title==='Legacy download' && job.id==='legacy'));
         }finally{c.close();}
     }
 });
