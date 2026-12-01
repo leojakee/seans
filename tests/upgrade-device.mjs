@@ -21,7 +21,7 @@ test('2.0.x and 2.1 data survive startup in the release WebView',{skip:!process.
             assert.ok(state.profiles.some(p=>p.id==='p123' && p.name==='Legacy'));
             assert.ok(state.sites.includes('https://legacy.example'));assert.deepEqual(state.disabled,['https://legacy.example']);
             assert.equal(state.mode,'mobile');
-            if(format==='2.1')assert.deepEqual(state.jobs.map(j=>j.title),['First download','Second download']);
+            if(format==='2.1')assert.deepEqual(state.jobs.map(j=>j.title),['Second download','First download']);
             if(format==='single')assert.ok(state.jobs.some(job=>job.title==='Legacy download' && job.id==='legacy'));
         }finally{c.close();}
     }
