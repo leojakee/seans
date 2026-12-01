@@ -232,15 +232,29 @@ function openSection(id){
 function navigate(name,animate=true) {
     if(name==='settings' && tab!=='settings')settingsReturn={tab,category};
     setTab(name,animate);
+    const token=version;
+    function failed(error){
+        Cinema.logUiError('render'+name,error?.name || 'Error');
+        if(token!==version || tab!==name)return;
+        const block=note('Не удалось открыть раздел','',()=>navigate(name,false));
+        block.setAttribute('role','alert');root.replaceChildren(block);focus(block.querySelector('button'));
+    }
+    try{
+        const pending=renderSection(name);
+        if(pending && typeof pending.then==='function')pending.catch(failed);
+        return pending;
+    }catch(error){failed(error);}
+}
+function renderSection(name){
     if(name==='home')return showHome();
     if(name==='search'){
         showSearch();
         if(refreshSearchOnReturn){refreshSearchOnReturn=false;startSearch(query);}
     }
     else if(name==='continue')showContinue();
-    else if(name==='downloads')showDownloads();
+    else if(name==='downloads')return showDownloads();
     else if(name==='settings')showSettings();
-    else showLibrary();
+    else return showLibrary();
 }
 const shelfPosters=new Map();
 let shelfPosterObserver;
