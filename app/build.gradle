@@ -42,6 +42,9 @@ android {
     }
     buildTypes {
         release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingValue('storeFile', 'SEANS_KEYSTORE')) signingConfig signingConfigs.release
         }
     }
