@@ -495,6 +495,7 @@ public class MainActivity extends Activity {
                     ErrorJournal.add(MainActivity.this,method,e.getClass().getSimpleName());
                     android.net.ConnectivityManager connectivity=getSystemService(android.net.ConnectivityManager.class);
                     code=connectivity!=null && connectivity.getActiveNetwork()==null?"offline":"unavailable";
+                    if(method.equals("torrentFiles") && (e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException))code="torrserveUnavailable";
                     if (e instanceof org.jsoup.HttpStatusException)
                         error = "Сайт ответил HTTP " + ((org.jsoup.HttpStatusException)e).getStatusCode() + ". Попробуйте другое зеркало.";
                     else if (e instanceof javax.net.ssl.SSLException)
@@ -514,6 +515,20 @@ public class MainActivity extends Activity {
                 startActivityForResult(i,42);
             });
         }
+        private Intent torrServeIntent(){
+            Intent intent=getPackageManager().getLaunchIntentForPackage("ru.yourok.torrserve");
+            return intent!=null?intent:getPackageManager().getLeanbackLaunchIntentForPackage("ru.yourok.torrserve");
+        }
+        @JavascriptInterface public boolean hasTorrServe(){return torrServeIntent()!=null;}
+        @JavascriptInterface public void openTorrServeApp(){runOnUiThread(()->{
+            Intent intent=torrServeIntent();if(intent!=null)try{startActivity(intent);}catch(ActivityNotFoundException ignored){}
+        });}
+        @JavascriptInterface public void torrServeProject(){runOnUiThread(()->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/YouROK/TorrServe/releases")));}
+            catch(ActivityNotFoundException ignored){new AlertDialog.Builder(MainActivity.this).setTitle("Как установить TorrServe")
+                .setMessage("Откройте github.com/YouROK/TorrServe/releases или скачайте приложение здесь.")
+                .setPositiveButton("Скачать", (d,w)->downloadTorrServe()).setNegativeButton("Назад",null).show();}
+        });}
         @JavascriptInterface public void openTorrent(String magnet) { launchTorrent(magnet, true); }
         @JavascriptInterface public void openDefaultTorrent(String magnet) { launchTorrent(magnet, false); }
         private void launchTorrent(String magnet, boolean chooser) {

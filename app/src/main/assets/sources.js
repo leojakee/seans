@@ -814,6 +814,14 @@ function localTorrentDialog(item,release,backToList,hint={}){
             }
         }catch(e){
             if(!files.isConnected)return;
+            if(e.code==='torrserveUnavailable'){
+                beginDialog('torrent-unavailable','TorrServe не отвечает');
+                modal.append(el('p','note','Запустите локальный сервер TorrServe и повторите попытку.'));
+                if(Cinema.hasTorrServe())modal.append(btn('Открыть TorrServe',()=>Cinema.openTorrServeApp(),'secondary'));
+                modal.append(btn('Как установить',()=>Cinema.torrServeProject(),'secondary'));
+                const retry=btn('Повторить',()=>localTorrentDialog(item,release,backToList,hint),'primary');
+                modal.append(retry);focus(retry);return;
+            }
             status.textContent=errorPhrase(e);
             files.replaceChildren(btn('Повторить',load,'secondary section'));
         }
