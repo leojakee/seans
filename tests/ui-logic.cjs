@@ -172,7 +172,7 @@ test('catalogue fallback keeps three requests in flight and stops after a winner
 });
 
 test('JacRed accepts only HTTPS service origins',()=>{
-    const origin=load('sources.js','jacRedOrigin','jacRedDialog');
+    const origin=load('sources.js','jacRedOrigin','jacRedDialog',{URL});
     assert.equal(origin('https://mirror.example:8443/'),'https://mirror.example:8443');
     for(const url of ['http://mirror.example','https://user@mirror.example','https://mirror.example/x'])assert.throws(()=>origin(url));
 });
