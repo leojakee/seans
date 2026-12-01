@@ -40,4 +40,15 @@ function parseReleaseTitle(title) {
     const tags=[quality,...dynamic,...codecs,rip,...studios,...voice,subtitles?'Субтитры':'',...episodeTags].filter(Boolean);
     return {quality,dynamic,codecs,rip,voice,studios,subtitles,seasons,tags};
 }
-if(typeof module!=='undefined')module.exports={parseReleaseTitle};
+function recommendedRelease(rows){
+    const rank={'4K':4,'1080p':3,'720p':2,'480p':1};
+    let best=null;
+    for(const row of rows){
+        if(Number(row.release.seeds)<5 || !Number.isFinite(Number(row.release.seeds)))continue;
+        const quality=rank[row.tags.quality] || 0;
+        if(!best || quality>(rank[best.tags.quality] || 0) ||
+            (quality===(rank[best.tags.quality] || 0) && +row.release.seeds>+best.release.seeds))best=row;
+    }
+    return best?.release || null;
+}
+if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease};

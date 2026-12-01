@@ -15,3 +15,11 @@ test('mixed technical and translation labels',()=>{
         ['480p','AV1','BluRay','NewStudio','Кубик в Кубе','Jaskier','Пифагор','Двухголосая','Субтитры']);
 });
 
+
+test('recommendation uses the visible selection, quality and seed threshold',()=>{
+    const pick=require('../app/src/main/assets/release-tags').recommendedRelease;
+    const rows=[['4K',4],['720p',15],['1080p',5],['1080p',7]].map(([quality,seeds])=>({tags:{quality},release:{seeds}}));
+    assert.equal(pick(rows),rows[3].release);
+    assert.equal(pick(rows.slice(0,3)),rows[2].release);
+    assert.equal(pick(rows.slice(0,1)),null);
+});

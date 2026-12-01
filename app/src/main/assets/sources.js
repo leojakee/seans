@@ -644,10 +644,11 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
                 }
                 return +row.release.seeds || 0;
             }
-            let count;
+            let count,recommended;
             function draw(){
                 visible=rows.filter(r=>(!quality || r.tags.quality===quality) && (!studio || r.tags.studios.includes(studio)))
                     .sort((a,b)=>weight(b)-weight(a) || b.release.seeds-a.release.seeds);
+                recommended=recommendedRelease(visible);
                 list.replaceChildren();count=0;
                 if(!visible.length)list.append(el('p','note','Раздач с таким сочетанием нет.'));
                 more();
@@ -661,6 +662,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
                         else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false),hint);
                     },'option release-row');
                     const badges=el('span','release-tags');
+                    if(r===recommended)badges.append(el('strong','release-tag','Рекомендуем'));
                     for(const tag of tags.tags)badges.append(el('span','release-tag',tag));
                     b.append(badges,el('span','release-stats',[r.size,r.seeds+' '+plural(+r.seeds || 0,'раздаёт','раздают','раздают')].filter(Boolean).join(' · ')),
                         el('small','release-title',r.title));
