@@ -102,6 +102,9 @@ try {
   }));
   await run("applyMode("+JSON.stringify(mode)+");navigate('home')");
   await shot('home', "document.querySelectorAll('.card').length>3");
+  await run("editSearchSite()");
+  await shot('add-site',"dialog==='edit-search-site' && modal.querySelector('input')");
+  await run("closeDialog()");
   await run(code(() => {
     ++version;
     const base = tourFixture.item;

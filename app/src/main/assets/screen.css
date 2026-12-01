@@ -615,3 +615,6 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 
 .release-row:focus-visible .release-tag,.tv .release-row:focus .release-tag {background:#e5e5e5;color:#111}
 .release-row:focus-visible .release-title,.tv .release-row:focus .release-title {color:#444}
+
+.tv .release-controls .chip:focus,.tv .search-quick .chip:focus,.tv .release-controls select:focus,.tv .filter-field select:focus {background:var(--focus);color:#111;outline:2px solid var(--focus);outline-offset:2px}
+.release-tags .release-tag {background:var(--surface-3)}
