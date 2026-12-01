@@ -66,7 +66,7 @@ try {
       seasons:series,episodes:chapters,activeSeason:series[1].url,similar:[movie,titles[2]],
       cast:[{name:'Елена Мирова',role:'Анна'},{name:'Илья Волков',role:'Алексей'}]};
     const magnet = 'magnet:?xt=urn:btih:1234567890abcdef1234567890abcdef12345678';
-    const release = {title:'Северный свет S01–S02 1080p',magnet,size:'2 ГБ',seeds:9,tracker:'Тест'};
+    const release = {title:'Северный свет S02E01-08 из 10 WEB-DL 1080p HDR LostFilm',magnet,size:'2 ГБ',seeds:9,tracker:'Тест'};
     window.tourFixture = {item, series, chapters, detailBase, release,batches:[]};
     const originalRequest = request;
     request = async (method,args) => {
@@ -114,6 +114,24 @@ try {
   await run("root.querySelector('.card:last-child').scrollIntoView({block:'nearest',inline:'nearest'})");
   await cdp.until("!!root.querySelector('.card:last-child img[src]')");
 
+  await run(code(()=>{
+    openSection('search');
+    searchFilters={...filterDefaults,kind:'Фильм',from:'2026',to:'2026',rating:'9',genre:'драма',site:mirror};
+    filtersOpen=true;
+    const base=home.items[1];
+    window.tourSearchHome=home;
+    home={root:mirror,categories:{},next:mirror+'/page/2',items:[
+      {...base,title:'Фильм 2026',score:'9.1',year:'2026',kind:'Фильм',genres:'Драма'},
+      {...base,url:base.url+'/other',title:'Другой жанр',score:'9.5',year:'2026',kind:'Фильм',genres:'Комедия'}
+    ]};
+    showSearch();startSearch('');
+  }));
+  await cdp.until("document.querySelectorAll('#search-results .card').length===1 && document.querySelector('[data-focus-id=more]')");
+  await sleep(350);
+  assert.equal(await run("results.sites[0].visited.size"),1);
+  assert.equal(await run("searchGroups(results)[0].items[0].title"),'Фильм 2026');
+  await shot('search-filters');
+  await run("home=window.tourSearchHome;searchFilters={...filterDefaults};filtersOpen=false;results=null;showSearch()");
   await run("openSection('search');startSearch('Северный свет')");
   await shot('search', "document.querySelector('#search-results .card')");
   await run("openItem(tourFixture.item,tourFixture.chapters[1].url,document.querySelector('#search-results .card'))");

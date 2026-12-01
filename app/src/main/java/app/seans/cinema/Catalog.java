@@ -51,6 +51,9 @@ final class Catalog {
         Element e = root.selectFirst(selector);
         return e == null ? "" : e.text().trim();
     }
+    static String cardGenres(Element card) {
+        return String.join(", ", card.select("[itemprop=genre], .genres, .genre, .item__genre, .movie-genres, a[href*=/genre-], a[href*=/genre/]").eachText());
+    }
     static String url(Element e, String... attrs) {
         if (e != null) for (String key : attrs) {
             String value = https(e.absUrl(key));
@@ -98,7 +101,7 @@ final class Catalog {
             if (!rating.matches("(?:[0-9](?:\\.[0-9]+)?|10(?:\\.0+)?)")) rating = "";
             items.put(new JSONObject().put("url",link).put("title",title.text())
                     .put("poster",url(card.selectFirst("img"),"data-src","src")).put("year",year)
-                    .put("score",rating).put("kind",series ? "Сериал" : "Фильм"));
+                    .put("genres",cardGenres(card)).put("score",rating).put("kind",series ? "Сериал" : "Фильм"));
         }
         if (items.length() == 0 && (query.isEmpty() || doc.selectFirst("#fullsearch, .search-page, .searchtable, #searchtable, .berrors, .message-info") == null))
             throw new IOException("Каталог этого зеркала не распознан. Выберите другой адрес в настройках.");

@@ -439,7 +439,7 @@ body:not(.tv) .modal-heading:before{content:"";position:absolute;top:6px;left:50
     body:not(.tv) .detail-page .actions .secondary{flex:1 1 100%;background:none;color:var(--text-2);min-height:36px;padding:4px}
     body:not(.tv) .search-quick,body:not(.tv) .offline-controls{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1 * var(--space));padding-inline:var(--space)}
     body:not(.tv) .search-quick .chip,body:not(.tv) .offline-controls .chip{flex:none}
-    body:not(.tv)  .search-form button[type=submit]{display:none}
+    body:not(.tv) .search-form button[type=submit]{padding-inline:10px}
     .search-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
     body:not(.tv) #search-results .grid{display:grid;grid-template-columns:1fr;gap:0}
     body:not(.tv) #search-results .grid .card{display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:auto auto;align-items:end;column-gap:14px;padding:10px 0;border-bottom:1px solid var(--line);border-radius:0}
@@ -602,3 +602,16 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 .tv :is(.part-seasons,.episode-list).compact>.option:focus,:is(.part-seasons,.episode-list).compact>.option:focus-visible{background:var(--focus);color:#111}
 .tv #sidemenu .nav-entry>.icon svg{width:26px;height:26px}
 .tv #sidemenu .menu-head .logo-mark{width:34px;height:34px}
+
+.release-controls {display:grid;gap:8px;margin-block:12px}
+.release-controls .chips {flex-wrap:wrap}
+.option.release-row {display:grid;gap:5px;text-align:start}
+.release-row .release-tags {display:flex;flex-wrap:wrap;gap:4px}
+.release-tags .release-tag {background:var(--surface-2,#222327);border-radius:8px;padding:3px 7px;color:var(--text);font-size:.85em}
+.release-title {color:var(--text-2);overflow-wrap:anywhere}
+
+.release-controls select {width:100%;min-height:var(--control);border:0;border-radius:var(--r-s);background:var(--surface-2);color:var(--text);padding:8px 10px}
+.release-controls .chip[aria-pressed=true],.search-quick .chip[aria-pressed=true] {color:var(--text);background:var(--surface-3);box-shadow:inset 0 0 0 1px var(--text-2)}
+
+.release-row:focus-visible .release-tag,.tv .release-row:focus .release-tag {background:#e5e5e5;color:#111}
+.release-row:focus-visible .release-title,.tv .release-row:focus .release-title {color:#444}

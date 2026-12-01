@@ -41,7 +41,7 @@ final class Rukino {
             String link = url(card.selectFirst("a[href]"), "href");
             String title = text(card, "h3");
             if (title.isEmpty() || !localLink(ROOT, link) || !ITEM.matcher(URI.create(link).getPath()).matches() || !seen.add(link)) continue;
-            items.put(item(link, title, url(card.selectFirst("img"), "src"), text(card, "p"), text(card, ".catalog-rating")));
+            items.put(item(link, title, url(card.selectFirst("img"), "src"), text(card, "p"), text(card, ".catalog-rating")).put("genres", text(card,"p")+" "+Catalog.cardGenres(card)));
         }
         if (items.length() == 0 && query.isEmpty()) throw new IOException("Каталог Rukino не вернул карточки");
         String next = url(doc.selectFirst("a[rel=next]"), "href");

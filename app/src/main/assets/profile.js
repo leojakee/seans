@@ -1,6 +1,6 @@
 'use strict';
 
-const deviceBackupKeys=['mode','tiles','sites','disabledSites','preferredSite','defaultVideoPlayer','defaultTorrentPlayer','genreShelves'];
+const deviceBackupKeys=['mode','tiles','sites','siteNames','disabledSites','preferredSite','defaultVideoPlayer','defaultTorrentPlayer','genreShelves'];
 const personalBackupKeys=['favorites','recentSearches','seriesTorrents'];
 const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:');
 
@@ -72,7 +72,8 @@ function validProfileBackup(data){
         return Array.isArray(value) && value.every(url=>typeof url==='string' && /^https:\/\/[^/]+$/.test(url));
     };
     const tiles=readJson(data.settings.tiles,'{}');
-    return object(tiles) && urls('sites') && urls('disabledSites') &&
+    const names=readJson(data.settings.siteNames,'{}');
+    return object(names) && Object.values(names).every(v=>typeof v==='string') && object(tiles) && urls('sites') && urls('disabledSites') &&
         Object.entries(data.local).every(([key,value])=>!key.startsWith('series-alias:') || value.startsWith('series-source-v1:'));
 
 }

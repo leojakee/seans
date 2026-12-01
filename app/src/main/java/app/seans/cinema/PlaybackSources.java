@@ -99,6 +99,7 @@ final class PlaybackSources {
             Matcher m=MAGNET.matcher(magnet);
             if (!m.matches() || !hashes.add(m.group(1).toLowerCase(Locale.ROOT))) continue;
             rows.put(new JSONObject().put("title",release.getString("title")).put("size",release.optString("sizeName"))
+                    .put("bytes",Math.max(0L,release.optLong("size")))
                     .put("seeds",Math.max(0,release.optInt("sid"))).put("tracker",release.optString("tracker")).put("magnet",magnet));
         }
         return new JSONObject().put("items",rows);

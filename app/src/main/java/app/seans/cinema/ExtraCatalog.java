@@ -65,7 +65,7 @@ enum ExtraCatalog {
             boolean show=this==SERZON || URI.create(link).getPath().matches(".*/(?:series|tv)/.*");
             String rating=text(card,this==ANTENNA?"[title=Кинопоиск]":".rating-badge").replace(',','.');
             items.put(new JSONObject().put("url",link).put("title",title).put("year",y).put("kind",show?"Сериал":"Фильм")
-                    .put("poster",url(card.selectFirst("img"),"src")).put("score",rating.matches("[0-9]+(?:\\.[0-9]+)?")?rating:""));
+                    .put("genres",Catalog.cardGenres(card)).put("poster",url(card.selectFirst("img"),"src")).put("score",rating.matches("[0-9]+(?:\\.[0-9]+)?")?rating:""));
         }
         if (items.length()==0 && query.isEmpty()) throw new IOException("На странице нет карточек каталога");
         String next=url(doc.selectFirst("a[rel=next], a.page-next, nav.pagination a:matchesOwn(Далее|Вперёд)"),"href");

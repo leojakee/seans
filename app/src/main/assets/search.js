@@ -2,7 +2,7 @@
 // focusFirstResult: a TV search was just submitted; followFirstResult: keep the first card focused while
 // more sites answer and the order changes, until the viewer moves with the arrows.
 let searchDraft='', filtersOpen=false, showSiteStatus=false, focusFirstResult=false, followFirstResult=false;
-const filterDefaults={kind:'', from:'', to:'', rating:'', order:'match', site:''};
+const filterDefaults={kind:'', from:'', to:'', rating:'', genre:'', order:'match', site:''};
 let searchFilters=Object.assign({},filterDefaults);
 
 function searchText(value) { return value.toLowerCase().replace(/ё/g,'е').replace(/[«»"“”]/g,'').replace(/\s+/g,' ').trim(); }
@@ -17,16 +17,43 @@ function yearError() {
     if([from,to].some(y=>y && (!/^\d{4}$/.test(y) || +y<1880 || +y>2199)))return 'Введите год от 1880 до 2199.';
     return from && to && +from>+to ? 'Первый год должен быть раньше последнего или совпадать с ним.' : '';
 }
-function matchesFilters(item) {
-    const {kind,from,to,rating}=searchFilters;
+function matchesFilters(item,checkGenre=true) {
+    const {kind,from,to,rating,genre}=searchFilters;
+    const genres=String(item.genres || '').toLowerCase().split(/[^а-яёa-z-]+/);
     return (!kind || item.kind===kind) && (!from || +item.year>=+from) && (!to || (item.year && +item.year<=+to))
-        && (!rating || Number(item.score)>=Number(rating));
+        && (!rating || Number(String(item.score).replace(',','.'))>=Number(rating)) && (!checkGenre || !genre || genres.includes(genre));
+}
+// Some catalogues only publish genres on detail pages. Read a bounded batch after
+// cheaper year, rating and type predicates, then let the viewer request another.
+function genreCandidates(session){
+    const unique=new Map();
+    for(const site of session.sites)for(const item of site.items){
+        if(!item.genres && !session.genreDetails.has(item.url) && matchesFilters(item,false))unique.set(item.url,item);
+    }
+    return [...unique.values()];
+}
+async function loadGenreBatch(session,candidates){
+    if(session.genreBusy)return;
+    session.genreBusy=true;
+    const batch=candidates.slice(0,12);
+    async function worker(){
+        while(batch.length && results===session && searchFilters.genre){
+            const item=batch.shift();
+            try{
+                const detail=await request('detail',{url:item.url});
+                session.genreDetails.set(item.url,detail.genres || detail.item?.genres || '');
+            }catch(_){session.genreDetails.set(item.url,'');}
+        }
+    }
+    try{await Promise.all([worker(),worker(),worker()]);}
+    finally{session.genreBusy=false;if(results===session)scheduleSearchRender();}
 }
 function searchGroups(session) {
     const groups=new Map(), urls=new Set();
     const term=searchText(session.term);
     for(const site of session.sites) {
         site.items.forEach((item,rank)=>{
+            if(!item.genres && session.genreDetails?.has(item.url))item={...item,genres:session.genreDetails.get(item.url)};
             if(urls.has(item.url) || !matchesFilters(item))return;
             urls.add(item.url);
             let key=searchKey(item),group=groups.get(key);
@@ -66,7 +93,7 @@ function kinopoiskPath(value) {
 }
 async function readSearchPage(session,site,page) {
     if(site.busy)return;
-    site.busy=true;site.error='';site.retry=page;renderSearchResults();
+    site.busy=true;site.error='';site.retry=page;scheduleSearchRender();
     try {
         const data=session.direct ? await request('detail',{url:session.direct}).then(d=>{
             if(!d.item)throw Error('Ссылка не ведёт на карточку');
@@ -89,7 +116,7 @@ async function readSearchPage(session,site,page) {
         enqueue(data.next,page ? page.kind : '');
         site.succeeded=true;
     }catch(e){if(results===session)site.error=e.message;}
-    finally{site.busy=false;if(results===session)renderSearchResults();}
+    finally{site.busy=false;if(results===session)scheduleSearchRender();}
 }
 function catalogLink(value) {
     let u;try{u=new URL(value);}catch(_){return '';}
@@ -111,7 +138,7 @@ function startSearch(raw,forceExact=false) {
     let sites=kinopoisk && forceExact ? ['https://rukino.ru'] : searchFilters.site ? [searchFilters.site] : searchSites();
     if(kinopoisk)sites=sites.filter(site=>site==='https://rukino.ru');
     if(direct)sites=[new URL(direct).origin];
-    const session={term:query,kinopoisk,direct,sites:sites.map(site=>({site,resolved:site,items:[],pages:[],visited:new Set(),
+    const session={term:query,kinopoisk,direct,genreDetails:new Map(),genreKey:'',genreBusy:false,sites:sites.map(site=>({site,resolved:site,items:[],pages:[],visited:new Set(),
         busy:false,succeeded:false,error:'',retry:null}))};
     results=session;
     const input=$('title-query');if(input)input.blur();
@@ -119,6 +146,17 @@ function startSearch(raw,forceExact=false) {
     focusFirstResult=mode==='tv';
     if(!sites.length)renderSearchResults();
     for(const site of session.sites)readSearchPage(session,site,null);
+}
+let pendingSearchRender=0;
+function scheduleSearchRender(){
+    const narrowed=searchFilters.kind || searchFilters.from || searchFilters.to || searchFilters.rating || searchFilters.genre;
+    if(narrowed && results?.batchPainted && results.sites.some(s=>s.busy))return;
+    if(pendingSearchRender)return;
+    pendingSearchRender=requestAnimationFrame(()=>{
+        pendingSearchRender=0;
+        if(results)results.batchPainted=results.sites.some(s=>s.busy);
+        renderSearchResults();
+    });
 }
 function renderSearchResults() {
     const out=$('search-results');
@@ -144,6 +182,12 @@ function renderSearchResults() {
             retry.title=site.error;retry.setAttribute('aria-label',host+'. '+site.error+' Повторить');retry.dataset.focusId='retry:'+site.site;sources.append(retry);
         }else sources.append(el('span','site-state',host+' · '+(site.busy?'ищу…':site.items.length)));
     }
+    const narrowed=!!(searchFilters.kind || searchFilters.from || searchFilters.to || searchFilters.rating || searchFilters.genre);
+    const candidates=searchFilters.genre && !waiting?genreCandidates(session):[];
+    const genreKey=JSON.stringify([searchFilters.genre,searchFilters.kind,searchFilters.from,searchFilters.to,searchFilters.rating]);
+    if(candidates.length && !session.genreBusy && session.genreKey!==genreKey){
+        session.genreKey=genreKey;loadGenreBatch(session,candidates);
+    }
     const groups=searchGroups(session);
     const heading=el('div','bar');
     heading.append(el('h2','',session.term?'Результаты':'Подборка из каталогов'),el('span','note','Найдено: '+groups.length));
@@ -152,24 +196,32 @@ function renderSearchResults() {
     },'chip');
     status.dataset.focusId='site-status';status.setAttribute('aria-expanded',String(showSiteStatus));
     sources.hidden=!showSiteStatus;heading.append(status);out.append(heading,sources);
+    if(session.sites.some(site=>site.error && site.site===mirror))out.append(btn('Найти рабочие зеркала',()=>catalogSettings(true),'secondary'));
     if(groups.length) {
         out.append(posterGrid(groups.map(group=>{
             const item=group.items[0],siteLabel=group.items.length>1?'Сайтов: '+group.items.length:siteName(item.url);
             return {item,meta:meta(item)+' · '+siteLabel,focusId:group.key,open:button=>openGroup(group,button)};
         })));
-    }else if(waiting){
+    }else if(waiting || session.genreBusy){
         out.append(skeleton(1));
+    }else if(candidates.length || session.sites.some(s=>!s.error && nextPage(s))){
+        out.append(el('p','note','На загруженных страницах совпадений нет.'));
     }else{
         const failed=session.sites.every(s=>s.error && !s.succeeded);
         failure({code:failed?'unavailable':'empty'},()=>startSearch(session.term),out);
+    }
+    if(searchFilters.genre && session.genreBusy)out.append(el('p','note','Проверяю жанры…'));
+    if(candidates.length && !session.genreBusy){
+        const check=btn('Проверить ещё жанры',()=>{loadGenreBatch(session,candidates);scheduleSearchRender();},'secondary more');
+        check.dataset.focusId='genre-more';out.append(check);
     }
     if(session.sites.some(s=>!s.error && nextPage(s))){
         const more=btn('Показать ещё',()=>{
             session.sites.filter(s=>!s.error && !s.busy && nextPage(s)).forEach(s=>readSearchPage(session,s,nextPage(s)));
         },'secondary more');
-        more.disabled=session.sites.every(s=>s.busy || s.error || !nextPage(s));more.dataset.focusId='more';out.append(more);
+        more.disabled=!!(searchFilters.genre && session.genreBusy) || session.sites.every(s=>s.busy || s.error || !nextPage(s));more.dataset.focusId='more';out.append(more);
         // Load the next pages by themselves once the end of the list comes into view.
-        autoLoad(more,async()=>{if(!more.disabled)more.click();});
+        if(!narrowed)autoLoad(more,async()=>{if(!more.disabled)more.click();});
     }
     if((focusFirstResult || followFirstResult) && groups.length){
         // On a TV the search field gives up focus on submit: land on the first result instead of nowhere.
@@ -251,9 +303,13 @@ function remoteInput(input){
 }
 function showSearch() {
     root.replaceChildren(pageHeader('Поиск'));
+    const lastYear=new Date().getFullYear()+1;
+    const years=[['','Любой'],...Array.from({length:lastYear-1879},(_,i)=>[String(lastYear-i),String(lastYear-i)])];
+    const genres='Боевик Детектив Драма Комедия Мелодрама Триллер Ужасы Фантастика Фэнтези Приключения Криминал Документальный Семейный Мультфильм История Биография Военный Спорт'.split(' ');
     const fields=[
         {key:'kind',label:'Тип',choices:[['','Все'],['Фильм','Фильмы'],['Сериал','Сериалы']]},
-        {key:'from',label:'Год от'},{key:'to',label:'Год до'},
+        {key:'from',label:'Год от',choices:years},{key:'to',label:'Год до',choices:years},
+        {key:'genre',label:'Жанр',choices:[['','Любой'],...genres.map(g=>[g.toLowerCase(),g])]},
         {key:'rating',label:'Рейтинг от',choices:[['','Любой'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9']]},
         {key:'order',label:'Порядок',choices:[['match','По совпадению'],['score','По рейтингу'],['new','Сначала новые'],['old','Сначала старые']]},
         {key:'site',label:'Где искать',choices:[['','Все сайты'],...searchSites().map(url=>[url,sourceName(url)])]}
