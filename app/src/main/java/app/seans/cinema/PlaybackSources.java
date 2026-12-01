@@ -70,10 +70,11 @@ final class PlaybackSources {
         return s!=null && s.length()<=8192 && MAGNET.matcher(s).matches();
     }
 
-    static JSONObject torrents(JSONObject args) throws Exception {
+    static final String DEFAULT_JACRED="https://jacred.su";
+    static JSONObject torrents(String base,JSONObject args) throws Exception {
         String title=args.getString("title").trim(), year=args.optString("year");
         if (title.isEmpty() || title.length()>320) throw new IOException("Уточните название для поиска раздач");
-        String link="https://jacred.su/api/v1.0/torrents?exact=true&search="+URLEncoder.encode(title,"UTF-8");
+        String link=Catalog.origin(base)+"/api/v1.0/torrents?exact=true&search="+URLEncoder.encode(title,"UTF-8");
         if (year.matches("(?:19|20)[0-9]{2}")) link+="&relased="+year;
         org.jsoup.Connection.Response response=Jsoup.connect(link).userAgent(Catalog.UA).timeout(12000)
                 .ignoreContentType(true).maxBodySize(4*1024*1024).execute();

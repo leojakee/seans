@@ -212,6 +212,7 @@ function showSettings() {
         settingGroup('Источники',
             setting('Источники поиска',manageSearchSites,searchSites().length),
             setting('Основной каталог',catalogSettings),
+            setting('Поиск раздач (JacRed)',()=>jacRedDialog(),siteName(Cinema.jacRed())),
             setting('ПоискКино',metadataSettings,Cinema.metadataEnabled()?'Подключён':'Подключить')),
         settingGroup('Загрузки',setting('Автоочистка досмотренных загрузок',downloadCleanupSettings,
             downloadCleanupLabel(Cinema.downloadCleanupDays()))),
@@ -347,6 +348,23 @@ function catalogSettings(scanNow=false){
     scan.classList.add('secondary');
     const actions=el('div','wrap');actions.append(save,scan);
     modal.append(input,info,actions,summary,checked);focus(save);if(scanNow===true)scan.click();
+}
+function jacRedOrigin(raw){
+    const url=new URL(raw.trim());
+    if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash || url.pathname!=='/')throw Error();
+    return url.origin;
+}
+function jacRedDialog(done=settings){
+    beginDialog('jacred','Поиск раздач (JacRed)');
+    const field=el('input','address');field.type='url';field.value=Cinema.jacRed();field.setAttribute('aria-label','HTTPS-адрес JacRed');remoteInput(field);
+    const status=el('p','note');status.setAttribute('role','status');
+    const save=btn('Проверить и сохранить',async()=>{
+        let url;try{url=jacRedOrigin(field.value);}catch(_){status.textContent='Введите HTTPS-адрес сервиса без пути.';return;}
+        save.disabled=true;status.textContent='Проверяю поиск раздач…';
+        try{await request('checkJacRed',{url});if(save.isConnected)done();}
+        catch(_){if(save.isConnected){status.textContent='JacRed не ответил или вернул неподдерживаемый ответ.';save.disabled=false;focus(field);}}
+    },'primary');
+    modal.append(field,status,save,btn('Сбросить адрес',()=>{Cinema.resetJacRed();done();},'subtle'));focus(field);
 }
 function metadataSettings(){
     beginDialog('metadata-settings','ПоискКино');
@@ -686,7 +704,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             }
             draw();
         }catch(e){if(list.isConnected){
-            info.textContent=errorPhrase(e);list.append(btn('Повторить',load));
+            info.textContent='JacRed недоступен. Проверьте подключение или адрес сервиса.';list.append(btn('Повторить',load),btn('Настроить JacRed',()=>jacRedDialog(()=>torrentDialog(item,year,hint,external)),'secondary'));
             if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
         }}
     }

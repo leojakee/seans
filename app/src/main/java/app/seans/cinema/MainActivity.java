@@ -473,7 +473,13 @@ public class MainActivity extends Activity {
                     }
                     else if (method.equals("collaps")) result = PlaybackSources.collaps(a);
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
-                    else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
+                    else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
+                    else if(method.equals("checkJacRed")){
+                        String base=Catalog.origin(a.getString("url"));
+                        PlaybackSources.torrents(base,new JSONObject().put("title","Матрица"));
+                        getPreferences(0).edit().putString("jacRed",base).apply();
+                        result=new JSONObject().put("url",base);
+                    }
                     else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
                     else if (method.equals("downloadSize")) result = new JSONObject()
@@ -515,6 +521,8 @@ public class MainActivity extends Activity {
                 startActivityForResult(i,42);
             });
         }
+        @JavascriptInterface public String jacRed(){return getPreferences(0).getString("jacRed",PlaybackSources.DEFAULT_JACRED);}
+        @JavascriptInterface public void resetJacRed(){getPreferences(0).edit().remove("jacRed").apply();}
         private Intent torrServeIntent(){
             Intent intent=getPackageManager().getLaunchIntentForPackage("ru.yourok.torrserve");
             return intent!=null?intent:getPackageManager().getLeanbackLaunchIntentForPackage("ru.yourok.torrserve");
