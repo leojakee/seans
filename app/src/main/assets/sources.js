@@ -611,29 +611,39 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             const rows=data.items.map(release=>({release,tags:parseReleaseTitle(release.title)}));
             const controls=el('div','release-controls');
             list.before(controls);
-            let quality='',studio='',order='seeds',visible=[];
+            const key=item.kind==='Сериал'?storeKey('releaseFilters:'+item.url):null;
+            const savedFilters=key?readJson(localStorage.getItem(key),'{}'):{};
+            let quality=rows.some(r=>r.tags.quality===savedFilters.quality)?savedFilters.quality:'';
+            let studio=rows.some(r=>r.tags.studios.includes(savedFilters.studio))?savedFilters.studio:'';
+            let order='seeds',visible=[];
+            function persist(){if(key)localStorage.setItem(key,JSON.stringify({quality,studio}));}
             const sort=el('select','address');
             sort.setAttribute('aria-label','Сортировка раздач');
             for(const [value,label] of [['seeds','По раздающим'],['quality','По качеству'],['size','По размеру']]){
                 const option=el('option','',label);option.value=value;sort.append(option);
             }
             controls.append(sort);
-            function filters(label,values,change){
+            function filters(label,values,selected,change){
                 if(!values.length)return;
                 const group=el('div','chips');group.setAttribute('role','group');group.setAttribute('aria-label',label);
                 for(const value of ['',...values]){
                     const chip=btn(value || label,()=>{
-                        change(value);
+                        change(value);persist();
                         for(const b of group.children)b.setAttribute('aria-pressed',String(b===chip));
                         draw();
                     },'chip');
-                    chip.setAttribute('aria-pressed',String(!value));group.append(chip);
+                    chip.dataset.value=value;chip.setAttribute('aria-pressed',String(value===selected));group.append(chip);
                 }
                 controls.append(group);
             }
             const qualities=['4K','1080p','720p','480p'];
-            filters('Любое качество',qualities.filter(q=>rows.some(r=>r.tags.quality===q)),v=>quality=v);
-            filters('Все студии',[...new Set(rows.flatMap(r=>r.tags.studios))].sort(),v=>studio=v);
+            filters('Любое качество',qualities.filter(q=>rows.some(r=>r.tags.quality===q)),quality,v=>quality=v);
+            filters('Все студии',[...new Set(rows.flatMap(r=>r.tags.studios))].sort(),studio,v=>studio=v);
+            controls.append(btn('Сбросить фильтры',()=>{
+                quality='';studio='';if(key)localStorage.removeItem(key);
+                for(const chip of controls.querySelectorAll('[data-value]'))chip.setAttribute('aria-pressed',String(!chip.dataset.value));
+                draw();
+            },'subtle'));
             sort.onchange=()=>{order=sort.value;draw();};
             function weight(row){
                 if(order==='quality')return 4-qualities.indexOf(row.tags.quality || '480p')-(row.tags.quality?0:1);
