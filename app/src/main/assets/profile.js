@@ -2,7 +2,7 @@
 
 const deviceBackupKeys=['mode','tiles','sites','siteNames','disabledSites','preferredSite','defaultVideoPlayer','defaultTorrentPlayer','genreShelves'];
 const personalBackupKeys=['favorites','recentSearches','seriesTorrents'];
-const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:');
+const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:') || key.startsWith('releaseFilters:');
 
 async function exportProfile(){
     beginDialog('profile-backup','Резервная копия профиля');
@@ -25,7 +25,7 @@ async function exportProfile(){
             const value=localStorage.getItem(key);if(value!==null)settings[key]=value;
         }
         const text=JSON.stringify({app:'seans',kind:'profile',format:1,name:profileName(),local,settings,native},null,2);
-        status.textContent='В копию входят избранное, история, позиции просмотра и настройки.';
+        status.textContent='В копию входят избранное, история, позиции просмотра, свои сайты и отключённые источники.';
         const save=ibtn('download','Сохранить файл',()=>Cinema.saveProfileBackup(text),'primary');
         modal.append(save);focus(save);
     }catch(error){
