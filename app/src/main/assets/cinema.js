@@ -241,7 +241,7 @@ function navigate(name,animate=true) {
     }
     try{
         const pending=renderSection(name);
-        if(pending && typeof pending.then==='function')pending.catch(failed);
+        if(pending && typeof pending.then==='function')return pending.catch(failed);
         return pending;
     }catch(error){failed(error);}
 }

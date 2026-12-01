@@ -7,7 +7,7 @@ test('export, remove and restore custom sites with display names and disabled st
     let backup,save;
     const context={localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k),get length(){return store.size},key:i=>[...store.keys()][i]},
         readJson:(s,f)=>JSON.parse(s||f),activeProfile:()=>'main',storeKey:k=>k,profileName:()=>'Test',profiles:()=>[],
-        beginDialog(){},el:()=>({isConnected:true}),modal:{append(){}},focus(){},ibtn:(i,t,fn)=>{save=fn;},
+        beginDialog(){},el:()=>({isConnected:true,setAttribute(){}}),modal:{append(){}},focus(){},ibtn:(i,t,fn)=>{save=fn;},
         request:async()=>({history:[]}),Cinema:{saveProfileBackup:text=>backup=JSON.parse(text),mirror:()=>''},
         feeds:new Map(),applyMode(){},switchProfile(){},home:null,mirror:''};
     vm.createContext(context);vm.runInContext(fs.readFileSync(require.resolve('../app/src/main/assets/profile.js'),'utf8'),context);
