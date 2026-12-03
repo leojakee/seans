@@ -23,10 +23,17 @@ android {
         }
         resValue 'string', 'app_name', providers.gradleProperty('parallelInstall').isPresent() ? 'Сеанс Кино' : 'Сеанс'
         resValue 'string', 'catalog_url', catalogUrl
+        testInstrumentationRunner 'app.seans.cinema.UpgradeProbe'
         minSdk 26
         targetSdk 35
-        versionCode 24
-        versionName '2.2-beta.2'
+        versionCode 35
+        versionName '2.2-beta.13'
+        def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
+        def section = journal.indexOf('## ' + versionName)
+        if (section < 0) throw new GradleException("Missing changelog for " + versionName)
+        def highlights = journal.drop(section + 1).takeWhile { !it.startsWith('#') }
+                .findAll { it.startsWith('- ') }.take(5).collect { it.substring(2) }
+        resValue 'string', 'version_highlights', highlights.join('|')
     }
     signingConfigs {
         release {
@@ -41,6 +48,9 @@ android {
     }
     buildTypes {
         release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingValue('storeFile', 'SEANS_KEYSTORE')) signingConfig signingConfigs.release
         }
     }

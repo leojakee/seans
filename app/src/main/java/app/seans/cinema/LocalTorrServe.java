@@ -43,9 +43,9 @@ final class LocalTorrServe {
                 return new JSONObject().put("hash", hash).put("files", files);
             }
         } catch (java.net.ConnectException e) {
-            throw new IOException("Локальный TorrServe не запущен. Запустите сервер и повторите.");
+            throw e;
         } catch (java.net.SocketTimeoutException e) {
-            throw new IOException("TorrServe не успел получить файлы раздачи. Повторите попытку.");
+            throw e;
         } finally {
             connection.disconnect();
         }

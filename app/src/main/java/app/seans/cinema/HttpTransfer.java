@@ -108,13 +108,34 @@ final class HttpTransfer {
     }
 
     private static HttpURLConnection open(URI source, Checkpoint previous, BooleanSupplier stopped) throws IOException {
+        return open(source,previous,stopped,false);
+    }
+
+    static long estimateSize(URI source) {
+        if (!"https".equalsIgnoreCase(source.getScheme()) || source.getHost()==null
+                || source.getUserInfo()!=null || source.getFragment()!=null) return 0;
+        try {
+            HttpURLConnection connection = open(source,null,()->false,true);
+            try {
+                if (connection.getResponseCode()!=HttpURLConnection.HTTP_OK) return 0;
+                return Math.max(0,connection.getContentLengthLong());
+            } finally {
+                connection.disconnect();
+            }
+        } catch (IOException ignored) {
+            return 0;
+        }
+    }
+
+    private static HttpURLConnection open(URI source, Checkpoint previous, BooleanSupplier stopped, boolean head) throws IOException {
         for (int redirects = 0; ; redirects++) {
             checkStopped(stopped);
             HttpURLConnection connection = (HttpURLConnection) source.toURL().openConnection();
             boolean keep = false;
             try {
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(15000);
+                connection.setConnectTimeout(head ? 2000 : 15000);
+                connection.setReadTimeout(head ? 2000 : 15000);
+                if (head) connection.setRequestMethod("HEAD");
                 connection.setInstanceFollowRedirects(false);
                 connection.setRequestProperty("Accept-Encoding", "identity");
                 if (previous != null) {

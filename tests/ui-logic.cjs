@@ -1,0 +1,178 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+
+function load(file, name, next, context = {}) {
+    const source = readFileSync(join(__dirname, '../app/src/main/assets', file), 'utf8');
+    const start = source.indexOf('function ' + name + '(');
+    const boundary = source.indexOf('function ' + next + '(', start + 1);
+    const end = boundary < 0 ? -1 : source.lastIndexOf('\n', boundary);
+    assert.ok(start >= 0 && end > start, name);
+    return vm.runInNewContext(source.slice(start, end) + '\n' + name, context);
+}
+
+function element(tag, className, text = '') {
+    return { tag, className, text, children: [], append(...children) { this.children.push(...children); } };
+}
+
+test('watchWay offers the previous source first and passes the exact episode to TorrServe', () => {
+    const item = {title:'Северный свет',kind:'Сериал',year:2026};
+    const modal = element('section');
+    modal.querySelector = () => modal.children[1];
+    let title, focused, reuse, torrent, online = 0;
+    const watch = load('cinema.js', 'watchWay', 'promotePlayAction', {
+        currentItem:item, detail:{}, modal, seriesContext:()=>({season:2,episode:3}),
+        sourcePreferences:()=>({choice:{label:'Видео'}}), savedTorrent:()=>({title:'Сезоны 1–2'}),
+        beginDialog:(kind, value)=>{assert.equal(kind,'watch-way');title=value;},
+        el:element, btn:(_,action,className)=>({...element('button',className),action}),
+        icon:name=>element('span',name), focus:button=>{focused=button;},
+        playSeries:(external,auto)=>{reuse=[external,auto];},
+        torrentDialog:(source,year,hint)=>{torrent={source,year,...hint};},
+    });
+    watch(()=>online++,true);
+    assert.equal(title,'Как смотреть');
+    assert.equal(modal.children[0].text,'Северный свет · сезон 2, серия 3');
+    const rows=modal.children.slice(1);
+    assert.deepEqual(rows.map(row=>row.children[1].text),['Продолжить · Видео','Онлайн','Через торрент']);
+    assert.equal(focused,rows[0]);
+    assert.equal(reuse,undefined);
+    assert.equal(torrent,undefined);
+    rows.forEach(row=>row.action());
+    assert.deepEqual(reuse,[true,true]);
+    assert.equal(online,1);
+    assert.deepEqual(torrent,{source:item,year:2026,season:2,episode:3});
+});
+
+test('torrent resume stays first when the offline check completes later', () => {
+    const add = load('cinema.js', 'promotePlayAction', 'showDetail');
+    const buttons = [];
+    function button(label, ...classes) {
+        const set = new Set(classes);
+        return {label,dataset:{},classList:{add:value=>set.add(value),remove:value=>set.delete(value),contains:value=>set.has(value)},
+            after(other){buttons.splice(buttons.indexOf(this)+1,0,other);}};
+    }
+    const actions = {querySelector:()=>buttons.find(row=>row.classList.contains('primary')), prepend:row=>buttons.unshift(row)};
+    buttons.push(button('Смотреть','primary'));
+    const resume = add(actions,button('Продолжить · Серия 3'),2);
+    const remaining = add(actions,button('Смотреть скачанное'),1);
+    assert.equal(remaining,resume);
+    assert.deepEqual(buttons.map(row=>row.label),['Продолжить · Серия 3','Смотреть скачанное','Смотреть']);
+    assert.deepEqual(buttons.filter(row=>row.classList.contains('primary')),[resume]);
+});
+
+test('releaseQuality reads resolution and HDR from a release title', () => {
+    const quality = load('sources.js','releaseQuality','torrentEpisodeEntries');
+    assert.equal(quality('Show 2160p Dolby Vision'),'4K HDR');
+    assert.equal(quality('Show UHD HDR10+'),'4K HDR');
+    assert.equal(quality('Show 1080i'),'1080i');
+    assert.equal(quality('Show 720p SDR'),'720p');
+    assert.equal(quality('Show WEB-DL'),'');
+});
+
+test('storageText wraps only the sizes in strong elements', () => {
+    const render=load('cinema.js','storageText','plural',{el:element,document:{createTextNode:text=>text}});
+    const row=render(['Скачано ','32 МБ'],null,[' · свободно ','4,7 ГБ']);
+    assert.deepEqual(row.children.map(child=>typeof child==='string'?child:[child.tag,child.text]),
+        ['Скачано ',['strong','32 МБ'],' · свободно ',['strong','4,7 ГБ']]);
+});
+
+test('plural uses the Russian forms for teens and compound numbers', () => {
+    const plural=load('cinema.js','plural','showDownloads');
+    assert.deepEqual([0,1,2,4,5,11,14,20,21,22,25,111].map(n=>plural(n,'one','few','many')),
+        ['many','one','few','few','many','many','many','many','one','few','many','many']);
+});
+
+test('error preview uses local time and keeps technical categories out of the message', () => {
+    const summary=load('sources.js','errorSummary','downloadCleanupLabel');
+    const at=new Date(2026,10,30,18,11).toISOString();
+    const now=new Date(2026,10,30,20);
+    assert.equal(summary({at,operation:'list',type:'SocketTimeoutException'},now),'сегодня 18:11 · Каталог не ответил (таймаут)');
+    assert.equal(summary({at:'invalid',operation:'constructor',type:'IllegalStateException'},now),'Ошибка приложения');
+    assert.match(summary({at,operation:'detail',type:'UnknownHostException'},new Date(2026,11,1)),/18:11 · Не загрузилась карточка \(нет связи с сервером\)$/);
+});
+
+test('home shelf builds beyond the viewport in later frames and stops on navigation', async () => {
+    const frames = [], batches = [];
+    const host = {isConnected:true};
+    const create = load('cinema.js','shelfGrid','getDetail',{
+        posterGrid:items=>{batches.push(items);return host;},
+        updatePosterGrid:(target,items)=>{assert.equal(target,host);batches.push(items);},
+        afterFrame:()=>new Promise(resolve=>frames.push(resolve))
+    });
+    assert.equal(create(Array.from({length:20},(_,i)=>i)),host);
+    assert.deepEqual(batches.map(items=>items.length),[8]);
+    frames.shift()();
+    await new Promise(setImmediate);
+    assert.deepEqual(batches.map(items=>items.length),[8,16]);
+    host.isConnected=false;
+    frames.shift()();
+    await host.ready;
+    assert.deepEqual(batches.map(items=>items.length),[8,16]);
+});
+
+test('a launch target stays pending until the first-run mode has been selected', () => {
+    let reads = 0;
+    const opened = [];
+    const globals = {
+        dialog:'first',
+        Cinema:{takeLaunch:()=>{reads++;return '{"section":"downloads"}';}},
+        readJson:JSON.parse,closeMenu:()=>{},closeDialog:()=>{},
+        openSection:section=>opened.push(section),
+    };
+    const launch = load('cinema.js','openLaunch','showContinue',globals);
+    launch();
+    assert.equal(reads,0);
+    globals.dialog='';
+    launch();
+    assert.equal(reads,1);
+    assert.deepEqual(opened,['downloads']);
+});
+
+test('catalogue views share requests in flight and allow a retry after failure', async () => {
+    const waits = [];
+    const loadPage = load('sources.js','catalogPage','firstAvailableCatalog',{
+        catalogPages:new Map(),
+        request:(method,args)=>new Promise((resolve,reject)=>waits.push({method,args,resolve,reject}))
+    });
+    const site = 'https://fixture.invalid';
+    const first = loadPage(site);
+    assert.equal(loadPage(site,''),first);
+    const category = loadPage(site,'/movies');
+    assert.notEqual(first,category);
+    assert.equal(waits.length,2);
+    const timeout = new Error('timeout');
+    waits[0].reject(timeout);
+    await assert.rejects(first,timeout);
+    const retry = loadPage(site);
+    assert.notEqual(retry,first);
+    waits[1].resolve('movies');
+    waits[2].resolve('home');
+    assert.deepEqual(await Promise.all([category,retry]),['movies','home']);
+});
+
+test('catalogue fallback keeps three requests in flight and stops after a winner', async () => {
+    const waits = [];
+    const pick = load('sources.js','firstAvailableCatalog','catalogWithFallback',{
+        version:7,
+        catalogPage:site=>new Promise((resolve,reject)=>waits.push({site,resolve,reject}))
+    });
+    const first = pick(['a','b','c','d','e'],7,new Error('offline'));
+    assert.deepEqual(waits.map(row=>row.site),['a','b','c']);
+    waits[0].reject(new Error('timeout'));
+    await new Promise(setImmediate);
+    assert.deepEqual(waits.map(row=>row.site),['a','b','c','d']);
+    waits[3].resolve('result');
+    assert.equal(await first,'result');
+    waits[1].reject(new Error('timeout'));
+    waits[2].resolve('older result');
+    await new Promise(setImmediate);
+    assert.equal(waits.length,4);
+});
+
+test('JacRed accepts only HTTPS service origins',()=>{
+    const origin=load('sources.js','jacRedOrigin','jacRedDialog',{URL});
+    assert.equal(origin('https://mirror.example:8443/'),'https://mirror.example:8443');
+    for(const url of ['http://mirror.example','https://user@mirror.example','https://mirror.example/x'])assert.throws(()=>origin(url));
+});

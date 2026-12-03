@@ -18,7 +18,7 @@
 
 ## Сборка и проверки
 
-Нужны JDK 17, Android SDK 35 и Gradle Wrapper из репозитория. Для изменения UI-бандла нужны Node.js и pnpm по версиям проекта.
+Нужны JDK 17, Android SDK 35 и Gradle Wrapper из репозитория. Для тестов и прогона на эмуляторах нужен Node.js 22 или новее.
 
 ```powershell
 .\gradlew.bat -PparallelInstall :app:assembleDebug :app:lintDebug
@@ -28,11 +28,6 @@ node --test tests/catalog-server.test.mjs
 
 На Linux и macOS используйте `./gradlew`. Debug APK находится в `app/build/outputs/apk/debug/app-debug.apk`. Опция `parallelInstall` создаёт отдельный пакет `app.seans.cinema.home` с отдельными пользовательскими данными.
 
-После изменений в `ui/material.jsx` пересоберите бандл из каталога `ui`.
-
-```bash
-pnpm install --frozen-lockfile
-pnpm run build
-```
+После установки debug APK запустите `node tools/tour.mjs mobile` или `node tools/tour.mjs tv` для проверки экранов. Сценарии физического прогона описаны в [чек-листе 2.2](docs/RELEASE-2.2-CHECKLIST.md).
 
 Работа с ветками, PR, проверками и документацией описана в [CONTRIBUTING.md](CONTRIBUTING.md).

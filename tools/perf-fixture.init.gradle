@@ -1,0 +1,10 @@
+// Used only for local CDP benchmarks. Normal APK builds do not load this script.
+gradle.beforeProject { project ->
+    if (project.path == ':app') {
+        project.plugins.withId('com.android.application') {
+            def overlay = System.getenv('SEANS_PERF_ASSETS')
+            if (!overlay) throw new GradleException('SEANS_PERF_ASSETS must name the generated asset directory')
+            project.android.sourceSets.debug.assets.srcDir(overlay)
+        }
+    }
+}

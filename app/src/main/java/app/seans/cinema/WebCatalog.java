@@ -53,7 +53,7 @@ final class WebCatalog {
             Element img=card.selectFirst("img");
             String year=number(YEAR,MAX.equals(root)?text(card,".th-year"):TV.equals(root)?raw:img==null?"":img.attr("alt"));
             boolean series=TV.equals(root)||link.contains("/tvseries/")||!number(SEASON,raw).isEmpty()||card.selectFirst(".th-series")!=null;
-            if(!clean(raw).isEmpty())items.put(item(link,clean(raw),year,series,url(img,"data-src","src")));
+            if(!clean(raw).isEmpty())items.put(item(link,clean(raw),year,series,url(img,"data-src","src")).put("genres",Catalog.cardGenres(card)));
         }
         if(items.length()==0 && (query.isEmpty()||doc.selectFirst(ZONA.equals(root)?"h1":"#fullsearch,#searchtable,.search-page,.berrors")==null))
             throw new IOException("Каталог не вернул результаты");

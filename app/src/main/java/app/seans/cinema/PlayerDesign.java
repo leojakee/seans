@@ -95,12 +95,13 @@ final class PlayerDesign {
         if(view instanceof android.widget.ImageView){
             android.widget.ImageView button=(android.widget.ImageView)view;
             button.setImageTintList(colors(primary));
-            button.setBackground(background(primary,12));
+            // Transport keys float over the picture: round, and only the play key is filled.
+            button.setBackground(background(primary,40,primary ? ACCENT : 0x00000000));
             button.setStateListAnimator(null);
         }else if(view instanceof Button && view.getParent() instanceof View){
             Button button=(Button)view;
-            ((View)view.getParent()).setBackground(background(false,12));
-            button.setBackgroundTintList(colors(false));
+            // The seek keys are text buttons straight inside the transport row: give them their own round focus, not the row.
+            button.setBackground(background(false,40,0x00000000));
             button.setTextColor(colors(false));
         }
     }
@@ -241,7 +242,7 @@ final class PlayerDesign {
 
     private Drawable background(boolean primary, int radius, int normal) {
         StateListDrawable states = new StateListDrawable();
-        states.addState(DISABLED, surface(SURFACE, radius));
+        states.addState(DISABLED, surface(normal==0 ? 0 : SURFACE, radius));
         GradientDrawable focused = (GradientDrawable) surface(primary ? ACCENT : TEXT, radius);
         if (primary) focused.setStroke(dp(3), TEXT);
         states.addState(FOCUSED, focused);

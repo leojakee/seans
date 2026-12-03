@@ -11,8 +11,11 @@ function kinopoiskId(item,d) {
     return match?match[1]:widget?widget.titleId:'';
 }
 function seriesStorage(item,id) {
-    if(id)return 'series-source-v1:kp:'+id;
-    return localStorage.getItem('series-alias:'+item.url) || 'series-source-v1:'+item.url;
+    if(id)return storeKey('series-source-v1:kp:'+id);
+    const alias=localStorage.getItem(storeKey('series-alias:'+item.url));
+    const profile=activeProfile();
+    if(alias?.startsWith('series-source-v1:'))return profile==='main'?alias:storeKey(alias);
+    return storeKey('series-source-v1:'+item.url);
 }
 // Only link catalogue entries after the normal title/year match or an exact ID match.
 function linkSeries(items,knownId) {
@@ -25,7 +28,9 @@ function linkSeries(items,knownId) {
         const old=localStorage.getItem(key);
         if(key!==target && old && !localStorage.getItem(target))localStorage.setItem(target,old);
     }
-    items.forEach(item=>localStorage.setItem('series-alias:'+item.url,target));
+    const profile=activeProfile();
+    const alias=profile==='main'?target:target.slice(0,-profile.length-1);
+    items.forEach(item=>localStorage.setItem(storeKey('series-alias:'+item.url),alias));
 }
 function seriesContext() {
     if(!currentItem || currentItem.kind!=='Сериал' || !detail)return null;
@@ -102,9 +107,11 @@ function launchSeries(ctx,route,option,external,explicit) {
         qualitySeason:qualitySeason(ctx)};
     Cinema.play(JSON.stringify(ctx.item),JSON.stringify(data),0,external);
 }
-async function playSeries(external) {
+// auto: reuse the remembered voice-over without asking. Only the next-episode countdown and the
+// explicit «Продолжить · <источник>» row do that; «Смотреть» always lets the viewer choose.
+async function playSeries(external,auto=false) {
     const ctx=seriesContext(), route=sourcePreferences(ctx).choice;
-    if(!route){otherSites(external);return;}
+    if(!route || !auto){otherSites(external);return;}
     beginDialog('opening-source','Открываю '+route.label);
     const cancel=btn('Выбрать другой источник',()=>otherSites(external),'option');
     modal.append(cancel);focus(cancel);

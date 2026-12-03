@@ -21,12 +21,12 @@ async function feedStep(feed,site){
     try{
         if(!site.started){
             site.started=true;
-            const data=home && home.root===site.site ? home : await request('list',{mirror:site.site});
+            const data=home && home.root===site.site ? home : await catalogPage(site.site);
             site.root=data.root || site.site;
             const own=feed.kind && data.categories && data.categories[feed.category];
             if(own){
                 // The site has a page of its own for films or series: read that instead of the mixed front page.
-                const first=await request('list',{mirror:site.root,page:own});
+                const first=await catalogPage(site.root,own);
                 site.items.push(...first.items);
                 if(first.next){site.visited.add(first.next);site.pages.push(first.next);}
             }else{
@@ -36,7 +36,7 @@ async function feedStep(feed,site){
         }else{
             const page=site.pages.shift();
             if(page){
-                const data=await request('list',{mirror:site.root,page});
+                const data=await catalogPage(site.root,page);
                 site.items.push(...data.items);
                 if(data.next && !site.visited.has(data.next)){site.visited.add(data.next);site.pages.push(data.next);}
             }
@@ -47,7 +47,18 @@ async function feedStep(feed,site){
 }
 // Asks every site that still has pages for its next one; resolves when all of them answered.
 function feedMore(feed){
-    return Promise.all(feed.sites.filter(s=>!s.busy && !s.done).map(s=>feedStep(feed,s)));
+    if(feed.fetching)return feed.fetching;
+    const sites=feed.sites.filter(site=>!site.busy && !site.done);
+    let index=0;
+    async function fetchAvailable(){
+        while(index<sites.length){
+            await feedStep(feed,sites[index++]);
+            if(index<sites.length)await afterFrame();
+        }
+    }
+    const lanes=Math.min(3,sites.length);
+    feed.fetching=Promise.all(Array.from({length:lanes},fetchAvailable)).finally(()=>{feed.fetching=null;});
+    return feed.fetching;
 }
 // Merged titles of the feed, sites interleaved so one large catalogue does not push the others away.
 function feedGroups(feed){
@@ -90,7 +101,7 @@ function autoLoad(marker,load){
 function showFeed(category,token){
     const feed=feedFor(category);
     const title=el('div','feed-head');title.append(el('h1','page-title',category),el('span','note feed-state',''));
-    const host=SeansUI.grid([]);
+    const host=posterGrid([]);
     const marker=el('div','feed-marker');
     root.append(title,host,marker);
     function render(){
@@ -99,8 +110,13 @@ function showFeed(category,token){
         const answered=feed.sites.filter(s=>s.started && !s.busy).length;
         title.querySelector('.feed-state').textContent='Источников: '+answered+' из '+feed.sites.length+' · Найдено: '+groups.length;
         const done=feedDone(feed);
-        SeansUI.updateGrid(host,feedEntries(groups),done?0:Math.max(0,8-groups.length));
-        if(done)marker.textContent=groups.length?'Это всё, что нашлось.':'Ничего не нашлось. Проверьте источники в настройках.';
+        updatePosterGrid(host,feedEntries(groups),done?0:Math.max(0,8-groups.length));
+        if(done && !marker.children.length){
+            if(groups.length)marker.textContent='Это всё, что нашлось.';
+            else failure({code:feed.sites.every(site=>site.error)?'unavailable':'empty'},()=>{
+                feeds.delete(category);showHome();
+            },marker);
+        }
         settleFocus();
     }
     feed.listeners.add(render);
@@ -114,26 +130,43 @@ function showFeed(category,token){
 function feedShelf(category,title,excluded=new Set()){
     const feed=feedFor(category);
     const initialSlots=8, limit=24;
-    const host=SeansUI.grid([],initialSlots);
+    const host=posterGrid([],initialSlots,true);
     const block=shelf(title,host,category);
     const visible=new Map();
-    let attached=false;
+    let scheduled=false, shown=initialSlots;
+    function schedule(){
+        if(scheduled)return;
+        scheduled=true;
+        requestAnimationFrame(()=>{
+            scheduled=false;
+            render();
+        });
+    }
     function render(){
-        // Sites can answer before the shelf is on the page: only a shelf that was shown and then removed stops listening.
-        if(!host.isConnected){if(attached)feed.listeners.delete(render);return;}
-        attached=true;
+        if(!host.isConnected){feed.listeners.delete(schedule);return;}
         for(const group of feedGroups(feed)){
             if(excluded.has(group.key))continue;
             if(visible.size<limit || visible.has(group.key))visible.set(group.key,group);
         }
         const loading=feedBusy(feed) || feed.sites.some(s=>!s.started && !s.done);
         const entries=feedEntries([...visible.values()]).map(entry=>({...entry,meta:meta(entry.item)}));
-        SeansUI.updateGrid(host,entries,loading?Math.max(0,initialSlots-visible.size):0);
+        updatePosterGrid(host,entries.slice(0,shown),loading?Math.max(0,initialSlots-visible.size):0);
         block.hidden=!visible.size && !loading;
         settleFocus();
+        if(entries.length>shown){shown+=initialSlots;schedule();}
     }
-    feed.listeners.add(render);
-    if(!feed.sites.some(s=>s.started))feedMore(feed);
-    requestAnimationFrame(render);
+    feed.listeners.add(schedule);
+    if(!feed.sites.some(s=>s.started)){
+        if('IntersectionObserver' in window){
+            const observer=new IntersectionObserver(entries=>{
+                if(!block.isConnected){observer.disconnect();return;}
+                if(entries.some(entry=>entry.isIntersecting)){
+                    observer.disconnect();feedMore(feed);
+                }
+            },{rootMargin:'0px 0px 96px 0px'});
+            observer.observe(block);
+        }else afterFrame().then(()=>{if(block.isConnected)feedMore(feed);});
+    }
+    schedule();
     return block;
 }

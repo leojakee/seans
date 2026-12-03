@@ -71,3 +71,45 @@ test('coalesces concurrent requests and keeps a full feed through a temporary ou
     state = 'down';
     assert.equal((await get('/v1/new')).status, 502);
 });
+
+test('search returns movie and TV suggestions with shelf-size posters', async t => {
+    const get = await open(t, async url => {
+        assert.equal(url.pathname,'/3/search/multi');
+        assert.equal(url.searchParams.get('query'),'Северный свет');
+        return Response.json({results:[
+            {...movie,media_type:'movie',poster_path:'/poster.jpg'},
+            {...show,media_type:'tv',poster_path:'/show.jpg'},
+            {...movie,media_type:'movie',adult:true},
+            {id:42,media_type:'person',name:'Actor'},
+        ]});
+    });
+    const result = await (await get('/v1/search?q='+encodeURIComponent('Северный свет'))).json();
+    assert.deepEqual(result.items.map(item=>item.poster),[
+        'https://image.tmdb.org/t/p/w342/poster.jpg','https://image.tmdb.org/t/p/w342/show.jpg',
+    ]);
+});
+
+test('details retain a wide backdrop and expose cast photos and similar titles', async t => {
+    const get = await open(t, async url => {
+        assert.match(url.searchParams.get('append_to_response'),/recommendations/);
+        return Response.json({...movie,poster_path:'/poster.jpg',backdrop_path:'/back.jpg',
+            credits:{cast:[{name:'Actor',character:'Role',profile_path:'/actor.jpg'}]},
+            recommendations:{results:[movie,{...movie,id:13,title:'Another film'}]},
+        });
+    });
+    const result = await (await get('/v1/title/movie/12')).json();
+    assert.equal(result.backdrop,'https://image.tmdb.org/t/p/w1280/back.jpg');
+    assert.deepEqual(result.cast,[{name:'Actor',role:'Role',photo:'https://image.tmdb.org/t/p/w185/actor.jpg'}]);
+    assert.deepEqual(result.similar.map(item=>item.title),['Another film']);
+});
+
+test('genre shelves use localized TMDB genre names and keep healthy shelves', async t => {
+    const get = await open(t, async url => {
+        if (url.pathname==='/3/genre/movie/list') return Response.json({genres:[{id:28,name:'Боевики'},{id:35,name:'Комедии'}]});
+        if (url.searchParams.get('with_genres')==='28') return list(movie);
+        return new Response(null,{status:503});
+    });
+    const result = await get('/v1/genres');
+    assert.equal(result.headers.get('x-seans-catalog'),'partial');
+    assert.deepEqual((await result.json()).shelves.map(shelf=>shelf.title),['Боевики']);
+});
