@@ -627,8 +627,32 @@ function rememberTorrent(item,release){
     if(item.kind!=='Сериал')return;
     const key=storeKey('seriesTorrents');
     const previous=readJson(localStorage.getItem(key),'[]');
-    const current={url:item.url,title:release.title,magnet:release.magnet};
+    const current={url:item.url,title:release.title,magnet:release.magnet,
+        ...(release.episodes?{episodes:release.episodes,tracker:release.tracker,uploader:release.uploader}:{})};
     localStorage.setItem(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
+}
+const englishTitles=new Map();
+// TorrentGalaxy knows only latin names: the original title, a latin catalogue title or the TMDB original name.
+function englishTitle(item,year){
+    const latin=text=>/[a-z]/i.test(text || '') && !/[а-яё]/i.test(text || '');
+    if(latin(item.originalTitle))return Promise.resolve(item.originalTitle);
+    if(latin(item.title))return Promise.resolve(item.title);
+    if(!tmdbAvailable() || !item.title)return Promise.resolve('');
+    const key=item.kind+'|'+year+'|'+item.title;
+    if(!englishTitles.has(key)){
+        if(englishTitles.size>=40)englishTitles.delete(englishTitles.keys().next().value);
+        englishTitles.set(key,request('tmdbSearch',{query:item.title}).then(data=>{
+            const found=data.items.filter(entry=>entry.kind===item.kind && latin(entry.originalTitle) &&
+                (!year || !entry.year || Math.abs(+entry.year-+year)<=1) &&
+                (searchText(entry.title)===searchText(item.title) || searchText(entry.originalTitle)===searchText(item.title)));
+            return found[0]?.originalTitle || '';
+        }).catch(()=>{englishTitles.delete(key);return '';}));
+    }
+    return englishTitles.get(key);
+}
+function torrentSources(data){
+    const searched=data.searched || ['JacRed'];
+    return searched.filter(name=>!(data.failed || []).includes(name)).join(' и ') || searched.join(' и ');
 }
 function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
@@ -642,12 +666,15 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     },'primary'));
     modal.append(info,list,extras);if(mode==='tv')focus(backButton);
     async function load(){
-        info.textContent='Ищу раздачи в JacRed…';list.replaceChildren();
+        info.textContent='Ищу раздачи в JacRed и TorrentGalaxy…';list.replaceChildren();
         try{
-            const data=await request('torrents',{title:item.title,kind:item.kind,year,season:hint.season});
+            const english=await englishTitle(item,year);
+            if(!list.isConnected)return;
+            const data=await request('torrents',{title:item.title,english,kind:item.kind,year,season:hint.season});
             if(!list.isConnected)return;
             const context=hint.season?' · сезон '+hint.season:'';
-            info.textContent=data.items.length?'JacRed · найдено: '+data.items.length+context+
+            const failed=(data.failed || []).length?' '+data.failed.join(' и ')+' не ответил.':'';
+            info.textContent=data.items.length?torrentSources(data)+' · найдено: '+data.items.length+context+failed+
                 (external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             if(!data.items.length){
                 info.textContent=errorPhrase({code:'empty'});list.append(btn('Повторить',load));
@@ -714,13 +741,14 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
                 let first;
                 for(const {release:r,tags} of visible.slice(count,count+12)){
                     const b=btn('',()=>{
-                        if(external)Cinema.openDefaultTorrent(r.magnet);
+                        if(external && !r.episodes)Cinema.openDefaultTorrent(r.magnet);
                         else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false),hint);
                     },'option release-row');
                     const badges=el('span','release-tags');
                     if(r===recommended)badges.append(el('strong','release-tag','Рекомендуем'));
                     for(const tag of tags.tags)badges.append(el('span','release-tag',tag));
-                    b.append(badges,el('span','release-stats',[r.size,r.seeds+' '+plural(+r.seeds || 0,'раздаёт','раздают','раздают')].filter(Boolean).join(' · ')),
+                    const parts=r.episodes?r.episodes.length+' '+plural(r.episodes.length,'серия','серии','серий')+' по отдельности':'';
+                    b.append(badges,el('span','release-stats',[r.tracker,parts,r.size,r.seeds+' '+plural(+r.seeds || 0,'раздаёт','раздают','раздают')].filter(Boolean).join(' · ')),
                         el('small','release-title',r.title));
                     list.append(b);if(!first)first=b;
                     count++;
@@ -732,7 +760,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             }
             draw();
         }catch(e){if(list.isConnected){
-            info.textContent='JacRed недоступен. Проверьте подключение или адрес сервиса.';list.append(btn('Повторить',load),btn('Настроить JacRed',()=>jacRedDialog(()=>torrentDialog(item,year,hint,external)),'secondary'));
+            info.textContent=e.code==='offline'?errorPhrase(e):'JacRed и TorrentGalaxy недоступны. Проверьте подключение или адрес JacRed.';list.append(btn('Повторить',load),btn('Настроить JacRed',()=>jacRedDialog(()=>torrentDialog(item,year,hint,external)),'secondary'));
             if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
         }}
     }
@@ -777,9 +805,42 @@ function playNextTorrentEpisode(){
     torrentContinuation=null;
     if(pending)launchTorrentEntry(pending.item,pending.torrent,pending.entries,pending.entry);
 }
+// A season joined from single-episode torrents: every "file" is a separate magnet resolved when it is played.
+function groupedTorrent(release){
+    let hash=0;
+    for(const c of (release.tracker || '')+'|'+(release.uploader || '')+'|'+release.title)hash=(hash*31+c.charCodeAt(0))|0;
+    const pad=n=>String(n).padStart(2,'0');
+    return {hash:'group-'+(hash>>>0).toString(16),files:release.episodes.map(row=>({
+        id:'s'+row.season+'e'+row.episode,path:'S'+pad(row.season)+'E'+pad(row.episode)+'.mkv',bytes:row.bytes || 0,magnet:row.magnet}))};
+}
+async function launchGroupedEntry(item,torrent,entries,entry){
+    beginDialog('torrent-episode','Сезон '+entry.season+' · серия '+entry.episode);
+    const status=el('p','note','Подключаю серию через локальный TorrServe…');status.setAttribute('role','status');
+    modal.append(status);
+    try{
+        const single=await request('torrentFiles',{magnet:entry.file.magnet});
+        if(!status.isConnected)return;
+        const files=single.files.slice().sort((a,b)=>(b.bytes || 0)-(a.bytes || 0));
+        const video=files.find(file=>/\.(?:mkv|mp4|m4v|avi|ts|m2ts|webm|mov)$/i.test(file.path)) || files[0];
+        if(!video){status.textContent=errorPhrase({code:'empty'});return;}
+        closeDialog();
+        const next=item.kind==='Сериал' && nextTorrentEntry(entries,entry);
+        playLocalTorrent(item,item.url+'#torrent-'+torrent.hash+'-'+entry.file.id,
+            item.title+' · Сезон '+entry.season+' · серия '+entry.episode,single.hash,video.id,
+            next?{item,torrent,entries,entry:next}:null,torrent.hash);
+    }catch(e){
+        if(!status.isConnected)return;
+        status.textContent=e.code==='torrserveUnavailable'?'TorrServe не отвечает. Запустите его и повторите.':errorPhrase(e);
+        const retry=btn('Повторить',()=>launchGroupedEntry(item,torrent,entries,entry),'primary');
+        modal.append(retry);
+        if(torrentPickerReturn?.hash===torrent.hash)modal.append(btn('К сериям',reopenTorrentFiles,'subtle'));
+        focus(retry);
+    }
+}
 function launchTorrentEntry(item,torrent,entries,entry){
     if(torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===torrent.hash)
         torrentPickerReturn.hint={season:entry.season,episode:entry.episode,fileId:entry.file.id};
+    if(entry.file.magnet)return launchGroupedEntry(item,torrent,entries,entry);
     const next=item.kind==='Сериал' && nextTorrentEntry(entries,entry);
     const filename=entry.episode===null?entry.name:'Сезон '+entry.season+' · серия '+entry.episode;
     const page=item.url+'#torrent-'+torrent.hash+'-'+entry.file.id;
@@ -804,7 +865,7 @@ function localTorrentDialog(item,release,backToList,hint={}){
         files.replaceChildren();
         if(mode==='tv' && !modal.contains(document.activeElement))focus(goBack);
         try{
-            const torrent=await request('torrentFiles',{magnet:release.magnet});
+            const torrent=release.episodes?groupedTorrent(release):await request('torrentFiles',{magnet:release.magnet});
             if(!files.isConnected)return;
             if(!torrent.files.length){
                 status.textContent=errorPhrase({code:'empty'});
@@ -875,10 +936,10 @@ function localTorrentDialog(item,release,backToList,hint={}){
     load();
 }
 
-function playLocalTorrent(item,page,title,hash,index,next=null){
+function playLocalTorrent(item,page,title,hash,index,next=null,pickerHash=hash){
     torrentContinuation=next;
     const source={type:'torrentLocal',label:'TorrServe',hash,index};
-    const canReopen=torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===hash;
+    const canReopen=torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===pickerHash;
     Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source],
         torrentNext:!!next,torrentPicker:canReopen}),0,false);
 }

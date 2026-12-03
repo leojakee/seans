@@ -496,7 +496,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
                     else if(method.equals("checkJacRed")){
                         String base=Catalog.origin(a.getString("url"));
-                        PlaybackSources.torrents(base,new JSONObject().put("title","Матрица"));
+                        PlaybackSources.jacRed(base,"Матрица","");
                         getPreferences(0).edit().putString("jacRed",base).apply();
                         result=new JSONObject().put("url",base);
                     }
