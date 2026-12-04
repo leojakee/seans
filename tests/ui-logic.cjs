@@ -31,21 +31,23 @@ test('watchWay offers the previous source first and passes the exact episode to 
         playSeries:(external,auto)=>{reuse=[external,auto];},
         torrentChoice:()=>({voice:'studio:LostFilm',label:'LostFilm',quality:'1080p'}),
         torrentChoiceLabel:choice=>choice.label+' · '+choice.quality,
-        torrentEpisode:(source,year,hint)=>{torrent={source,year,...hint};},
+        torrentEpisode:(source,year,hint,ask)=>{torrent={source,year,...hint,...(ask?{ask}:{})};},
     });
     watch(()=>online++,true);
     assert.equal(title,'Как смотреть');
     assert.equal(modal.children[0].text,'Северный свет · сезон 2, серия 3');
     const rows=modal.children.slice(1);
-    assert.deepEqual(rows.map(row=>row.children[1].text),['Продолжить · Видео','Онлайн','Через торрент']);
+    assert.deepEqual(rows.map(row=>row.children[1].text),['Продолжить · Видео','Онлайн','Через торрент','Другая раздача']);
     assert.equal(rows[2].children[2].text,'LostFilm · 1080p, раздача подберётся сама');
     assert.equal(focused,rows[0]);
     assert.equal(reuse,undefined);
     assert.equal(torrent,undefined);
-    rows.forEach(row=>row.action());
+    rows.slice(0,3).forEach(row=>row.action());
     assert.deepEqual(reuse,[true,true]);
     assert.equal(online,1);
     assert.deepEqual(torrent,{source:item,year:2026,season:2,episode:3});
+    rows[3].action();
+    assert.deepEqual(torrent,{source:item,year:2026,season:2,episode:3,ask:true});
 });
 
 test('torrent resume stays first when the offline check completes later', () => {

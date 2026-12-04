@@ -1352,6 +1352,10 @@ function watchWay(online=()=>otherSites(),external=false){
         seriesLike?'Озвучка и качество, раздача подберётся сама':
         saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
         ()=>seriesLike?torrentEpisode(item,year,hint):torrentDialog(item,year,hint));
+    // The remembered release opens at once, so choosing anew needs its own row.
+    if(seriesLike && (saved || choice.voice))row('source','Другая раздача',
+        saved?'Сейчас «'+saved.title+'». Выбрать озвучку, качество или раздачу заново':'Выбрать озвучку, качество или раздачу заново',
+        ()=>torrentEpisode(item,year,hint,true));
     focus(modal.querySelector('.option'));
 }
 function promotePlayAction(actions,button,rank){
