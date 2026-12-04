@@ -1904,7 +1904,7 @@ function tilesDialog(focusKey=''){
 function modePicker(first) {
     beginDialog(first?'first':'mode',first?'Добро пожаловать в «Сеанс»':'Как будете смотреть?');
     if(first){
-        const logo=icon('logo');logo.classList.add('welcome-logo');modal.prepend(logo);
+        const logo=icon('logo');logo.classList.add('welcome-logo');const title=$('modalTitle');title.classList.add('welcome-title');title.prepend(logo);
         modal.append(el('p','note welcome-note','Фильмы и сериалы с сайтов и торрентов в одном месте. На чём будете смотреть?'));
     }
     for(const [id,kind,label,description] of [
