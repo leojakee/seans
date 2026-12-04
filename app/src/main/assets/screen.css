@@ -654,3 +654,5 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 .schedule-list li.next{box-shadow:inset 0 0 0 2px var(--accent)}
 .tv .schedule-list li:focus{background:var(--focus);color:#111;outline:none}
 .tv .schedule-list li:focus span{color:#444}
+
+.cast-list li[role=button]{cursor:pointer}

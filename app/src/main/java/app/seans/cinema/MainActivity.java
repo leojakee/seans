@@ -499,6 +499,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
                     else if (method.equals("schedule")) result = TvSchedule.lookup(a);
+                    else if (method.equals("actorFilms")) result = ActorFilms.lookup(a.getString("name"));
                     else if(method.equals("checkJacRed")){
                         String base=Catalog.origin(a.getString("url"));
                         PlaybackSources.jacRed(base,"Матрица","");

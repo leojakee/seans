@@ -1575,6 +1575,34 @@ function appendSchedule(item,body){
         section.append(list);section.hidden=false;
     }).catch(()=>{});
 }
+const actorRequests=new Map();
+function actorFilms(name){
+    beginDialog('actor-films',name);
+    const status=el('p','note','Ищу фильмы и сериалы с актёром…'),list=el('div','source-options');
+    status.setAttribute('role','status');modal.append(status,list);
+    if(!actorRequests.has(name)){
+        if(actorRequests.size>=20)actorRequests.delete(actorRequests.keys().next().value);
+        const lookup=request('actorFilms',{name});
+        lookup.catch(()=>{if(actorRequests.get(name)===lookup)actorRequests.delete(name);});
+        actorRequests.set(name,lookup);
+    }
+    actorRequests.get(name).then(data=>{
+        if(!list.isConnected)return;
+        const seen=new Set();
+        const items=data.items.filter(row=>!seen.has(row.title+'|'+row.year) && seen.add(row.title+'|'+row.year));
+        status.textContent=items.length?'Выберите, что найти в каталогах.':'Фильмов с этим актёром пока не нашлось.';
+        for(const row of items.slice(0,60)){
+            const b=btn('',()=>{closeDialog();voiceResult(row.title);},'option');
+            b.append(el('strong','',row.title),el('span','',[row.year,row.kind].filter(Boolean).join(' · ')));
+            list.append(b);
+        }
+        focus(list.querySelector('button') || modal.querySelector('.modal-dismiss'));
+    }).catch(e=>{
+        if(!list.isConnected)return;
+        status.textContent=errorPhrase(e);
+        list.append(btn('Повторить',()=>actorFilms(name),'secondary'));focus(list.querySelector('button'));
+    });
+}
 function appendCast(about,people){
     const cast=el('ul','cast-list');
     const section=el('section','cast');section.append(el('h3','section','В ролях'),cast);
@@ -1583,6 +1611,9 @@ function appendCast(about,people){
         if(!person?.name)continue;
         const row=el('li'),photo=el('span','cast-photo',person.name.slice(0,1));
         if(mode==='tv')row.tabIndex=0;
+        // A tap on an actor lists their films; picking one searches the catalogues for it.
+        row.setAttribute('role','button');row.onclick=()=>actorFilms(person.name);
+        row.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();actorFilms(person.name);}};
         photo.setAttribute('aria-hidden','true');
         if(person.photo)photo.append(img(person.photo,true));
         row.append(photo,el('strong','',person.name));
