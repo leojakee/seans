@@ -244,7 +244,8 @@ function showSettings() {
         settingGroup('Загрузки',setting('Автоочистка досмотренных загрузок',downloadCleanupSettings,
             downloadCleanupLabel(Cinema.downloadCleanupDays()))),
         settingGroup('Хранилище',setting('Очистить кэш',cacheDialog)),
-        settingGroup('Поддержка',setting('Отправить отчёт',errorReport)),
+        settingGroup('Поддержка',...(feedbackEnabled()?[setting('Обратная связь',feedbackDialog,'Ошибка или идея')]:[]),
+            setting('Отправить отчёт',errorReport)),
         settingGroup('Обновления',updates,settingSwitch('Бета-версии',Cinema.betaUpdates(),async value=>{
             Cinema.setBetaUpdates(value);updateInfo=null;
             const caption=updates.querySelector('.setting-caption');caption.textContent='';
@@ -273,6 +274,44 @@ function errorReport(){
     }else modal.append(el('p','note','Ошибок в журнале пока нет.'));
     const share=ibtn('external','Поделиться текстом',()=>Cinema.shareReport(report),'primary');
     modal.append(share);focus(share);
+}
+function feedbackEnabled(){return typeof Cinema.feedbackEnabled==='function' && Cinema.feedbackEnabled();}
+const feedbackKinds=['Ошибка','Идея','Другое'];
+function feedbackDialog(){
+    beginDialog('feedback','Обратная связь');
+    let kind=feedbackKinds[0];
+    const kinds=el('div','segment-options feedback-kinds');
+    kinds.setAttribute('role','group');kinds.setAttribute('aria-label','Тип сообщения');
+    for(const value of feedbackKinds){
+        const option=btn(value,()=>{
+            kind=value;
+            for(const node of kinds.children)node.setAttribute('aria-pressed',String(node===option));
+        },'option');
+        option.setAttribute('aria-pressed',String(value===kind));kinds.append(option);
+    }
+    const text=el('textarea','address feedback-text');text.rows=4;text.maxLength=2000;
+    text.placeholder='Что случилось или что сделать лучше?';text.setAttribute('aria-label','Сообщение');remoteInput(text);
+    const contact=el('input','address');contact.maxLength=100;
+    contact.placeholder='Telegram или почта для ответа, необязательно';contact.setAttribute('aria-label','Контакт');remoteInput(contact);
+    const status=el('p','note','Вместе с сообщением уйдут версия приложения, модель устройства и последние ошибки.');
+    status.setAttribute('role','status');
+    const place=currentItem?.title?[currentItem.title,activeEpisode || currentItem.url].filter(Boolean).join(' · '):'';
+    const send=btn('Отправить',async()=>{
+        const message=text.value.trim();
+        if(message.length<3){status.textContent='Напишите хотя бы пару слов.';focus(text);return;}
+        send.disabled=true;status.textContent='Отправляем…';
+        try{
+            await request('feedback',{kind,text:message,contact:contact.value.trim(),mode,place});
+            beginDialog('feedback-sent','Спасибо!');
+            const done=btn('Готово',closeDialog,'primary');
+            modal.append(el('p','note','Сообщение отправлено. Мы его прочитаем.'),done);focus(done);
+        }catch(error){
+            send.disabled=false;
+            status.textContent='Не отправилось: '+(error.message || 'нет связи')+'. Попробуйте ещё раз.';
+            focus(send);
+        }
+    },'primary');
+    modal.append(kinds,text,contact,status,send);focus(text);
 }
 function errorSummary({at,operation,type},now=new Date()){
     const catalog=['list','search','tmdbNew','tmdbTitle','tmdbSearch','tmdbGenres','kinopoisk'];

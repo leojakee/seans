@@ -431,6 +431,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean metadataEnabled() {
             return !getPreferences(0).getString("poiskkinoKey","").isEmpty();
         }
+        @JavascriptInterface public boolean feedbackEnabled() { return !getString(R.string.feedback_url).isEmpty(); }
         @JavascriptInterface public boolean tmdbEnabled() { return !getString(R.string.catalog_url).isEmpty(); }
         @JavascriptInterface public void setMetadataKey(String key) {
             if (key.isEmpty() || key.matches("[A-Za-z0-9_-]{8,256}"))
@@ -501,6 +502,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
                     else if (method.equals("schedule")) result = TvSchedule.lookup(a);
+                    else if (method.equals("feedback")) result = Feedback.send(MainActivity.this,a);
                     else if (method.equals("actorFilms")) result = ActorFilms.lookup(a.getString("name"));
                     else if(method.equals("checkJacRed")){
                         String base=Catalog.origin(a.getString("url"));
