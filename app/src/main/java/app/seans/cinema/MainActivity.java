@@ -560,6 +560,8 @@ public class MainActivity extends Activity {
             return intent!=null?intent:getPackageManager().getLeanbackLaunchIntentForPackage("ru.yourok.torrserve");
         }
         @JavascriptInterface public boolean hasTorrServe(){return torrServeIntent()!=null;}
+        /** Video formats any decoder of this device takes: releases in other formats are marked in the list. */
+        @JavascriptInterface public String videoSupport(){return VideoSupport.json(MainActivity.this);}
         @JavascriptInterface public void openTorrServeApp(){runOnUiThread(()->{
             Intent intent=torrServeIntent();if(intent!=null)try{startActivity(intent);}catch(ActivityNotFoundException ignored){}
         });}

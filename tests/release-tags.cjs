@@ -23,3 +23,21 @@ test('recommendation uses the visible selection, quality and seed threshold',()=
     assert.equal(pick(rows.slice(0,3)),rows[2].release);
     assert.equal(pick(rows.slice(0,1)),null);
 });
+
+test('releases in formats the device cannot decode are marked and never recommended', () => {
+    const { parseReleaseTitle, recommendedRelease, unsupportedFormat } = require('../app/src/main/assets/release-tags.js');
+    const old = {hevc: true, hevc10: false, av1: false, vp9: true, uhd: false};
+    const mark = title => unsupportedFormat(title, parseReleaseTitle(title), old);
+    assert.equal(mark('Show S01E01 1080p AV1 10bit-MeGusta'), 'AV1');
+    assert.equal(mark('Show 2026 S01 2160p NF WEB-DL DDP5.1 DV HDR H.265-FLUX'), '4K');
+    assert.equal(mark('Show 1080p 10bit WEBRip x265'), 'HEVC 10 бит');
+    assert.equal(mark('Show 1080p WEBRip x265'), '');
+    assert.equal(mark('Show 1080p WEB H264-CAKES'), '');
+    assert.equal(unsupportedFormat('Show 1080p AV1', parseReleaseTitle('Show 1080p AV1'), {}), '');
+    const row = (title, seeds) => {
+        const tags = parseReleaseTitle(title);
+        return {release: {title, seeds}, tags, unsupported: unsupportedFormat(title, tags, old)};
+    };
+    const rows = [row('Show 1080p AV1', 90), row('Show 720p x264', 20)];
+    assert.equal(recommendedRelease(rows).title, 'Show 720p x264');
+});

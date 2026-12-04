@@ -39,6 +39,7 @@ import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
@@ -609,7 +610,10 @@ public class PlayerActivity extends Activity {
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility-> tools.setVisibility(visibility));
         DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(headers.getOrDefault("User-Agent",Catalog.UA))
                 .setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(18000);
-        player=new ExoPlayer.Builder(this).setMediaSourceFactory(
+        // Torrents often carry AC3, E-AC3 (DDP), DTS or TrueHD audio that phones cannot decode: FFmpeg takes over then.
+        DefaultRenderersFactory renderers=new DefaultRenderersFactory(this)
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+        player=new ExoPlayer.Builder(this,renderers).setMediaSourceFactory(
                 new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this,http))).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT,true);
         player.setHandleAudioBecomingNoisy(true);
@@ -621,9 +625,32 @@ public class PlayerActivity extends Activity {
         if(gate){playerView.setUseController(false);tools.setVisibility(View.GONE);}
         player.addListener(AudioMenu.restore(this,player,trackSeries));
         player.addListener(new Player.Listener() {
-            private boolean qualityRequested;
+            private boolean qualityRequested, silentReported, videoReported;
             @Override public void onTracksChanged(androidx.media3.common.Tracks tracks) {
                 subtitles.setVisibility(tracks.isTypeSupported(C.TRACK_TYPE_TEXT)?View.VISIBLE:View.GONE);
+                if(!videoReported && tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)){
+                    videoReported=true;
+                    String codec="";
+                    for(androidx.media3.common.Tracks.Group group:tracks.getGroups())
+                        if(group.getType()==C.TRACK_TYPE_VIDEO && group.length>0){
+                            androidx.media3.common.Format format=group.getTrackFormat(0);
+                            String type=format.codecs!=null?format.codecs:format.sampleMimeType;
+                            codec=type==null?"":" ("+type.replace("video/","")+")";break;
+                        }
+                    ErrorJournal.add(PlayerActivity.this,"video","Unsupported"+codec);
+                    android.widget.Toast.makeText(PlayerActivity.this,"Устройство не умеет показывать это видео"+codec+". Выберите раздачу в H.264 или другом качестве.",android.widget.Toast.LENGTH_LONG).show();
+                }
+                if(!silentReported && tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)){
+                    silentReported=true;
+                    String codec="";
+                    for(androidx.media3.common.Tracks.Group group:tracks.getGroups())
+                        if(group.getType()==C.TRACK_TYPE_AUDIO && group.length>0){
+                            String type=group.getTrackFormat(0).sampleMimeType;
+                            codec=type==null?"":" ("+type.replace("audio/","").toUpperCase(java.util.Locale.ROOT)+")";break;
+                        }
+                    ErrorJournal.add(PlayerActivity.this,"audio","Unsupported"+codec);
+                    android.widget.Toast.makeText(PlayerActivity.this,"Устройство не воспроизводит звук этого видео"+codec+". Выберите другую раздачу или источник.",android.widget.Toast.LENGTH_LONG).show();
+                }
             }
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition,
                                                           int reason) {

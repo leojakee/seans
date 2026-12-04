@@ -620,3 +620,4 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 .release-tags .release-tag {background:var(--surface-3)}
 
 .tv .address:focus {outline:2px solid var(--focus);outline-offset:2px}
+.release-tags .release-tag.unsupported {background:#5a1f1f;color:#ffd7d7}
