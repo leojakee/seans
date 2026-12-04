@@ -519,12 +519,19 @@ function skeleton(rows=2){
     }
     return box;
 }
+// Mirrors the title page: poster, title and meta, the play buttons, the action bar, then the episode list.
 function detailSkeleton(){
+    const box=el('div','skeleton detail-skeleton');
     const head=el('div','title-head');
     const info=el('div','title-info');
-    info.append(el('div','sk-title'),el('div','sk-line short'),el('div','sk-line'));
+    const buttons=el('div','sk-buttons'), bar=el('div','sk-bar');
+    buttons.append(el('div','sk-button wide'),el('div','sk-button'));
+    for(let i=0;i<3;i++)bar.append(el('div','sk-action'));
+    info.append(el('div','sk-line short'),el('div','sk-title sk-name'),el('div','sk-line short'),buttons,bar);
     head.append(el('div','title-poster sk-art'),info);
-    const box=skeleton(1);box.prepend(head);
+    const parts=el('div','sk-parts');
+    for(let i=0;i<3;i++)parts.append(el('div','sk-part'));
+    box.append(head,el('div','sk-title'),parts);
     return box;
 }
 function cacheHome(data){
@@ -1522,8 +1529,8 @@ function showDetail(moveFocus=false) {
         body.append(el('h3','section','Сезоны'),partList(seasons,sectionPage,true,selectPart));
     }
     if(episodes.length){
-        const heading=el('div','shelf-head section');
-        heading.append(el('h3','','Серии'),ibtn('download','Скачать сезон',()=>downloadSeason(item,episodes.slice()),'secondary'));
+        const heading=el('div','shelf-head section episodes-head');
+        heading.append(el('h3','','Серии'),ibtn('download','',()=>downloadSeason(item,episodes.slice()),'subtle','Скачать сезон'));
         body.append(heading,partList(episodes,activeEpisode,false,selectPart));
     }
     if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
@@ -1716,9 +1723,9 @@ async function appendSeriesParts(item,original,body){
             episodeRows=first.episodes;
         }
         if(section.isConnected && episodeRows.length){
-            const heading=el('div','shelf-head section');
+            const heading=el('div','shelf-head section episodes-head');
             heading.append(el('h3','',show.seasons.length?'Серии · '+show.seasons[0].label.toLowerCase():'Серии'),
-                ibtn('download','Скачать сезон',()=>downloadSeason(item,episodeRows.slice()),'secondary'));
+                ibtn('download','',()=>downloadSeason(item,episodeRows.slice()),'subtle','Скачать сезон'));
             section.append(heading,partList(episodeRows,'',false,open));
         }
     }catch(_){
