@@ -1905,7 +1905,7 @@ function modePicker(first) {
     beginDialog(first?'first':'mode',first?'Добро пожаловать в «Сеанс»':'Как будете смотреть?');
     if(first){
         const logo=icon('logo');logo.classList.add('welcome-logo');modal.prepend(logo);
-        modal.append(el('p','note welcome-note','Фильмы и сериалы с сайтов и торрентов в одном месте. На чём будете смотреть? Это можно поменять в настройках.'));
+        modal.append(el('p','note welcome-note','Фильмы и сериалы с сайтов и торрентов в одном месте. На чём будете смотреть?'));
     }
     for(const [id,kind,label,description] of [
         ['tv','source','Телевизор','Управление пультом'],['mobile','phone','Телефон','Сенсорное управление']
@@ -1915,30 +1915,19 @@ function modePicker(first) {
         if(mode)choice.setAttribute('aria-pressed',String(mode===id));
         choice.append(icon(kind),el('strong','',label),el('span','',description));modal.append(choice);
     }
+    // First launch also asks whether to skip the sites and always open torrent releases.
+    const only=first?settingSwitch('Смотреть только через торрент-раздачи',torrentOnly(),()=>{}):null;
+    if(only){only.classList.add('welcome-switch');modal.append(only,el('p','note','Всё это можно поменять в настройках.'));}
     const preferred=mode==='tv'||(!mode && Cinema.isTelevision())?'tv':'mobile';
     focus(modal.querySelector('[data-mode="'+preferred+'"]'));
     function choose(v){
         applyMode(v);dialog='mode';closeDialog();
-        if(first)welcomeWay();
+        if(first){
+            setTorrentOnly(!!only?.querySelector('input').checked);
+            navigate('home');if(v==='tv')focus(entry());openLaunch();
+        }
         else{drawChrome();settings();}
     }
-}
-// Second welcome step: how to watch by default. Torrent-only skips the «Как смотреть» choice everywhere.
-function welcomeWay(){
-    beginDialog('first','Как смотреть?');
-    const finish=only=>{
-        setTorrentOnly(only);dialog='mode';closeDialog();
-        navigate('home');if(mode==='tv')focus(entry());openLaunch();
-    };
-    for(const [only,kind,label,description] of [
-        [false,'source','Сайты и торренты','Каждый раз можно выбрать источник'],
-        [true,'torrent','Только торренты','Сразу раздачи, видео через TorrServe']
-    ]){
-        const choice=btn('',()=>finish(only),'option way');
-        choice.append(icon(kind),el('strong','',label),el('span','',description));modal.append(choice);
-    }
-    modal.append(el('p','note','Это тоже можно поменять в настройках.'));
-    focus(modal.querySelector('.option'));
 }
 function back() {
     if(menuOpen){closeMenu();return true;}

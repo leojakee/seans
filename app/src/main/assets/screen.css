@@ -685,3 +685,4 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 .welcome-logo svg{width:100%;height:100%;fill:currentColor}
 .welcome-note{margin:4px 0 14px}
 .veil[data-kind=first]{background:var(--bg)}
+.welcome-switch{margin-top:12px;border-radius:var(--r-m);background:var(--surface-2)}
