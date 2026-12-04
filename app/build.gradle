@@ -26,8 +26,8 @@ android {
         testInstrumentationRunner 'app.seans.cinema.UpgradeProbe'
         minSdk 26
         targetSdk 35
-        versionCode 36
-        versionName '2.2-beta.14'
+        versionCode 37
+        versionName '2.2-beta.15'
         def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
         def section = journal.indexOf('## ' + versionName)
         if (section < 0) throw new GradleException("Missing changelog for " + versionName)

@@ -29,13 +29,16 @@ test('watchWay offers the previous source first and passes the exact episode to 
         el:element, btn:(_,action,className)=>({...element('button',className),action}),
         icon:name=>element('span',name), focus:button=>{focused=button;},
         playSeries:(external,auto)=>{reuse=[external,auto];},
-        torrentDialog:(source,year,hint)=>{torrent={source,year,...hint};},
+        torrentChoice:()=>({voice:'studio:LostFilm',label:'LostFilm',quality:'1080p'}),
+        torrentChoiceLabel:choice=>choice.label+' · '+choice.quality,
+        torrentEpisode:(source,year,hint)=>{torrent={source,year,...hint};},
     });
     watch(()=>online++,true);
     assert.equal(title,'Как смотреть');
     assert.equal(modal.children[0].text,'Северный свет · сезон 2, серия 3');
     const rows=modal.children.slice(1);
     assert.deepEqual(rows.map(row=>row.children[1].text),['Продолжить · Видео','Онлайн','Через торрент']);
+    assert.equal(rows[2].children[2].text,'LostFilm · 1080p, раздача подберётся сама');
     assert.equal(focused,rows[0]);
     assert.equal(reuse,undefined);
     assert.equal(torrent,undefined);

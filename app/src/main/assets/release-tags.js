@@ -1,6 +1,8 @@
 'use strict';
 
-function parseReleaseTitle(title) {
+const foreignTracker = tracker => /torrentgalaxy/i.test(tracker || '');
+// tracker: where the release came from. Russian trackers carry a Russian track unless the title says otherwise.
+function parseReleaseTitle(title, tracker = '') {
     const value = String(title || '').replace(/[–—]/g, '-');
     const pick = rules => rules.filter(([, pattern]) => pattern.test(value)).map(([label]) => label);
     const quality = pick([['4K', /\b(?:4k|uhd|2160[pр])/i], ...[1080,720,480].map(n =>
@@ -17,7 +19,19 @@ function parseReleaseTitle(title) {
         ['Кубик в Кубе', /кубик[ .-]*в[ .-]*кубе|kubik[ .-]*v[ .-]*kube/i], ['AlexFilm', /alex[ .-]*film/i],
         ['Jaskier', /jaskier/i], ['Пифагор', /пифагор|pifagor/i], ['TVShows', /tvshows/i], ['Red Head Sound', /red head sound/i],
         ['ViruseProject', /viruseproject/i], ['LE-Production', /le-production/i], ['WinMedia', /winmedia/i]]);
-    const subtitles = /субтитр|(?:^|[^а-яa-z])(?:суб|subs?|subtitles)(?:$|[^а-яa-z])/i.test(value) && !/без суб|no subs/i.test(value);
+    const subtitles = /субтитр|(?:^|[^а-яa-z])(?:суб|subs?|subtitles|[em]subs?)(?:$|[^а-яa-z])/i.test(value) && !/без суб|no subs/i.test(value);
+    // Subtitle notes ("Sub (Rus, Eng)", "ESubs") name languages that are not audio tracks.
+    const subtitleText = value.match(/(?:субтитры|subs?|subtitles|суб)\s*[:(]?[^\])|]{0,40}/gi) || [];
+    const subtitleLanguages = subtitles ? [['RU', /\b(?:rus|russian)\b|рус/i], ['EN', /\b(?:eng|english)\b|англ/i]]
+        .filter(([, pattern]) => subtitleText.some(part => pattern.test(part)) ||
+            (pattern.source.includes('eng') ? /\b(?:esubs?|eng[ .]?subs?)\b/i : /\brus[ .]?subs?\b/i).test(value))
+        .map(([label]) => label) : [];
+    const audioText = subtitleText.reduce((text, part) => text.replace(part, ' '), value);
+    const noRussian = /без перевода|no rus/i.test(value);
+    const ru = !noRussian && (voice.length > 0 || studios.length > 0 || /\b(?:rus|russian)\b|русск|рус\.|\bдубл/i.test(audioText) ||
+        (!!tracker && !foreignTracker(tracker)));
+    const en = /\b(?:original|eng(?:lish)?)\b|оригинал|англ/i.test(audioText) || (foreignTracker(tracker) && !ru);
+    const audio = [ru ? 'RU' : '', en ? 'EN' : ''].filter(Boolean);
     const seasons = [];
     for (const match of value.matchAll(/(?:\bS|сезон[ыа]?\s*|\b(?=\d{1,2}x\d))(\d{1,2})(?!\d)(?:\s*-\s*S?(\d{1,2})(?!\d))?(?:[ .,:_-]*(?:E|x|сери[ияй]+)\s*(\d{1,3})(?:\s*-\s*E?(\d{1,3}))?(?:\s*из\s*(\d{1,3}))?)?/gi)) {
         const [,season,lastSeason,first,last,total] = match;
@@ -37,8 +51,11 @@ function parseReleaseTitle(title) {
         const episodes=s.first===null?'':String(s.first)+(s.last!==s.first?'–'+s.last:'')+(s.total?' из '+s.total:'');
         return [season+end,episodes,s.complete?'Полный сезон':''].filter(Boolean).join(' ');
     });
-    const tags=[quality,...dynamic,...codecs,rip,...studios,...voice,subtitles?'Субтитры':'',...episodeTags].filter(Boolean);
-    return {quality,dynamic,codecs,rip,voice,studios,subtitles,seasons,tags};
+    // Russian sound is the norm here, so it is named only beside an original track or on a foreign tracker.
+    const audioTag = en ? 'Звук ' + audio.join(' + ') : ru && foreignTracker(tracker) ? 'Звук RU' : '';
+    const subtitleTag = subtitles ? 'Субтитры' + (subtitleLanguages.length ? ' ' + subtitleLanguages.join(', ') : '') : '';
+    const tags=[quality,...dynamic,...codecs,rip,...studios,...voice,audioTag,subtitleTag,...episodeTags].filter(Boolean);
+    return {quality,dynamic,codecs,rip,voice,studios,subtitles,subtitleLanguages,audio,seasons,tags};
 }
 // Why a release will not play on this device, or '' when it will or the device did not say.
 function unsupportedFormat(title,tags,support){
@@ -63,4 +80,59 @@ function recommendedRelease(rows){
     }
     return best?.release || null;
 }
-if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease,unsupportedFormat};
+// The voice-overs a release offers, as choices for the first torrent question.
+function releaseVoices(tags){
+    const voices=tags.studios.map(name=>({key:'studio:'+name,label:name}));
+    if(!voices.length)voices.push(...tags.voice.map(name=>({key:'voice:'+name,label:name})));
+    if(!voices.length && tags.audio.includes('RU'))voices.push({key:'ru',label:'Русская, студия не указана'});
+    if(tags.audio.includes('EN'))voices.push({key:'en',label:'Оригинал (английский)'});
+    return voices;
+}
+function voiceOptions(rows){
+    const options=new Map();
+    for(const row of rows)for(const voice of releaseVoices(row.tags)){
+        const option=options.get(voice.key) || {...voice,rows:[],seeds:0,subtitles:false,qualities:new Set()};
+        option.rows.push(row);option.seeds+=Number(row.release.seeds) || 0;
+        option.subtitles=option.subtitles || row.tags.subtitles;
+        option.qualities.add(row.tags.quality || '');
+        options.set(voice.key,option);
+    }
+    const order=key=>key==='ru'?1:key==='en'?2:0;
+    return [...options.values()].sort((a,b)=>order(a.key)-order(b.key) || b.seeds-a.seeds);
+}
+// How much of the wanted season a release holds: episodes (1000 for a whole season), seasons, and whether
+// the wanted episode is inside (true, false, or null when the title does not say).
+function releaseCoverage(release,tags,season,episode){
+    season=Number(season) || 0;episode=Number(episode) || 0;
+    if(Array.isArray(release.episodes)){
+        const own=release.episodes.filter(row=>!season || Number(row.season)===season);
+        return {episodes:own.length,seasons:new Set(release.episodes.map(row=>row.season)).size,
+            has:episode?own.some(row=>Number(row.episode)===episode):own.length>0};
+    }
+    if(!tags.seasons.length)return {episodes:0,seasons:0,has:null};
+    let episodes=0,seasons=0,has=false,known=false;
+    for(const part of tags.seasons){
+        const from=part.season,to=part.lastSeason ?? part.season;
+        seasons+=from===null?1:Math.max(1,to-from+1);
+        if(season && from!==null && (season<from || season>to))continue;
+        const whole=part.first===null || part.complete===true || (from!==null && to>from);
+        const count=whole?1000:part.last-part.first+1;
+        if(count>episodes)episodes=count;
+        if(whole || !episode){has=true;continue;}
+        if(episode>=part.first && episode<=part.last)has=true;
+        known=true;
+    }
+    return {episodes,seasons,has:has?true:known || season?false:null};
+}
+// Releases to try, best first: alive, holding the episode, as many episodes and seasons as possible, most seeds.
+function rankReleases(rows,season,episode){
+    const alive=row=>Number(row.release.seeds)>=3;
+    return rows.map(row=>({row,cover:releaseCoverage(row.release,row.tags,season,episode)}))
+        .filter(({cover})=>cover.has!==false)
+        .sort((a,b)=>Number(!!b.row.unsupported===false)-Number(!!a.row.unsupported===false) ||
+            Number(alive(b.row))-Number(alive(a.row)) || Number(b.cover.has===true)-Number(a.cover.has===true) ||
+            b.cover.episodes-a.cover.episodes || b.cover.seasons-a.cover.seasons ||
+            (Number(b.row.release.seeds) || 0)-(Number(a.row.release.seeds) || 0))
+        .map(({row})=>row);
+}
+if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease,unsupportedFormat,releaseVoices,voiceOptions,releaseCoverage,rankReleases};
