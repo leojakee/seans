@@ -678,7 +678,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             info.textContent=data.items.length?torrentSources(data)+' · найдено: '+data.items.length+context+failed+
                 (external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             if(!data.items.length){
-                info.textContent=errorPhrase({code:'empty'});list.append(btn('Повторить',load));
+                info.textContent='Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';list.append(btn('Повторить',load));
                 if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
                 return;
             }
@@ -766,7 +766,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             }
             draw();
         }catch(e){if(list.isConnected){
-            info.textContent=e.code==='offline'?errorPhrase(e):'JacRed и TorrentGalaxy недоступны. Проверьте подключение или адрес JacRed.';list.append(btn('Повторить',load),btn('Настроить JacRed',()=>jacRedDialog(()=>torrentDialog(item,year,hint,external)),'secondary'));
+            info.textContent=e.code==='offline'?errorPhrase(e):'Раздач пока нет: трекеры не ответили. Попробуйте позже.';list.append(btn('Повторить',load));
             if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
         }}
     }
@@ -828,7 +828,7 @@ function torrentVoices(item,year,hint,choice={},ask=false){
         if(!list.isConnected)return;
         const options=voiceOptions(data.rows);
         if(!options.length){
-            status.textContent=data.rows.length?'У раздач не указана озвучка. Откройте все раздачи.':'Раздач для этого сезона не найдено.';
+            status.textContent=data.rows.length?'У раздач не указана озвучка. Откройте все раздачи.':'Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';
             focus(modal.querySelector('.source-extras button'));return;
         }
         const remembered=options.find(option=>option.key===choice.voice);
@@ -851,7 +851,7 @@ function torrentVoices(item,year,hint,choice={},ask=false){
         focus(list.querySelector('button'));
     }).catch(e=>{
         if(!list.isConnected)return;
-        status.textContent=e.code==='offline'?errorPhrase(e):'JacRed и TorrentGalaxy недоступны. Проверьте подключение или адрес JacRed.';
+        status.textContent=e.code==='offline'?errorPhrase(e):'Раздач пока нет: трекеры не ответили. Попробуйте позже.';
         list.append(btn('Повторить',()=>torrentVoices(item,year,hint,choice,ask),'secondary'));
         focus(list.querySelector('button'));
     });

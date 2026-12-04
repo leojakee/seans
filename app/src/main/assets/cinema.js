@@ -1153,8 +1153,10 @@ function mp4Sources(data){
         }catch(_){return false;}
     });
 }
-async function downloadSeason(item,parts){
-    beginDialog('download-season','Скачать сезон');
+// parts: the episodes (or the one film page) to save; viaPlayer: what to offer when no direct MP4 is found.
+async function downloadSeason(item,parts,viaPlayer=null){
+    const single=parts.length===1;
+    beginDialog('download-season',single?'Скачать':'Скачать сезон');
     const status=el('p','note','Ищу MP4-источники…');status.setAttribute('role','status');modal.append(status);
     const options=el('div','source-options');modal.append(options);
     async function load(){
@@ -1162,8 +1164,13 @@ async function downloadSeason(item,parts){
             const first=await getDetail(parts[0].url);
             if(!options.isConnected)return;
             const sources=mp4Sources(first).filter((source,i,all)=>all.filter(other=>other.label===source.label).length===1);
-            status.textContent=sources.length?'Выберите источник для всех серий.':'У этого сезона нет прямого MP4-источника.';
+            status.textContent=sources.length?(single?'Выберите источник.':'Выберите источник для всех серий.'):
+                single?'Прямой ссылки на файл нет.':'У этого сезона нет прямого MP4-источника.';
             for(const source of sources)options.append(btn(source.label,()=>prepare(source),'option'));
+            if(!sources.length && viaPlayer){
+                status.textContent+=' Можно сохранить видео, запустив просмотр: плеер добавит его в загрузки.';
+                options.append(btn('Скачать через плеер',viaPlayer,'secondary'));
+            }
             if(mode==='tv' && document.activeElement.classList.contains('modal-dismiss'))focus(options.querySelector('button'));
         }catch(e){
             if(options.isConnected){status.textContent=errorPhrase(e);options.replaceChildren(btn('Повторить',load));}
@@ -1192,7 +1199,7 @@ async function downloadSeason(item,parts){
             status.textContent='Не удалось найти MP4 для всех серий: '+missing.filter(Boolean).join(', ')+'.';
             options.append(btn('Другой источник',load));focus(options.firstChild);return;
         }
-        status.textContent='В сезоне '+jobs.length+' '+plural(jobs.length,'серия','серии','серий')+'.';
+        status.textContent=single?jobs[0].title:'В сезоне '+jobs.length+' '+plural(jobs.length,'серия','серии','серий')+'.';
         const size=el('p','note','Примерный объём: определяю…');size.setAttribute('role','status');
         const wifi=settingSwitch('Только по Wi-Fi',true,()=>{});
         const confirm=btn('Скачать',enqueue,'primary');
@@ -1455,11 +1462,16 @@ function showDetail(moveFocus=false) {
             },label);
         }
     }
-    // Watch and keep: the same start as «Смотреть», but the player also puts a plain MP4 into the download queue.
-    if(primary || movie || series)saveButton=barBtn('download','Скачать',()=>{
-        saveNext=true;
-        if(movie || tmdb && !hasEpisodeList)watchWay();else if(series)watchWay(()=>playSeries(false));else watchWay(()=>play(false));
-    },'при просмотре');
+    // Download for later: the episode or film by its direct MP4 link; the player's own saving stays a fallback.
+    const downloadParts=activeEpisode?episodes.filter(ep=>ep.url===activeEpisode):movie && !tmdb?[{url:d.page,label:'',name:''}]:
+        !activeEpisode && episodes.length?episodes.slice():[];
+    if(primary || movie || series || episodes.length)saveButton=barBtn('download','Скачать',()=>{
+        const viaPlayer=()=>{
+            saveNext=true;
+            if(movie || tmdb && !hasEpisodeList)watchWay();else if(series)watchWay(()=>playSeries(false));else watchWay(()=>play(false));
+        };
+        if(downloadParts.length)downloadSeason(item,downloadParts,viaPlayer);else viaPlayer();
+    },downloadParts.length>1?'сезон':'');
     // Already downloaded: the local copy becomes the main action.
     request('offlineDownload',{}).then(data=>{
         const job=(data.jobs || []).find(j=>j.phase==='ready' && (j.page===d.page || j.item && j.item.url===item.url && !hasEpisodeList));
@@ -1469,18 +1481,17 @@ function showDetail(moveFocus=false) {
         const main=promotePlayAction(actions,button,1);
         if(mode==='tv' && previous===document.activeElement && main!==previous)focus(main);
     }).catch(()=>{});
+    // One toggle: put the title into «Досмотреть», or take it out again.
     const resume=viewings.find(x=>!x.finished && (x.page===d.page || (x.item && x.item.url===item.url)));
-    if(resume){
-        dropButton=barBtn('close','Убрать',()=>{
-            beginDialog('remove-viewing','Убрать из «Досмотреть»?');
-            modal.append(el('p','note','Сохранённая позиция просмотра будет удалена.'));
-            const remove=btn('Убрать',()=>{
-                Cinema.forgetViewing(resume.page);viewings=viewings.filter(x=>x!==resume);
-                closeDialog();showDetail();focus(root.querySelector('[data-star]'));
-            },'danger');
-            modal.append(remove);focus(modal.querySelector('.modal-dismiss'));
-        },'из «Досмотреть»');
-    }
+    dropButton=barBtn(resume?'close':'history',resume?'Убрать из «Досмотреть»':'Досмотреть',()=>{
+        if(resume){Cinema.forgetViewing(resume.page);viewings=viewings.filter(x=>x!==resume);}
+        else{
+            Cinema.keepViewing(JSON.stringify(item),d.page || item.url,activeEpisode?d.title:item.title);
+            viewings=readJson(Cinema.history(),'[]');
+        }
+        showDetail();focus(root.querySelector('[data-viewing]'));
+    });
+    dropButton.dataset.viewing='';dropButton.setAttribute('aria-pressed',String(!!resume));
     const favorite=favorites.some(x=>x.url===item.url);
     const star=barBtn(favorite?'bookmarked':'bookmark',favorite?'В избранном':'В избранное',()=>{
         favorites=favorite?favorites.filter(x=>x.url!==item.url):[item,...favorites];
@@ -1504,6 +1515,7 @@ function showDetail(moveFocus=false) {
         body.append(heading,partList(episodes,activeEpisode,false,selectPart));
     }
     if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
+    if(item.kind==='Сериал' || seasons.length)appendSchedule(item,body);
     if(activeEpisode)body.append(el('p','section',d.title));
     if(!movie && !series && d.players.length>1 && selectable){
         const source=ibtn('source','Плеер · '+d.players[selected].label,()=>sourceDialog(),'secondary section');body.append(source);
@@ -1522,6 +1534,46 @@ function showDetail(moveFocus=false) {
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
     if(d.similar?.length)appendSimilar(body,d.similar);
     function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
+}
+// Air dates of the newest season: what is out, what comes next and when.
+function scheduleSummary(data,today){
+    const rows=(data.episodes || []).filter(row=>row.season>0 && row.episode>0 && /^\d{4}-\d{2}-\d{2}$/.test(row.airdate));
+    if(!rows.length)return null;
+    const next=rows.find(row=>row.airdate>=today) || null;
+    const season=next?next.season:Math.max(...rows.map(row=>row.season));
+    return {next,season,ended:/ended/i.test(data.status || ''),
+        episodes:rows.filter(row=>row.season===season).map(row=>({...row,aired:row.airdate<today}))};
+}
+const schedules=new Map();
+function appendSchedule(item,body){
+    const year=item.year || detail?.year || '';
+    const key=item.url;
+    if(!schedules.has(key)){
+        if(schedules.size>=30)schedules.delete(schedules.keys().next().value);
+        const lookup=englishTitle(item,year).then(english=>request('schedule',{title:item.title,english,year}));
+        lookup.catch(()=>{if(schedules.get(key)===lookup)schedules.delete(key);});
+        schedules.set(key,lookup);
+    }
+    const section=el('section','section schedule');section.hidden=true;
+    body.append(section);
+    schedules.get(key).then(data=>{
+        if(!section.isConnected)return;
+        const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+        const summary=scheduleSummary(data,today);
+        if(!summary)return;
+        const date=value=>new Date(value+'T12:00:00').toLocaleDateString('ru',{day:'numeric',month:'long',weekday:'short'});
+        section.append(el('h3','','График выхода · сезон '+summary.season));
+        section.append(el('p','note',summary.next?'Следующая серия '+summary.next.episode+' выйдет '+date(summary.next.airdate):
+            summary.ended?'Сериал завершён.':'Дата следующей серии пока не объявлена.'));
+        const list=el('ol','schedule-list');
+        for(const row of summary.episodes){
+            const li=el('li',row.aired?'aired':row===summary.next?'next':'');
+            if(mode==='tv')li.tabIndex=0;
+            li.append(el('strong','','Серия '+row.episode),el('span','',date(row.airdate)+(row.aired?' · вышла':'')));
+            list.append(li);
+        }
+        section.append(list);section.hidden=false;
+    }).catch(()=>{});
 }
 function appendCast(about,people){
     const cast=el('ul','cast-list');
@@ -1656,9 +1708,18 @@ function enrichDetail(item,d,poster,about,synopsis){
             updateSynopsis(synopsis,data.description);
             about.hidden=synopsis.hidden=synopsis.previousElementSibling.hidden=false;
         }
-        const cast=[...new Set((data.persons || []).filter(person=>person.enProfession==='actor' || person.profession==='актеры')
-            .map(person=>person.name || person.enName).filter(Boolean))].slice(0,8);
-        if(cast.length && !about.querySelector('.cast'))appendCast(about,cast);
+        // Actors with the characters they play; a names-only list from the site gives way to this one.
+        const seen=new Set(), cast=[];
+        for(const person of data.persons || []){
+            const name=person.name || person.enName;
+            if(!(person.enProfession==='actor' || person.profession==='актеры') || !name || seen.has(name))continue;
+            seen.add(name);
+            cast.push({name,role:typeof person.description==='string'?person.description:'',
+                photo:typeof person.photo==='string' && person.photo.startsWith('https://')?person.photo:''});
+            if(cast.length===12)break;
+        }
+        const current=about.querySelector('.cast');
+        if(cast.length && (!current || !current.querySelector('small')))appendCast(about,cast);
         const trailers=(data.videos?.trailers || []).filter(video=>typeof video.url==='string' &&
             /^https:\/\/(?:rutube\.ru|www\.rutube\.ru|vk\.com|vkvideo\.ru|www\.youtube\.com|youtube\.com|youtu\.be)\//.test(video.url));
         const trailer=trailers.find(video=>/^https:\/\/(?:rutube\.ru|www\.rutube\.ru|vk\.com|vkvideo\.ru)\//.test(video.url)) || trailers[0];

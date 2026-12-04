@@ -194,3 +194,17 @@ test('JacRed accepts only HTTPS service origins',()=>{
     assert.equal(origin('https://mirror.example:8443/'),'https://mirror.example:8443');
     for(const url of ['http://mirror.example','https://user@mirror.example','https://mirror.example/x'])assert.throws(()=>origin(url));
 });
+
+test('the schedule shows the season of the next episode and marks what is out', () => {
+    const summary = load('cinema.js', 'scheduleSummary', 'appendSchedule');
+    const data = {status:'Running', episodes:[
+        {season:1,episode:1,airdate:'2025-01-01'},{season:2,episode:1,airdate:'2026-11-27'},
+        {season:2,episode:2,airdate:'2026-12-04'},{season:2,episode:3,airdate:'2026-12-11'},{season:2,episode:4,airdate:'bad'}]};
+    const result = summary(data,'2026-12-05');
+    assert.equal(result.season,2);
+    assert.equal(result.next.episode,3);
+    assert.deepEqual(result.episodes.map(row=>[row.episode,row.aired]),[[1,true],[2,true],[3,false]]);
+    const ended = summary({status:'Ended',episodes:data.episodes.slice(0,2)},'2026-12-05');
+    assert.equal(ended.next,null);assert.equal(ended.ended,true);assert.equal(ended.season,2);
+    assert.equal(summary({episodes:[]},'2026-12-05'),null);
+});
