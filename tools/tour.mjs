@@ -84,7 +84,7 @@ try {
         return {jobs:[],free:0};
       }
       if (method === 'update') return {newer:false,betaChannel:args.beta};
-      if (method === 'torrents') return {items:[release]};
+      if (method === 'torrents') return {items:[release,{...release,title:'Северный свет S02 WEB-DL 720p Дубляж',seeds:4,magnet:magnet.replace(/[0-9a-f]{8}(?=&|$)/i,'00000000')}]};
       if (method === 'torrentFiles') {
         await new Promise(resolve=>setTimeout(resolve,200));
         return {hash:'1234567890abcdef1234567890abcdef12345678',files:['S01E01','S02E01','S02E02','S02E03'].map((path,id)=>({id,path:path+'.mkv',bytes:80000000}))};
@@ -192,6 +192,9 @@ try {
   } else {
     await run("[...modal.querySelectorAll('.way')].find(row=>row.textContent.includes('Через торрент')).click()");
   }
+  // A series asks for the voice-over first; the full list stays one button away.
+  await shot('torrent-voice', "dialog==='torrent-voice' && modal.querySelectorAll('.source-options .option').length===2");
+  await run("[...modal.querySelectorAll('.source-extras button')].find(b=>b.textContent.includes('Все раздачи')).click()");
   await shot('releases', "dialog==='torrent-list' && modal.querySelector('.source-options .option')");
   if (mode === 'tv') {
     await cdp.until("document.activeElement.textContent.includes('1080p')");
