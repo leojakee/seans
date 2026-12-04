@@ -689,3 +689,6 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 .welcome-note{margin:4px 0 14px}
 .veil[data-kind=first]{background:var(--bg)}
 .welcome-switch{margin-top:12px;border-radius:var(--r-m);background:var(--surface-2)}
+/* TV: use the screen width instead of phone-sized columns. */
+.tv .detailbody{max-width:none}
+.tv .settings-page{max-width:1100px}
