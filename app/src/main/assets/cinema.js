@@ -1337,13 +1337,18 @@ async function selectPart(part,isSeason,options={}) {
 function backButton(){return ibtn('back','',back,'back','Назад');}
 // «Смотреть» asks how: online through the sites' players, or through a torrent. Both are first-class ways.
 // online: what «Онлайн» does on this page (the voice-over list for a series, the player list for a film).
-function watchWay(online=()=>otherSites(),external=false){
+function torrentOnly(){try{return localStorage.getItem('torrentOnly')==='true';}catch(_){return false;}}
+function setTorrentOnly(value){try{localStorage.setItem('torrentOnly',String(value));}catch(_){}}
+// Back from the torrent steps: the «Как смотреть» choice, or nothing to go back to in torrent-only mode.
+function wayBack(){if(torrentOnly())closeDialog();else watchWay();}
+function watchWay(online=()=>otherSites(),external=false,again=false){
     const item=currentItem;if(!item)return;
     const ctx=seriesContext();
     const hint=ctx?{season:ctx.season,episode:ctx.episode}:
         {season:partNumber(seasons.find(s=>s.url===sectionPage)),episode:partNumber(episodes.find(e=>e.url===activeEpisode))};
     const year=item.year || detail?.year || '';
     const seriesLike=!!ctx || item.kind==='Сериал';
+    if(torrentOnly()){seriesLike?torrentEpisode(item,year,hint,again):torrentDialog(item,year,hint);return;}
     beginDialog('watch-way','Как смотреть');
     const where=[hint.season?'сезон '+hint.season:'',hint.episode?'серия '+hint.episode:''].filter(Boolean).join(', ');
     modal.append(el('p','note',item.title+(where?' · '+where:'')));
@@ -1364,6 +1369,7 @@ function continueWay(ctx){
     const item=ctx.item, hint={season:ctx.season,episode:ctx.episode}, year=item.year || ctx.detail?.year || '';
     const online=sourcePreferences(ctx).choice, torrent=savedTorrent(item), last=lastWay(item);
     const viaTorrent=()=>({label:torrentChoice(item).label || 'торрент',play:()=>torrentEpisode(item,year,hint)});
+    if(torrentOnly())return torrent && hint.episode?viaTorrent():null;
     const viaSite=()=>({label:online.label,play:()=>playSeries(prefersExternal('video'),true)});
     if(last?.way==='torrent' && torrent && hint.episode)return viaTorrent();
     if(online)return viaSite();
@@ -1418,14 +1424,15 @@ function showDetail(moveFocus=false) {
         primary=actions.querySelector('.primary');
     }else if(selectable && (d.players.length || series)) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
-        const website=!series && !!d.players[selected] && isWebsite(d.players[selected]);
+        const website=!series && !torrentOnly() && !!d.players[selected] && isWebsite(d.players[selected]);
         const label=website?'Открыть плеер сайта':past?'Продолжить с '+clock(past.position):'Смотреть';
         const way=series && continueWay(series);
         if(way){
             // A remembered source: «Продолжить» plays it at once, another source is one row below.
             const stack=el('div','play-actions stacked');
             const go=ibtn('play',(past?'Продолжить с '+clock(past.position):'Продолжить')+' · '+way.label,()=>way.play(),'primary');
-            stack.append(go,btn('Смотреть через другой источник',()=>watchWay(()=>play(false)),'secondary'));
+            stack.append(go,torrentOnly()?btn('Выбрать другую озвучку или раздачу',()=>watchWay(undefined,false,true),'secondary'):
+                btn('Смотреть через другой источник',()=>watchWay(()=>play(false)),'secondary'));
             actions.append(stack);primary=go;
         }else{
             actions.append(playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
@@ -1830,13 +1837,32 @@ function closeDialog(){
     if(highlightsPending)queueMicrotask(showUpdateHighlights);
 }
 // TV screens usually report 960×540 CSS pixels, half of their real resolution, and the TV layout was
-// far too large there. TV mode lays the page out 1280 pixels wide and scales it down to the screen.
-const tvLayoutWidth=1280, deviceWidth=screen.width;
+// far too large there. TV mode lays the page out wider and scales it down to the screen; the width is
+// the «Размер интерфейса» setting.
+const tvSizes=[[1280,'Крупный'],[1600,'Средний'],[1920,'Компактный']], deviceWidth=screen.width;
+function tvLayoutWidth(){
+    let value=0;try{value=Number(localStorage.getItem('tvWidth'));}catch(_){}
+    return tvSizes.some(([width])=>width===value)?value:1600;
+}
+function tvSizeLabel(){return tvSizes.find(([width])=>width===tvLayoutWidth())[1];}
 function applyViewport(tv){
     const meta=document.querySelector('meta[name=viewport]');if(!meta)return;
-    const scale=deviceWidth/tvLayoutWidth;
-    meta.content=tv && scale<1?'width='+tvLayoutWidth+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
+    const width=tvLayoutWidth(), scale=Math.round(deviceWidth/width*1000)/1000;
+    meta.content=tv && scale<1?'width='+width+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
         'width=device-width,initial-scale=1';
+}
+function tvSizeDialog(){
+    beginDialog('tv-size','Размер интерфейса');
+    modal.append(el('p','note','Чем компактнее, тем больше помещается на экране без прокрутки.'));
+    for(const [width,label] of tvSizes){
+        const row=btn(label,()=>{
+            try{localStorage.setItem('tvWidth',String(width));}catch(_){}
+            applyViewport(mode==='tv');closeDialog();settings();
+            focus([...root.querySelectorAll('.settings-row')].find(button=>button.firstChild.textContent==='Размер интерфейса'));
+        },'option');
+        row.setAttribute('aria-pressed',String(width===tvLayoutWidth()));modal.append(row);
+    }
+    focus(modal.querySelector('[aria-pressed=true]'));
 }
 function applyMode(value) {
     mode=value;localStorage.setItem('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');
@@ -1876,7 +1902,10 @@ function tilesDialog(focusKey=''){
     if(tab==='home' && !currentItem)showHome();else if(tab==='library' && !currentItem)showLibrary();
 }
 function modePicker(first) {
-    beginDialog(first?'first':'mode','Как будете смотреть?');
+    beginDialog(first?'first':'mode',first?'Добро пожаловать в «Сеанс»':'Как будете смотреть?');
+    if(first){
+        modal.append(el('p','note welcome-note','Фильмы и сериалы с сайтов и торрентов в одном месте. На чём будете смотреть?'));
+    }
     for(const [id,kind,label,description] of [
         ['tv','source','Телевизор','Управление пультом'],['mobile','phone','Телефон','Сенсорное управление']
     ]){
@@ -1885,18 +1914,24 @@ function modePicker(first) {
         if(mode)choice.setAttribute('aria-pressed',String(mode===id));
         choice.append(icon(kind),el('strong','',label),el('span','',description));modal.append(choice);
     }
+    // First launch also asks whether to skip the sites and always open torrent releases.
+    const only=first?settingSwitch('Смотреть только через торрент-раздачи',torrentOnly(),()=>{}):null;
+    if(only){only.classList.add('welcome-switch');modal.append(only,el('p','note','Всё это можно поменять в настройках.'));}
     const preferred=mode==='tv'||(!mode && Cinema.isTelevision())?'tv':'mobile';
     focus(modal.querySelector('[data-mode="'+preferred+'"]'));
     function choose(v){
         applyMode(v);dialog='mode';closeDialog();
-        if(first){navigate('home');if(v==='tv')focus(entry());openLaunch();}
+        if(first){
+            setTorrentOnly(!!only?.querySelector('input').checked);
+            navigate('home');if(v==='tv')focus(entry());openLaunch();
+        }
         else{drawChrome();settings();}
     }
 }
 function back() {
     if(menuOpen){closeMenu();return true;}
     if(dialog==='first')return false;
-    if(dialog==='torrent-list'){watchWay();return true;}
+    if(dialog==='torrent-list'){wayBack();return true;}
     if(dialog==='manage-sites'){finishSiteSettings();return true;}
     if(dialog==='download-cleanup-custom'){downloadCleanupSettings();return true;}
     if(dialog==='tiles' && tab==='settings'){settings();return true;}
