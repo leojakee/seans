@@ -647,8 +647,8 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 
 /* Air dates of the newest season. */
-.schedule-list{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.schedule-list li{display:grid;gap:2px;padding:8px 12px;border-radius:var(--r-s);background:var(--surface-2)}
+.schedule-list{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.schedule-list li{display:grid;gap:0;padding:6px 10px;border-radius:var(--r-s);background:var(--surface-2);white-space:nowrap}
 .schedule-list li span{color:var(--text-2);font-size:13px}
 .schedule-list li.aired{opacity:.6}
 .schedule-list li.next{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -656,3 +656,23 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 .tv .schedule-list li:focus span{color:#444}
 
 .cast-list li[role=button]{cursor:pointer}
+
+/* ---------- TV review: denser, everything at hand without long scrolling ---------- */
+/* Secondary actions under a dialog sit in one row instead of full-width stacked buttons. */
+.tv .modal .source-extras{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.tv .modal .source-extras>button{width:auto;flex:0 0 auto;margin:0;padding:8px 18px;min-height:44px;font-size:16px}
+/* Named episodes as a grid of cards: four or five on a row instead of one tall list. */
+.tv .episode-list:not(.compact){display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.tv .episode-list:not(.compact)>.option{border:0;border-radius:var(--r-s);background:var(--surface-2);min-height:0;padding:10px 14px;gap:2px;align-content:start;justify-content:stretch}
+.tv .episode-list:not(.compact)>.option[aria-current=true]{background:var(--surface-3)}
+.tv .episode-list:not(.compact)>.option:focus{background:var(--focus)}
+.tv .episode-list .episode-progress{margin-top:4px}
+.tv .episode-finished{font-size:14px}
+/* Action bar labels on one line; long ones shrink instead of wrapping. */
+.tv .action-bar>button{max-width:170px}
+.tv .action-bar>button>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* Seasons and the cast take less height. */
+.tv .part-seasons:not(.compact)>.option{min-height:48px;padding:8px 18px}
+.tv .cast-list{grid-template-columns:repeat(auto-fill,minmax(130px,150px))}
+.tv .cast-photo{aspect-ratio:1}
+.tv .detailbody h3{font-size:20px}

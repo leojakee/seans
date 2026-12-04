@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setTextZoom(100);
+        // The page sets its own layout width in TV mode (meta viewport); phones keep width=device-width.
+        web.getSettings().setUseWideViewPort(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view,String url) {
                 if ((BASE+"index.html").equals(url)) dispatchLaunch();

@@ -985,7 +985,7 @@ function showDownloads(){
                 const box=draw(job);
                 if(list.children[index]!==box)list.insertBefore(box,list.children[index] || null);
             });
-            if(!jobs.length)list.append(empty('download','Загрузок пока нет','Откройте фильм и нажмите «Скачать»: видео сохранится, пока вы его смотрите.'));
+            if(!jobs.length)list.append(empty('download','Загрузок пока нет','Откройте фильм или серию и нажмите «Скачать»: видео сохранится на устройстве.'));
         }catch(e){storage.hidden=false;storage.textContent=e.message;}
         finally{busy=false;}
     }
@@ -1516,7 +1516,7 @@ function showDetail(moveFocus=false) {
     }
     if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
     if(item.kind==='Сериал' || seasons.length)appendSchedule(item,body);
-    if(activeEpisode)body.append(el('p','section',d.title));
+    if(activeEpisode && d.title && d.title!==item.title)body.append(el('p','section',d.title));
     if(!movie && !series && d.players.length>1 && selectable){
         const source=ibtn('source','Плеер · '+d.players[selected].label,()=>sourceDialog(),'secondary section');body.append(source);
     }
@@ -1561,15 +1561,16 @@ function appendSchedule(item,body){
         const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
         const summary=scheduleSummary(data,today);
         if(!summary)return;
-        const date=value=>new Date(value+'T12:00:00').toLocaleDateString('ru',{day:'numeric',month:'long',weekday:'short'});
+        const date=(value,long=false)=>new Date(value+'T12:00:00').toLocaleDateString('ru',long?{day:'numeric',month:'long',weekday:'long'}:{day:'numeric',month:'short'});
         section.append(el('h3','','График выхода · сезон '+summary.season));
-        section.append(el('p','note',summary.next?'Следующая серия '+summary.next.episode+' выйдет '+date(summary.next.airdate):
+        section.append(el('p','note',summary.next?'Следующая серия '+summary.next.episode+' выйдет '+date(summary.next.airdate,true):
             summary.ended?'Сериал завершён.':'Дата следующей серии пока не объявлена.'));
         const list=el('ol','schedule-list');
         for(const row of summary.episodes){
             const li=el('li',row.aired?'aired':row===summary.next?'next':'');
             if(mode==='tv')li.tabIndex=0;
-            li.append(el('strong','','Серия '+row.episode),el('span','',date(row.airdate)+(row.aired?' · вышла':'')));
+            li.append(el('strong','','Серия '+row.episode),el('span','',date(row.airdate)));
+            li.setAttribute('aria-label','Серия '+row.episode+', '+date(row.airdate,true)+(row.aired?', вышла':''));
             list.append(li);
         }
         section.append(list);section.hidden=false;
@@ -1828,9 +1829,18 @@ function closeDialog(){
     focus(priorFocus?.isConnected && !priorFocus.closest('#sidemenu') && priorFocus!==document.body?priorFocus:entry());priorFocus=null;
     if(highlightsPending)queueMicrotask(showUpdateHighlights);
 }
+// TV screens usually report 960×540 CSS pixels, half of their real resolution, and the TV layout was
+// far too large there. TV mode lays the page out 1280 pixels wide and scales it down to the screen.
+const tvLayoutWidth=1280, deviceWidth=screen.width;
+function applyViewport(tv){
+    const meta=document.querySelector('meta[name=viewport]');if(!meta)return;
+    const scale=deviceWidth/tvLayoutWidth;
+    meta.content=tv && scale<1?'width='+tvLayoutWidth+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
+        'width=device-width,initial-scale=1';
+}
 function applyMode(value) {
     mode=value;localStorage.setItem('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');
-    applyTiles();
+    applyViewport(value==='tv');applyTiles();
 }
 // Tile layout chosen in the settings: posters per row (0 = automatic) and size of the captions.
 function tileSettings(){const t=readJson(localStorage.getItem('tiles'),'{}');return {cols:+t.cols||0,size:['s','m','l'].includes(t.size)?t.size:'m'};}
