@@ -475,7 +475,7 @@ async function showShelves(token){
     if(token!==version)return;
     const showRecent=items=>{
         const rest=featured && items.length>1?items.filter(item=>searchKey(item)!==searchKey(featured)):items;
-        return shelf('Новое в каталоге',grid(rest.length?rest:items,true),'Каталог','Все');
+        return endlessShelf('Новое в каталоге',rest.length?rest:items,featured);
     };
     if(tmdbAvailable()){
         const loading=skeleton(1);
@@ -501,9 +501,35 @@ async function showShelves(token){
     settleFocus();
     appendGenreShelves(token);
 }
-function recentTitles(items,year=new Date().getFullYear()){
+// «Новое в каталоге» without a «Все» link: reaching the end of the row loads the next catalogue page.
+function endlessShelf(title,items,featured){
+    const shown=new Set(items.map(searchKey));if(featured)shown.add(searchKey(featured));
+    let list=items.slice(), page=home?.next || '', busy=false, empty=0;
+    const entries=()=>list.map(item=>({item,meta:meta(item),open:button=>openItem(item,item.url,button)}));
+    const host=shelfGrid(entries());
+    const block=shelf(title,host);
+    async function more(){
+        if(busy || !page || !host.isConnected)return;
+        busy=true;
+        try{
+            const data=await catalogPage(mirror,page);
+            page=data.next && data.next!==page?data.next:'';
+            const fresh=recentTitles(data.items || [],undefined,Infinity).filter(item=>!shown.has(searchKey(item)));
+            fresh.forEach(item=>shown.add(searchKey(item)));
+            if(fresh.length){empty=0;list=list.concat(fresh);updatePosterGrid(host,entries());}
+            else if(++empty>=3)page='';
+        }catch(_){page='';}
+        busy=false;
+        if(host.isConnected && host.scrollWidth-host.scrollLeft-host.clientWidth<host.clientWidth)more();
+    }
+    const nearEnd=()=>{if(host.scrollWidth-host.scrollLeft-host.clientWidth<host.clientWidth)more();};
+    host.addEventListener('scroll',nearEnd,{passive:true});
+    host.addEventListener('focusin',nearEnd);
+    return block;
+}
+function recentTitles(items,year=new Date().getFullYear(),limit=20){
     return items.filter(item=>Number(item.year)===year)
-        .concat(items.filter(item=>Number(item.year)===year-1)).slice(0,20);
+        .concat(items.filter(item=>Number(item.year)===year-1)).slice(0,limit);
 }
 function tmdbTitle(url){
     return /^https:\/\/www\.themoviedb\.org\/(movie|tv)\/([1-9]\d{0,8})$/.exec(url);
