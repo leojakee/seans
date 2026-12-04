@@ -40,15 +40,27 @@ function parseReleaseTitle(title) {
     const tags=[quality,...dynamic,...codecs,rip,...studios,...voice,subtitles?'Субтитры':'',...episodeTags].filter(Boolean);
     return {quality,dynamic,codecs,rip,voice,studios,subtitles,seasons,tags};
 }
+// Why a release will not play on this device, or '' when it will or the device did not say.
+function unsupportedFormat(title,tags,support){
+    if(!support || support.hevc===undefined)return '';
+    const value=String(title || '');
+    if(tags.quality==='4K' && support.uhd===false)return '4K';
+    if(tags.codecs.includes('AV1') && !support.av1)return 'AV1';
+    if(tags.codecs.includes('HEVC')){
+        if(!support.hevc)return 'HEVC';
+        if(!support.hevc10 && (/\b10[ -]?bit\b|\bhi10p?\b/i.test(value) || tags.dynamic.length))return 'HEVC 10 бит';
+    }
+    return '';
+}
 function recommendedRelease(rows){
     const rank={'4K':4,'1080p':3,'720p':2,'480p':1};
     let best=null;
     for(const row of rows){
-        if(Number(row.release.seeds)<5 || !Number.isFinite(Number(row.release.seeds)))continue;
+        if(row.unsupported || Number(row.release.seeds)<5 || !Number.isFinite(Number(row.release.seeds)))continue;
         const quality=rank[row.tags.quality] || 0;
         if(!best || quality>(rank[best.tags.quality] || 0) ||
             (quality===(rank[best.tags.quality] || 0) && +row.release.seeds>+best.release.seeds))best=row;
     }
     return best?.release || null;
 }
-if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease};
+if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease,unsupportedFormat};

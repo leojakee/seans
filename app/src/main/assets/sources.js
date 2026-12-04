@@ -681,7 +681,11 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
                 if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
                 return;
             }
-            const rows=data.items.map(release=>({release,tags:parseReleaseTitle(release.title)}));
+            const support=readJson(Cinema.videoSupport(),'{}');
+            const rows=data.items.map(release=>{
+                const tags=parseReleaseTitle(release.title);
+                return {release,tags,unsupported:unsupportedFormat(release.title,tags,support)};
+            });
             const controls=el('div','release-controls');
             list.before(controls);
             const key=item.kind==='Сериал'?storeKey('releaseFilters:'+item.url):null;
@@ -739,13 +743,14 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             function more(){
                 const old=list.querySelector('[data-more]');if(old)old.remove();
                 let first;
-                for(const {release:r,tags} of visible.slice(count,count+12)){
+                for(const {release:r,tags,unsupported} of visible.slice(count,count+12)){
                     const b=btn('',()=>{
                         if(external && !r.episodes)Cinema.openDefaultTorrent(r.magnet);
                         else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false),hint);
                     },'option release-row');
                     const badges=el('span','release-tags');
                     if(r===recommended)badges.append(el('strong','release-tag','Рекомендуем'));
+                    if(unsupported)badges.append(el('strong','release-tag unsupported',unsupported+' не поддерживается'));
                     for(const tag of tags.tags)badges.append(el('span','release-tag',tag));
                     const parts=r.episodes?r.episodes.length+' '+plural(r.episodes.length,'серия','серии','серий')+' по отдельности':'';
                     b.append(badges,el('span','release-stats',[r.tracker,parts,r.size,r.seeds+' '+plural(+r.seeds || 0,'раздаёт','раздают','раздают')].filter(Boolean).join(' · ')),

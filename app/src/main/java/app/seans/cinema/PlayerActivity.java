@@ -625,9 +625,21 @@ public class PlayerActivity extends Activity {
         if(gate){playerView.setUseController(false);tools.setVisibility(View.GONE);}
         player.addListener(AudioMenu.restore(this,player,trackSeries));
         player.addListener(new Player.Listener() {
-            private boolean qualityRequested, silentReported;
+            private boolean qualityRequested, silentReported, videoReported;
             @Override public void onTracksChanged(androidx.media3.common.Tracks tracks) {
                 subtitles.setVisibility(tracks.isTypeSupported(C.TRACK_TYPE_TEXT)?View.VISIBLE:View.GONE);
+                if(!videoReported && tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)){
+                    videoReported=true;
+                    String codec="";
+                    for(androidx.media3.common.Tracks.Group group:tracks.getGroups())
+                        if(group.getType()==C.TRACK_TYPE_VIDEO && group.length>0){
+                            androidx.media3.common.Format format=group.getTrackFormat(0);
+                            String type=format.codecs!=null?format.codecs:format.sampleMimeType;
+                            codec=type==null?"":" ("+type.replace("video/","")+")";break;
+                        }
+                    ErrorJournal.add(PlayerActivity.this,"video","Unsupported"+codec);
+                    android.widget.Toast.makeText(PlayerActivity.this,"Устройство не умеет показывать это видео"+codec+". Выберите раздачу в H.264 или другом качестве.",android.widget.Toast.LENGTH_LONG).show();
+                }
                 if(!silentReported && tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)){
                     silentReported=true;
                     String codec="";
