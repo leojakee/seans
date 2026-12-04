@@ -1837,13 +1837,32 @@ function closeDialog(){
     if(highlightsPending)queueMicrotask(showUpdateHighlights);
 }
 // TV screens usually report 960×540 CSS pixels, half of their real resolution, and the TV layout was
-// far too large there. TV mode lays the page out 1280 pixels wide and scales it down to the screen.
-const tvLayoutWidth=1280, deviceWidth=screen.width;
+// far too large there. TV mode lays the page out wider and scales it down to the screen; the width is
+// the «Размер интерфейса» setting.
+const tvSizes=[[1280,'Крупный'],[1600,'Средний'],[1920,'Компактный']], deviceWidth=screen.width;
+function tvLayoutWidth(){
+    let value=0;try{value=Number(localStorage.getItem('tvWidth'));}catch(_){}
+    return tvSizes.some(([width])=>width===value)?value:1600;
+}
+function tvSizeLabel(){return tvSizes.find(([width])=>width===tvLayoutWidth())[1];}
 function applyViewport(tv){
     const meta=document.querySelector('meta[name=viewport]');if(!meta)return;
-    const scale=deviceWidth/tvLayoutWidth;
-    meta.content=tv && scale<1?'width='+tvLayoutWidth+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
+    const width=tvLayoutWidth(), scale=Math.round(deviceWidth/width*1000)/1000;
+    meta.content=tv && scale<1?'width='+width+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
         'width=device-width,initial-scale=1';
+}
+function tvSizeDialog(){
+    beginDialog('tv-size','Размер интерфейса');
+    modal.append(el('p','note','Чем компактнее, тем больше помещается на экране без прокрутки.'));
+    for(const [width,label] of tvSizes){
+        const row=btn(label,()=>{
+            try{localStorage.setItem('tvWidth',String(width));}catch(_){}
+            applyViewport(mode==='tv');closeDialog();settings();
+            focus([...root.querySelectorAll('.settings-row')].find(button=>button.firstChild.textContent==='Размер интерфейса'));
+        },'option');
+        row.setAttribute('aria-pressed',String(width===tvLayoutWidth()));modal.append(row);
+    }
+    focus(modal.querySelector('[aria-pressed=true]'));
 }
 function applyMode(value) {
     mode=value;localStorage.setItem('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');

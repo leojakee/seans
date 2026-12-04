@@ -229,6 +229,7 @@ function showSettings() {
     page.append(pageHeader('Настройки'),
         settingGroup('Интерфейс и просмотр',
             setting('Режим',()=>modePicker(false),mode==='tv'?'Телевизор':'Телефон'),
+            ...(mode==='tv'?[setting('Размер интерфейса',tvSizeDialog,tvSizeLabel())]:[]),
             setting('Плитки',()=>tilesDialog(),tileLabel()),
             setting('Видеоплеер',()=>playbackDefaultDialog('video'),playbackDefaultLabel('video')),
             setting('Открытие торрентов',()=>playbackDefaultDialog('torrent'),playbackDefaultLabel('torrent')),
