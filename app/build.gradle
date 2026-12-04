@@ -26,8 +26,8 @@ android {
         testInstrumentationRunner 'app.seans.cinema.UpgradeProbe'
         minSdk 26
         targetSdk 35
-        versionCode 35
-        versionName '2.2-beta.13'
+        versionCode 36
+        versionName '2.2-beta.14'
         def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
         def section = journal.indexOf('## ' + versionName)
         if (section < 0) throw new GradleException("Missing changelog for " + versionName)
@@ -68,4 +68,6 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
     implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
     implementation 'androidx.media3:media3-ui:1.5.1'
+    // AC3, E-AC3, DTS, TrueHD and Opus audio of torrent releases; Jellyfin's build of the Media3 FFmpeg extension.
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1'
 }
