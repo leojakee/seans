@@ -1345,10 +1345,13 @@ function watchWay(online=()=>otherSites(),external=false){
     }
     const prior=ctx && sourcePreferences(ctx).choice;
     if(prior)row('play','Продолжить · '+prior.label,'Тот же источник, что в прошлый раз',()=>playSeries(external,true));
-    row('source','Онлайн',seriesLike?'Плееры сайтов, выбор озвучки':'Плееры сайтов, выбор источника',online);
-    const saved=savedTorrent(item);
-    row('torrent','Через торрент',saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
-        ()=>torrentDialog(item,year,hint));
+    row('source','Онлайн',hint.episode?'Сайты, где есть эта серия':seriesLike?'Плееры сайтов, выбор озвучки':'Плееры сайтов, выбор источника',online);
+    const saved=savedTorrent(item), choice=seriesLike?torrentChoice(item):{};
+    // A series asks for the voice-over and quality and picks the release itself; a film lists the releases.
+    row('torrent','Через торрент',choice.voice?torrentChoiceLabel(choice)+', раздача подберётся сама':
+        seriesLike?'Озвучка и качество, раздача подберётся сама':
+        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
+        ()=>seriesLike?torrentEpisode(item,year,hint):torrentDialog(item,year,hint));
     focus(modal.querySelector('.option'));
 }
 function promotePlayAction(actions,button,rank){

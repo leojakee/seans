@@ -621,3 +621,23 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 
 .tv .address:focus {outline:2px solid var(--focus);outline-offset:2px}
 .release-tags .release-tag.unsupported {background:#5a1f1f;color:#ffd7d7}
+
+/* Torrent dialogs on TV: a wider, denser panel so a screen holds 6-7 releases instead of 2-3. */
+.tv .veil[data-kind^=torrent] .modal{max-width:min(1080px,88vw);max-height:94vh;padding:4px 26px 16px}
+.tv .veil[data-kind^=torrent] .modal-heading{padding:8px 0 4px}
+.tv .veil[data-kind^=torrent] .modal-heading h2{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv .veil[data-kind^=torrent] .modal>p{margin:2px 0;font-size:16px}
+.tv .veil[data-kind^=torrent] .option{min-height:48px;padding:8px 16px}
+.tv .veil[data-kind^=torrent] .option strong{font-size:17px}
+.tv .veil[data-kind^=torrent] .option span{font-size:15px}
+.tv .veil[data-kind^=torrent] .source-options{gap:6px}
+.tv .veil[data-kind^=torrent] .source-extras{margin-top:10px}
+.tv .release-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:6px}
+.tv .release-controls select{width:auto;min-height:40px;padding:4px 10px;font-size:15px}
+.tv .release-controls .chip,.tv .release-controls .subtle{min-height:40px;padding:4px 12px;font-size:15px}
+.tv .veil[data-kind^=torrent] .option.release-row{gap:3px}
+.tv .veil[data-kind^=torrent] .release-row .release-tags{gap:3px}
+.tv .veil[data-kind^=torrent] .release-tags .release-tag{font-size:13px;padding:1px 6px}
+.tv .veil[data-kind^=torrent] .release-row .release-stats{font-size:14px}
+.tv .veil[data-kind^=torrent] .release-row .release-title{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv .veil[data-kind^=torrent] .release-row:focus .release-title{white-space:normal}
