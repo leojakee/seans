@@ -1321,7 +1321,7 @@ async function selectPart(part,isSeason,options={}) {
         showDetail(!isSeason);
         if(isSeason)focus(root.querySelector('[data-episode]'));
         // Season, then episode, then voice-over: picking an episode opens the voice-over list from every source.
-        else if(seriesContext() && !options.quiet)watchWay();
+        else if(seriesContext() && !options.quiet && !continueWay(seriesContext()))watchWay();
     }catch(e){if(token===version){
         loading.replaceChildren();failure(e,()=>selectPart(part,isSeason,options),loading);
         if(mode==='tv')focus(loading.querySelector('button'));
@@ -1343,20 +1343,25 @@ function watchWay(online=()=>otherSites(),external=false){
     function row(name,title,text,fn){
         const b=btn('',fn,'option way');b.append(icon(name),el('strong','',title),el('span','',text));modal.append(b);return b;
     }
-    const prior=ctx && sourcePreferences(ctx).choice;
-    if(prior)row('play','Продолжить · '+prior.label,'Тот же источник, что в прошлый раз',()=>playSeries(external,true));
     row('source','Онлайн',hint.episode?'Сайты, где есть эта серия':seriesLike?'Плееры сайтов, выбор озвучки':'Плееры сайтов, выбор источника',online);
     const saved=savedTorrent(item), choice=seriesLike?torrentChoice(item):{};
     // A series asks for the voice-over and quality and picks the release itself; a film lists the releases.
-    row('torrent','Через торрент',choice.voice?torrentChoiceLabel(choice)+', раздача подберётся сама':
-        seriesLike?'Озвучка и качество, раздача подберётся сама':
+    // «Продолжить» on the card reuses the remembered release; here a series always chooses anew.
+    row('torrent','Через торрент',seriesLike?(choice.voice?'Прошлый выбор: '+torrentChoiceLabel(choice):'Озвучка и качество, раздача подберётся сама'):
         saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
-        ()=>seriesLike?torrentEpisode(item,year,hint):torrentDialog(item,year,hint));
-    // The remembered release opens at once, so choosing anew needs its own row.
-    if(seriesLike && (saved || choice.voice))row('source','Другая раздача',
-        saved?'Сейчас «'+saved.title+'». Выбрать озвучку, качество или раздачу заново':'Выбрать озвучку, качество или раздачу заново',
-        ()=>torrentEpisode(item,year,hint,true));
+        ()=>seriesLike?torrentEpisode(item,year,hint,true):torrentDialog(item,year,hint));
     focus(modal.querySelector('.option'));
+}
+// How «Продолжить» resumes a series episode: the last way it was watched, if that way still has a remembered source.
+function continueWay(ctx){
+    const item=ctx.item, hint={season:ctx.season,episode:ctx.episode}, year=item.year || ctx.detail?.year || '';
+    const online=sourcePreferences(ctx).choice, torrent=savedTorrent(item), last=lastWay(item);
+    const viaTorrent=()=>({label:torrentChoice(item).label || 'торрент',play:()=>torrentEpisode(item,year,hint)});
+    const viaSite=()=>({label:online.label,play:()=>playSeries(prefersExternal('video'),true)});
+    if(last?.way==='torrent' && torrent && hint.episode)return viaTorrent();
+    if(online)return viaSite();
+    if(torrent && hint.episode)return viaTorrent();
+    return null;
 }
 function promotePlayAction(actions,button,rank){
     const current=actions.querySelector('.primary');
@@ -1408,7 +1413,16 @@ function showDetail(moveFocus=false) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
         const website=!series && !!d.players[selected] && isWebsite(d.players[selected]);
         const label=website?'Открыть плеер сайта':past?'Продолжить с '+clock(past.position):'Смотреть';
-        actions.append(playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
+        const way=series && continueWay(series);
+        if(way){
+            // A remembered source: «Продолжить» plays it at once, another source is one row below.
+            const stack=el('div','play-actions stacked');
+            const go=ibtn('play',(past?'Продолжить с '+clock(past.position):'Продолжить')+' · '+way.label,()=>way.play(),'primary');
+            stack.append(go,btn('Смотреть через другой источник',()=>watchWay(()=>play(false)),'secondary'));
+            actions.append(stack);primary=go;
+        }else{
+            actions.append(playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
+        }
         if(!series && d.players[selected] && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
     }else if(selectable)body.append(el('p','section note','На этой странице не найден поддерживаемый плеер.'));
     else if(episodes.length){

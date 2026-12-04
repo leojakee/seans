@@ -641,3 +641,7 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 .tv .veil[data-kind^=torrent] .release-row .release-stats{font-size:14px}
 .tv .veil[data-kind^=torrent] .release-row .release-title{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv .veil[data-kind^=torrent] .release-row:focus .release-title{white-space:normal}
+
+/* «Продолжить» with «Смотреть через другой источник» right under it. */
+.play-actions.stacked{display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex-basis:100%}
+body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}

@@ -630,6 +630,7 @@ function rememberTorrent(item,release){
     const current={url:item.url,title:release.title,magnet:release.magnet,
         ...(release.episodes?{episodes:release.episodes,tracker:release.tracker,uploader:release.uploader}:{})};
     localStorage.setItem(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
+    rememberWay(item,'torrent',torrentChoice(item).label || 'торрент');
 }
 const englishTitles=new Map();
 // TorrentGalaxy knows only latin names: the original title, a latin catalogue title or the TMDB original name.
@@ -813,9 +814,10 @@ function torrentEpisode(item,year,hint,ask=false){
         openRanked(item,year,hint,[{release:saved}],()=>torrentVoices(item,year,hint,choice),true);
         return;
     }
-    torrentVoices(item,year,hint,ask?{}:choice);
+    torrentVoices(item,year,hint,choice,ask);
 }
-function torrentVoices(item,year,hint,choice={}){
+// ask: show the choice even when a remembered voice-over and quality would skip it.
+function torrentVoices(item,year,hint,choice={},ask=false){
     beginDialog('torrent-voice','Озвучка');
     const status=el('p','note','Ищу раздачи в JacRed и TorrentGalaxy…'),list=el('div','source-options');
     status.setAttribute('role','status');
@@ -831,10 +833,10 @@ function torrentVoices(item,year,hint,choice={}){
         }
         const remembered=options.find(option=>option.key===choice.voice);
         // A remembered voice-over and quality skip both questions.
-        if(remembered && choice.quality!==undefined && remembered.rows.some(row=>(row.tags.quality || '')===choice.quality)){
+        if(!ask && remembered && choice.quality!==undefined && remembered.rows.some(row=>(row.tags.quality || '')===choice.quality)){
             torrentQuality(item,year,hint,remembered,choice.quality);return;
         }
-        if(options.length===1){torrentQuality(item,year,hint,options[0]);return;}
+        if(options.length===1 && !ask){torrentQuality(item,year,hint,options[0]);return;}
         status.textContent=torrentSources(data)+' · найдено раздач: '+data.rows.length;
         if(remembered)options.unshift(...options.splice(options.indexOf(remembered),1));
         for(const option of options){
@@ -850,7 +852,7 @@ function torrentVoices(item,year,hint,choice={}){
     }).catch(e=>{
         if(!list.isConnected)return;
         status.textContent=e.code==='offline'?errorPhrase(e):'JacRed и TorrentGalaxy недоступны. Проверьте подключение или адрес JacRed.';
-        list.append(btn('Повторить',()=>torrentVoices(item,year,hint,choice),'secondary'));
+        list.append(btn('Повторить',()=>torrentVoices(item,year,hint,choice,ask),'secondary'));
         focus(list.querySelector('button'));
     });
 }

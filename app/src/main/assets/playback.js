@@ -98,9 +98,16 @@ async function resolveRoute(ctx,route) {
     const p=await request(route.method,Object.assign(args,{season:ctx.season,episode:ctx.episode}));
     return p.url ? {p,page:ctx.detail.page} : null;
 }
+// The way the last episode of a series was watched: online through a site, or through a torrent.
+function lastWay(item){
+    const saved=readJson(localStorage.getItem(storeKey('lastWay:'+item.url)),'null');
+    return saved && (saved.way==='online' || saved.way==='torrent')?saved:null;
+}
+function rememberWay(item,way,label){localStorage.setItem(storeKey('lastWay:'+item.url),JSON.stringify({way,label}));}
 function qualitySeason(ctx){return JSON.stringify([seriesStorage(ctx.item,ctx.id),ctx.seasonKey]);}
 function launchSeries(ctx,route,option,external,explicit) {
     rememberPlayer(ctx,route,explicit);
+    rememberWay(ctx.item,'online',route.label);
     closeDialog();
     const data={page:ctx.detail.page,sourcePage:option.page,title:ctx.activeEpisode?ctx.detail.title:ctx.item.title,
         players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline:typeof consumeSave==='function' && consumeSave(),

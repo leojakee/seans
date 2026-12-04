@@ -17,37 +17,50 @@ function element(tag, className, text = '') {
     return { tag, className, text, children: [], append(...children) { this.children.push(...children); } };
 }
 
-test('watchWay offers the previous source first and passes the exact episode to TorrServe', () => {
+test('watchWay offers sites and a fresh torrent choice for the exact episode', () => {
     const item = {title:'Северный свет',kind:'Сериал',year:2026};
     const modal = element('section');
     modal.querySelector = () => modal.children[1];
-    let title, focused, reuse, torrent, online = 0;
-    const watch = load('cinema.js', 'watchWay', 'promotePlayAction', {
+    let title, focused, torrent, online = 0;
+    const watch = load('cinema.js', 'watchWay', 'continueWay', {
         currentItem:item, detail:{}, modal, seriesContext:()=>({season:2,episode:3}),
-        sourcePreferences:()=>({choice:{label:'Видео'}}), savedTorrent:()=>({title:'Сезоны 1–2'}),
+        savedTorrent:()=>({title:'Сезоны 1–2'}),
         beginDialog:(kind, value)=>{assert.equal(kind,'watch-way');title=value;},
         el:element, btn:(_,action,className)=>({...element('button',className),action}),
         icon:name=>element('span',name), focus:button=>{focused=button;},
-        playSeries:(external,auto)=>{reuse=[external,auto];},
         torrentChoice:()=>({voice:'studio:LostFilm',label:'LostFilm',quality:'1080p'}),
         torrentChoiceLabel:choice=>choice.label+' · '+choice.quality,
-        torrentEpisode:(source,year,hint,ask)=>{torrent={source,year,...hint,...(ask?{ask}:{})};},
+        torrentEpisode:(source,year,hint,ask)=>{torrent={source,year,...hint,ask};},
     });
     watch(()=>online++,true);
     assert.equal(title,'Как смотреть');
     assert.equal(modal.children[0].text,'Северный свет · сезон 2, серия 3');
     const rows=modal.children.slice(1);
-    assert.deepEqual(rows.map(row=>row.children[1].text),['Продолжить · Видео','Онлайн','Через торрент','Другая раздача']);
-    assert.equal(rows[2].children[2].text,'LostFilm · 1080p, раздача подберётся сама');
+    assert.deepEqual(rows.map(row=>row.children[1].text),['Онлайн','Через торрент']);
+    assert.equal(rows[1].children[2].text,'Прошлый выбор: LostFilm · 1080p');
     assert.equal(focused,rows[0]);
-    assert.equal(reuse,undefined);
-    assert.equal(torrent,undefined);
-    rows.slice(0,3).forEach(row=>row.action());
-    assert.deepEqual(reuse,[true,true]);
+    rows.forEach(row=>row.action());
     assert.equal(online,1);
-    assert.deepEqual(torrent,{source:item,year:2026,season:2,episode:3});
-    rows[3].action();
     assert.deepEqual(torrent,{source:item,year:2026,season:2,episode:3,ask:true});
+});
+
+test('continue resumes the way the series was last watched', () => {
+    let stored = null, played = '';
+    const context = {
+        sourcePreferences:()=>({choice:{label:'Collaps'}}), savedTorrent:()=>({title:'S02'}),
+        lastWay:()=>stored, torrentChoice:()=>({label:'LostFilm · 1080p'}), prefersExternal:()=>false,
+        torrentEpisode:(item,year,hint)=>{played='torrent '+hint.episode;}, playSeries:(external,auto)=>{played='online '+auto;},
+    };
+    const way = load('cinema.js', 'continueWay', 'promotePlayAction', context);
+    const ctx = {item:{url:'u',year:2026},season:2,episode:4,detail:{}};
+    assert.equal(way(ctx).label,'Collaps');
+    stored = {way:'torrent'};
+    const torrent = way(ctx);
+    assert.equal(torrent.label,'LostFilm · 1080p');
+    torrent.play();
+    assert.equal(played,'torrent 4');
+    context.sourcePreferences = ()=>({});context.savedTorrent = ()=>null;
+    assert.equal(way(ctx),null);
 });
 
 test('torrent resume stays first when the offline check completes later', () => {
