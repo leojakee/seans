@@ -244,7 +244,8 @@ function showSettings() {
         settingGroup('Загрузки',setting('Автоочистка досмотренных загрузок',downloadCleanupSettings,
             downloadCleanupLabel(Cinema.downloadCleanupDays()))),
         settingGroup('Хранилище',setting('Очистить кэш',cacheDialog)),
-        settingGroup('Поддержка',setting('Отправить отчёт',errorReport)),
+        settingGroup('Поддержка',...(feedbackEnabled()?[setting('Обратная связь',feedbackDialog,'Ошибка или идея')]:[]),
+            setting('Отправить отчёт',errorReport)),
         settingGroup('Обновления',updates,settingSwitch('Бета-версии',Cinema.betaUpdates(),async value=>{
             Cinema.setBetaUpdates(value);updateInfo=null;
             const caption=updates.querySelector('.setting-caption');caption.textContent='';
@@ -273,6 +274,44 @@ function errorReport(){
     }else modal.append(el('p','note','Ошибок в журнале пока нет.'));
     const share=ibtn('external','Поделиться текстом',()=>Cinema.shareReport(report),'primary');
     modal.append(share);focus(share);
+}
+function feedbackEnabled(){return typeof Cinema.feedbackEnabled==='function' && Cinema.feedbackEnabled();}
+const feedbackKinds=['Ошибка','Идея','Другое'];
+function feedbackDialog(){
+    beginDialog('feedback','Обратная связь');
+    let kind=feedbackKinds[0];
+    const kinds=el('div','segment-options feedback-kinds');
+    kinds.setAttribute('role','group');kinds.setAttribute('aria-label','Тип сообщения');
+    for(const value of feedbackKinds){
+        const option=btn(value,()=>{
+            kind=value;
+            for(const node of kinds.children)node.setAttribute('aria-pressed',String(node===option));
+        },'option');
+        option.setAttribute('aria-pressed',String(value===kind));kinds.append(option);
+    }
+    const text=el('textarea','address feedback-text');text.rows=4;text.maxLength=2000;
+    text.placeholder='Что случилось или что сделать лучше?';text.setAttribute('aria-label','Сообщение');remoteInput(text);
+    const contact=el('input','address');contact.maxLength=100;
+    contact.placeholder='Telegram или почта для ответа, необязательно';contact.setAttribute('aria-label','Контакт');remoteInput(contact);
+    const status=el('p','note','Вместе с сообщением уйдут версия приложения, модель устройства и последние ошибки.');
+    status.setAttribute('role','status');
+    const place=currentItem?.title?[currentItem.title,activeEpisode || currentItem.url].filter(Boolean).join(' · '):'';
+    const send=btn('Отправить',async()=>{
+        const message=text.value.trim();
+        if(message.length<3){status.textContent='Напишите хотя бы пару слов.';focus(text);return;}
+        send.disabled=true;status.textContent='Отправляем…';
+        try{
+            await request('feedback',{kind,text:message,contact:contact.value.trim(),mode,place});
+            beginDialog('feedback-sent','Спасибо!');
+            const done=btn('Готово',closeDialog,'primary');
+            modal.append(el('p','note','Сообщение отправлено. Мы его прочитаем.'),done);focus(done);
+        }catch(error){
+            send.disabled=false;
+            status.textContent='Не отправилось: '+(error.message || 'нет связи')+'. Попробуйте ещё раз.';
+            focus(send);
+        }
+    },'primary');
+    modal.append(kinds,text,contact,status,send);focus(text);
 }
 function errorSummary({at,operation,type},now=new Date()){
     const catalog=['list','search','tmdbNew','tmdbTitle','tmdbSearch','tmdbGenres','kinopoisk'];
@@ -630,6 +669,7 @@ function rememberTorrent(item,release){
     const current={url:item.url,title:release.title,magnet:release.magnet,
         ...(release.episodes?{episodes:release.episodes,tracker:release.tracker,uploader:release.uploader}:{})};
     localStorage.setItem(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
+    rememberWay(item,'torrent',torrentChoice(item).label || 'торрент');
 }
 const englishTitles=new Map();
 // TorrentGalaxy knows only latin names: the original title, a latin catalogue title or the TMDB original name.
@@ -677,7 +717,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             info.textContent=data.items.length?torrentSources(data)+' · найдено: '+data.items.length+context+failed+
                 (external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             if(!data.items.length){
-                info.textContent=errorPhrase({code:'empty'});list.append(btn('Повторить',load));
+                info.textContent='Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';list.append(btn('Повторить',load));
                 if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
                 return;
             }
@@ -765,7 +805,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             }
             draw();
         }catch(e){if(list.isConnected){
-            info.textContent=e.code==='offline'?errorPhrase(e):'JacRed и TorrentGalaxy недоступны. Проверьте подключение или адрес JacRed.';list.append(btn('Повторить',load),btn('Настроить JacRed',()=>jacRedDialog(()=>torrentDialog(item,year,hint,external)),'secondary'));
+            info.textContent=e.code==='offline'?errorPhrase(e):'Раздач пока нет: трекеры не ответили. Попробуйте позже.';list.append(btn('Повторить',load));
             if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
         }}
     }
@@ -813,9 +853,10 @@ function torrentEpisode(item,year,hint,ask=false){
         openRanked(item,year,hint,[{release:saved}],()=>torrentVoices(item,year,hint,choice),true);
         return;
     }
-    torrentVoices(item,year,hint,ask?{}:choice);
+    torrentVoices(item,year,hint,choice,ask);
 }
-function torrentVoices(item,year,hint,choice={}){
+// ask: show the choice even when a remembered voice-over and quality would skip it.
+function torrentVoices(item,year,hint,choice={},ask=false){
     beginDialog('torrent-voice','Озвучка');
     const status=el('p','note','Ищу раздачи в JacRed и TorrentGalaxy…'),list=el('div','source-options');
     status.setAttribute('role','status');
@@ -826,15 +867,15 @@ function torrentVoices(item,year,hint,choice={}){
         if(!list.isConnected)return;
         const options=voiceOptions(data.rows);
         if(!options.length){
-            status.textContent=data.rows.length?'У раздач не указана озвучка. Откройте все раздачи.':'Раздач для этого сезона не найдено.';
+            status.textContent=data.rows.length?'У раздач не указана озвучка. Откройте все раздачи.':'Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';
             focus(modal.querySelector('.source-extras button'));return;
         }
         const remembered=options.find(option=>option.key===choice.voice);
         // A remembered voice-over and quality skip both questions.
-        if(remembered && choice.quality!==undefined && remembered.rows.some(row=>(row.tags.quality || '')===choice.quality)){
+        if(!ask && remembered && choice.quality!==undefined && remembered.rows.some(row=>(row.tags.quality || '')===choice.quality)){
             torrentQuality(item,year,hint,remembered,choice.quality);return;
         }
-        if(options.length===1){torrentQuality(item,year,hint,options[0]);return;}
+        if(options.length===1 && !ask){torrentQuality(item,year,hint,options[0]);return;}
         status.textContent=torrentSources(data)+' · найдено раздач: '+data.rows.length;
         if(remembered)options.unshift(...options.splice(options.indexOf(remembered),1));
         for(const option of options){
@@ -849,8 +890,8 @@ function torrentVoices(item,year,hint,choice={}){
         focus(list.querySelector('button'));
     }).catch(e=>{
         if(!list.isConnected)return;
-        status.textContent=e.code==='offline'?errorPhrase(e):'JacRed и TorrentGalaxy недоступны. Проверьте подключение или адрес JacRed.';
-        list.append(btn('Повторить',()=>torrentVoices(item,year,hint,choice),'secondary'));
+        status.textContent=e.code==='offline'?errorPhrase(e):'Раздач пока нет: трекеры не ответили. Попробуйте позже.';
+        list.append(btn('Повторить',()=>torrentVoices(item,year,hint,choice,ask),'secondary'));
         focus(list.querySelector('button'));
     });
 }

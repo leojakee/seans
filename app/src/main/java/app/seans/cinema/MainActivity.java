@@ -90,6 +90,8 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setTextZoom(100);
+        // The page sets its own layout width in TV mode (meta viewport); phones keep width=device-width.
+        web.getSettings().setUseWideViewPort(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view,String url) {
                 if ((BASE+"index.html").equals(url)) dispatchLaunch();
@@ -262,6 +264,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String mirror() { return getPreferences(0).getString("mirror",Catalog.DEFAULT); }
         @JavascriptInterface public String history() { return History.all(MainActivity.this).toString(); }
         @JavascriptInterface public void forgetViewing(String page) { History.forget(MainActivity.this,page); }
+        /** «Досмотреть» by hand: the title joins the list at its saved position, or from the start. */
+        @JavascriptInterface public void keepViewing(String item,String page,String title) {
+            try { History.opened(MainActivity.this,new JSONObject(item),page,title); } catch (org.json.JSONException ignored) { }
+        }
         @JavascriptInterface public void clearHistory() { History.clear(MainActivity.this); }
         @JavascriptInterface public void setProfile(String id) {
             String safe = id == null || !id.matches("[a-z0-9-]{1,24}") ? "main" : id;
@@ -425,6 +431,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean metadataEnabled() {
             return !getPreferences(0).getString("poiskkinoKey","").isEmpty();
         }
+        @JavascriptInterface public boolean feedbackEnabled() { return !getString(R.string.feedback_url).isEmpty(); }
         @JavascriptInterface public boolean tmdbEnabled() { return !getString(R.string.catalog_url).isEmpty(); }
         @JavascriptInterface public void setMetadataKey(String key) {
             if (key.isEmpty() || key.matches("[A-Za-z0-9_-]{8,256}"))
@@ -494,6 +501,9 @@ public class MainActivity extends Activity {
                     else if (method.equals("collaps")) result = PlaybackSources.collaps(a);
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
+                    else if (method.equals("schedule")) result = TvSchedule.lookup(a);
+                    else if (method.equals("feedback")) result = Feedback.send(MainActivity.this,a);
+                    else if (method.equals("actorFilms")) result = ActorFilms.lookup(a.getString("name"));
                     else if(method.equals("checkJacRed")){
                         String base=Catalog.origin(a.getString("url"));
                         PlaybackSources.jacRed(base,"Матрица","");

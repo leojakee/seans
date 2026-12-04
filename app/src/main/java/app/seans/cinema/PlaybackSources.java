@@ -104,7 +104,8 @@ final class PlaybackSources {
                 }
             }
             if (extra==null) extra=new ArrayList<>();
-            if (raw==null && extra.isEmpty()) throw jacRedError;
+            // Nothing found is an answer, not an error: only fail when no tracker answered at all.
+            if (raw==null && extra.isEmpty() && (galaxyError!=null || !searchedGalaxy)) throw jacRedError;
             JSONArray rows=raw==null?new JSONArray():jacRedRows(raw,year,series,season);
             Set<String> hashes=new HashSet<>();
             for (int i=0;i<rows.length();i++) {
