@@ -465,7 +465,7 @@ async function showShelves(token){
         if(token!==version)return;
         if(mode==='tv')root.querySelector('.skeleton')?.remove();
     }
-    const continued=viewings.filter(h=>!h.finished).slice(0,16);
+    const continued=latestPerTitle(viewings.filter(h=>!h.finished)).slice(0,16);
     if(continued.length){
         const resume=continueGrid(continued,mode==='tv' && continued.length===1,true);
         root.append(shelf('Досмотреть',resume));
@@ -819,7 +819,7 @@ function openLaunch(){
 }
 function showContinue() {
     root.replaceChildren(pageHeader('Досмотреть'));
-    const continued=viewings.filter(it=>!it.finished);
+    const continued=latestPerTitle(viewings.filter(it=>!it.finished));
     if(!continued.length){root.append(empty('history','Пока нечего досматривать','Начните фильм или серию, и они появятся здесь с местом, где вы остановились.'));return;}
     root.append(continueGrid(continued),el('p','note section','Чтобы убрать что-то из списка, откройте карточку и нажмите «Убрать из „Досмотреть“».'));
     settleFocus();
@@ -1365,6 +1365,11 @@ function watchWay(online=()=>otherSites(),external=false,again=false){
     focus(modal.querySelector('.option'));
 }
 // How «Продолжить» resumes a series episode: the last way it was watched, if that way still has a remembered source.
+// One card per film or series: the most recent unfinished episode stands for the whole series.
+function latestPerTitle(rows){
+    const seen=new Set();
+    return rows.filter(row=>{const key=row.item?.url || row.page;if(seen.has(key))return false;seen.add(key);return true;});
+}
 function continueWay(ctx){
     const item=ctx.item, hint={season:ctx.season,episode:ctx.episode}, year=item.year || ctx.detail?.year || '';
     const online=sourcePreferences(ctx).choice, torrent=savedTorrent(item), last=lastWay(item);

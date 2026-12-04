@@ -692,3 +692,6 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 /* TV: use the screen width instead of phone-sized columns. */
 .tv .detailbody{max-width:none}
 .tv .settings-page{max-width:1100px}
+/* TV rows: fixed poster width, so a more compact interface size fits more posters; room above for the focus frame. */
+body.tv:not(.cols-fixed) .grid.row{grid-auto-columns:200px}
+.tv .grid.row{padding-top:22px;margin-top:-8px}
