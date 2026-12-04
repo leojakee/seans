@@ -232,6 +232,7 @@ function showSettings() {
             setting('Плитки',()=>tilesDialog(),tileLabel()),
             setting('Видеоплеер',()=>playbackDefaultDialog('video'),playbackDefaultLabel('video')),
             setting('Открытие торрентов',()=>playbackDefaultDialog('torrent'),playbackDefaultLabel('torrent')),
+            settingSwitch('Смотреть только через торрент',torrentOnly(),value=>setTorrentOnly(value)),
             settingSwitch('Всегда максимальное качество',Cinema.maximumQuality(),value=>Cinema.setMaximumQuality(value)),
             settingSwitch('Уведомления о новых сериях',Cinema.episodeAlerts(),value=>Cinema.setEpisodeAlerts(value)),
             ...(tmdbAvailable()?[settingSwitch('Жанры на главной',genreShelvesEnabled(),
@@ -696,7 +697,7 @@ function torrentSources(data){
 }
 function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
     beginDialog('torrent-list','Раздачи · '+item.title);
-    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','Назад',()=>watchWay(),'subtle section');
+    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','Назад',()=>wayBack(),'subtle section');
     const switchMode=ibtn('external',external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
         ()=>torrentDialog(item,year,hint,!external),'subtle');
     const extras=el('div','wrap source-extras');extras.append(switchMode,backButton);
@@ -860,7 +861,7 @@ function torrentVoices(item,year,hint,choice={},ask=false){
     beginDialog('torrent-voice','Озвучка');
     const status=el('p','note','Ищу раздачи в JacRed и TorrentGalaxy…'),list=el('div','source-options');
     status.setAttribute('role','status');
-    const back=()=>watchWay();
+    const back=()=>wayBack();
     modal.append(el('p','',episodeHeading(item,hint)),status,list,torrentExtras(item,year,hint,back));
     if(mode==='tv')focus(modal.querySelector('.source-extras button'));
     torrentRows(item,year,hint.season).then(data=>{
