@@ -697,7 +697,7 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 .tv .settings-page{max-width:1100px}
 /* TV rows: fixed poster width, so a more compact interface size fits more posters; room above for the focus frame. */
 body.tv:not(.cols-fixed) .grid.row{grid-auto-columns:200px}
-.tv .grid.row{padding-top:22px;margin-top:-8px}
+.tv .grid.row{padding-top:14px;margin-top:-6px}
 /* «Скачать сезон»: a small icon right after the «Серии» heading. */
 .episodes-head{justify-content:flex-start;gap:10px}
 .episodes-head .icon-button{width:36px;height:36px}
@@ -723,3 +723,4 @@ body .veil .modal,.tv .veil .modal,.tv .veil[data-kind] .modal{padding:0 var(--m
 body .veil .modal-heading,.tv .veil[data-kind] .modal-heading{padding:var(--modal-pad) 0 12px;margin:0 0 4px}
 .veil[data-kind=first] .modal{padding-top:var(--modal-pad)}
 .modal>:last-child{margin-bottom:0}
+.tv .shelf-head{margin-bottom:6px}
