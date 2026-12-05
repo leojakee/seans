@@ -348,7 +348,7 @@ main.detail-page{position:relative;isolation:isolate}
 .download-form>button{width:100%}
 
 /* ---------- TV: 10-foot sizes, a rail on the left, focus that is impossible to miss ---------- */
-.tv{--space:40px;--rail-width:64px;--control:52px;--control-l:56px;font-size:19px;padding-left:var(--rail-width)}
+.tv{--space:24px;--rail-width:64px;--control:52px;--control-l:56px;font-size:19px;padding-left:var(--rail-width)}
 .tv :focus{scroll-margin:56px}
 .tv h1{font-size:34px}.tv h2{font-size:24px}.tv h3{font-size:20px}
 .tv .note,.tv .meta{font-size:17px}
@@ -714,7 +714,7 @@ body.tv:not(.cols-fixed) .grid.row{grid-auto-columns:200px}
 .detail-skeleton>.sk-title{margin-top:28px}
 /* TV: the focused poster grows upward into the row's top padding instead of being cut at the edges. */
 .tv .grid.row .card .art{transform-origin:50% 100%}
-.tv .grid.row{padding-left:calc(var(--space) + 8px);scroll-padding-left:calc(var(--space) + 8px)}
+.tv .grid.row{padding-left:var(--space);scroll-padding-left:var(--space)}
 /* One spacing system for every dialog: the same inset on all four sides, the heading included. */
 :root{--modal-pad:22px}
 .tv{--modal-pad:28px}
