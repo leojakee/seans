@@ -695,3 +695,31 @@ body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
 /* TV: use the screen width instead of phone-sized columns. */
 .tv .detailbody{max-width:none}
 .tv .settings-page{max-width:1100px}
+/* TV rows: fixed poster width, so a more compact interface size fits more posters; room above for the focus frame. */
+body.tv:not(.cols-fixed) .grid.row{grid-auto-columns:200px}
+.tv .grid.row{padding-top:22px;margin-top:-8px}
+/* «Скачать сезон»: a small icon right after the «Серии» heading. */
+.episodes-head{justify-content:flex-start;gap:10px}
+.episodes-head .icon-button{width:36px;height:36px}
+/* Title page skeleton: the same blocks as the loaded page. */
+.detail-skeleton .sk-name{height:40px;width:420px;max-width:80%;margin:12px 0}
+.sk-buttons{display:flex;gap:10px;margin:18px 0 14px}
+.sk-button{width:150px;height:var(--control-l);border-radius:var(--r-m)}.sk-button.wide{width:240px}
+.sk-bar{display:flex;gap:28px}.sk-action{width:72px;height:48px;border-radius:var(--r-s)}
+.sk-parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.sk-part{height:96px;border-radius:var(--r-m)}
+:is(.sk-button,.sk-action,.sk-part){background:#ffffff12}
+.detail-skeleton .title-info{align-self:start}
+.detail-skeleton .sk-line{width:240px}.detail-skeleton .sk-line.short{width:150px}
+.detail-skeleton>.sk-title{margin-top:28px}
+/* TV: the focused poster grows upward into the row's top padding instead of being cut at the edges. */
+.tv .grid.row .card .art{transform-origin:50% 100%}
+.tv .grid.row{padding-left:calc(var(--space) + 8px);scroll-padding-left:calc(var(--space) + 8px)}
+/* One spacing system for every dialog: the same inset on all four sides, the heading included. */
+:root{--modal-pad:22px}
+.tv{--modal-pad:28px}
+@media(max-height:480px){:root{--modal-pad:18px}}
+body .veil .modal,.tv .veil .modal,.tv .veil[data-kind] .modal{padding:0 var(--modal-pad) var(--modal-pad)}
+body .veil .modal-heading,.tv .veil[data-kind] .modal-heading{padding:var(--modal-pad) 0 12px;margin:0 0 4px}
+.veil[data-kind=first] .modal{padding-top:var(--modal-pad)}
+.modal>:last-child{margin-bottom:0}
