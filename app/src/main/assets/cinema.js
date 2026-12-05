@@ -1186,6 +1186,47 @@ function mp4Sources(data){
         }catch(_){return false;}
     });
 }
+// One «Скачать» next to the episode list; the choice of what to save comes after.
+function downloadButton(item,episodes,seasons,current){
+    const b=ibtn('download','Скачать',()=>downloadPicker(item,episodes,seasons||[],current),'subtle download-pick');
+    return b;
+}
+function downloadPicker(item,episodes,seasons,current){
+    beginDialog('download-pick','Что скачать');
+    const box=el('div','source-options');modal.append(box);
+    const now=episodes.find(part=>part.url===current);
+    function toggles(rows,title,run){
+        const picked=new Set();
+        const status=el('p','note',title);
+        const list=el('div','source-options pick-list');
+        const go=btn('Скачать',()=>run(rows.filter((_,i)=>picked.has(i))),'primary');go.disabled=true;
+        rows.forEach((row,i)=>{
+            const b=btn(row.label+(row.name?' · '+row.name:''),()=>{
+                picked.has(i)?picked.delete(i):picked.add(i);
+                b.setAttribute('aria-pressed',String(picked.has(i)));
+                go.disabled=!picked.size;
+                go.textContent=picked.size?'Скачать ('+picked.size+')':'Скачать';
+            },'option');
+            b.setAttribute('aria-pressed','false');list.append(b);
+        });
+        box.replaceChildren(status,list,go);focus(list.querySelector('button'));
+    }
+    async function seasonsRun(chosen){
+        box.replaceChildren(el('p','note','Собираю серии…'));
+        try{
+            const all=[];
+            for(const season of chosen){const d=await getDetail(season.url);all.push(...d.episodes);}
+            if(!box.isConnected)return;
+            if(!all.length){box.replaceChildren(el('p','note','В выбранных сезонах нет серий.'));return;}
+            downloadSeason(item,all);
+        }catch(e){if(box.isConnected)box.replaceChildren(el('p','note',errorPhrase(e)));}
+    }
+    if(now)box.append(btn('Эта серия · '+now.label,()=>downloadSeason(item,[now]),'option'));
+    box.append(btn('Весь сезон · '+episodes.length+' '+plural(episodes.length,'серия','серии','серий'),()=>downloadSeason(item,episodes.slice()),'option'));
+    if(episodes.length>1)box.append(btn('Выбрать серии',()=>toggles(episodes,'Отметьте серии.',rows=>downloadSeason(item,rows)),'option'));
+    if(seasons.length>1)box.append(btn('Несколько сезонов',()=>toggles(seasons,'Отметьте сезоны.',seasonsRun),'option'));
+    focus(box.querySelector('button'));
+}
 // parts: the episodes (or the one film page) to save; viaPlayer: what to offer when no direct MP4 is found.
 async function downloadSeason(item,parts,viaPlayer=null){
     const single=parts.length===1;
@@ -1556,7 +1597,7 @@ function showDetail(moveFocus=false) {
     }
     if(episodes.length){
         const heading=el('div','shelf-head section episodes-head');
-        heading.append(el('h3','','Серии'),ibtn('download','',()=>downloadSeason(item,episodes.slice()),'subtle','Скачать сезон'));
+        heading.append(el('h3','','Серии'),downloadButton(item,episodes.slice(),seasons,activeEpisode));
         body.append(heading,partList(episodes,activeEpisode,false,selectPart));
     }
     if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
@@ -1751,7 +1792,7 @@ async function appendSeriesParts(item,original,body){
         if(section.isConnected && episodeRows.length){
             const heading=el('div','shelf-head section episodes-head');
             heading.append(el('h3','',show.seasons.length?'Серии · '+show.seasons[0].label.toLowerCase():'Серии'),
-                ibtn('download','',()=>downloadSeason(item,episodeRows.slice()),'subtle','Скачать сезон'));
+                downloadButton(item,episodeRows.slice(),show.seasons,''));
             section.append(heading,partList(episodeRows,'',false,open));
         }
     }catch(_){
