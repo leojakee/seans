@@ -551,7 +551,8 @@ public class MainActivity extends Activity {
                     else if (method.equals("saveRelease")) { Updater.saveRelease(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else if (method.equals("install")) { Updater.install(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else result = Catalog.list(a.optString("mirror",mirror()),a.optString("page"),a.optString("query"));
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
+                    // LinkageError: a platform method missing on an old Android must fail this request, not the app.
                     ErrorJournal.add(MainActivity.this,method,e.getClass().getSimpleName());
                     android.net.ConnectivityManager connectivity=getSystemService(android.net.ConnectivityManager.class);
                     code=connectivity!=null && connectivity.getActiveNetwork()==null?"offline":"unavailable";
