@@ -83,3 +83,38 @@ test('the release with the episode and the most episodes is tried first', () => 
     assert.deepEqual(releaseCoverage(grouped, parseReleaseTitle(grouped.title), 2, 3), {episodes: 2, seasons: 1, has: false});
     assert.equal(releaseCoverage(grouped, parseReleaseTitle(grouped.title), 2, 2).has, true);
 });
+
+test('series releases show how many announced episodes they hold, complete ones first', () => {
+    const tags = require('../app/src/main/assets/release-tags.js');
+    const episodes = [...Array(10)].map((_,i)=>({season:2,episode:i+1,airdate:i<8?'2026-01-01':'2027-01-01'}))
+        .concat([...Array(8)].map((_,i)=>({season:1,episode:i+1,airdate:'2025-01-01'})));
+    const guide = tags.guideSeasons(episodes,'2026-12-10');
+    assert.deepEqual(guide,{1:{total:8,aired:8},2:{total:10,aired:8}});
+    const cover = title => tags.coverageSummary(tags.releaseSeasons({},tags.parseReleaseTitle(title,'RuTracker'),guide));
+    assert.equal(cover('Сериал [02x01-08 из 10] (2026) WEB-DL 1080p').text,'Сезон 2 · 8 из 10 серий · все вышедшие');
+    assert.equal(cover('Сериал [02x01-05 из 10] (2026) WEB-DL 1080p').complete,false);
+    assert.equal(cover('Show [S01-S02] (2025-2026) WEB-DL 1080p').text,'Сезоны 1–2 · 16 из 18 серий · все вышедшие');
+    assert.equal(cover('Show S03 1080p').text,'Сезон 3 · весь сезон');
+    assert.equal(cover('Нечто 1080p').text,'');
+    const grouped = tags.coverageSummary(tags.releaseSeasons({episodes:[{season:1,episode:1},{season:1,episode:2}]},{seasons:[]},guide));
+    assert.equal(grouped.text,'Сезон 1 · 2 из 8 серий');
+    const row = (title,seeds) => {
+        const t = tags.parseReleaseTitle(title,'RuTracker');
+        return {release:{title,seeds},tags:t,coverage:tags.coverageSummary(tags.releaseSeasons({},t,guide))};
+    };
+    const ordered = tags.orderSeriesReleases([row('A [02x01-05 из 10] 1080p',90),row('B [02x01-08 из 10] 720p',20),
+        row('C [S01-S02] 1080p',10),row('D [S01-S02] 1080p',1)]);
+    assert.deepEqual(ordered.map(r=>r.release.title[0]),['C','B','A','D']);
+});
+
+test('language and subtitle filters', () => {
+    const tags = require('../app/src/main/assets/release-tags.js');
+    const original = tags.parseReleaseTitle('Show S01 1080p WEB-DL Original Eng + Sub (Rus, Eng)','RuTracker');
+    const dubbed = tags.parseReleaseTitle('Сериал S01 1080p Дубляж','RuTracker');
+    assert.equal(tags.matchesLanguage(original,'EN'),true);
+    assert.equal(tags.matchesLanguage(dubbed,'EN'),false);
+    assert.equal(tags.matchesLanguage(dubbed,''),true);
+    assert.equal(tags.matchesSubtitles(original,'any'),true);
+    assert.equal(tags.matchesSubtitles(original,'RU'),true);
+    assert.equal(tags.matchesSubtitles(dubbed,'any'),false);
+});

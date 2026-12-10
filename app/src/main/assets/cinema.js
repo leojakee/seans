@@ -1401,8 +1401,8 @@ async function selectPart(part,isSeason,options={}) {
         else activeEpisode=part.url;
         showDetail(!isSeason);
         if(isSeason)focus(root.querySelector('[data-episode]'));
-        // Season, then episode, then voice-over: picking an episode opens the voice-over list from every source.
-        else if(seriesContext() && !options.quiet && !continueWay(seriesContext()))watchWay();
+        // The series' source is a website: an episode plays there, with the remembered player or a choice of players.
+        else if(seriesContext() && !options.quiet)playSeries(prefersExternal('video'),true);
     }catch(e){if(token===version){
         loading.replaceChildren();failure(e,()=>selectPart(part,isSeason,options),loading);
         if(mode==='tv')focus(loading.querySelector('button'));
@@ -1422,6 +1422,11 @@ function watchWay(online=()=>otherSites(),external=false,again=false){
         {season:partNumber(seasons.find(s=>s.url===sectionPage)),episode:partNumber(episodes.find(e=>e.url===activeEpisode))};
     const year=item.year || detail?.year || '';
     const seriesLike=!!ctx || item.kind==='Сериал';
+    // A series is watched from one chosen source; on a website episode «другой источник» means another player there.
+    if(seriesLike){
+        if(ctx && ctx.activeEpisode && effectiveSeriesSource(item)?.type==='site'){online();return;}
+        seriesSourceDialog();return;
+    }
     if(torrentOnly()){seriesLike?torrentEpisode(item,year,hint,again):torrentDialog(item,year,hint);return;}
     beginDialog('watch-way','Как смотреть');
     const where=[hint.season?'сезон '+hint.season:'',hint.episode?'серия '+hint.episode:''].filter(Boolean).join(', ');
@@ -1470,6 +1475,11 @@ function promotePlayAction(actions,button,rank){
 }
 function showDetail(moveFocus=false) {
     const item=currentItem,d=detail;
+    // A series shows the parts of its chosen source. Parts loaded from another site give way to it, unless an episode is open.
+    const isSeries=item.kind==='Сериал', source=isSeries?effectiveSeriesSource(item):null;
+    const partsOrigin=d.seriesCatalogBase || (tmdbTitle(item.url)?'':item.url);
+    const sourceParts=source?.type==='site' && source.url===partsOrigin;
+    if(isSeries && !sourceParts && !activeEpisode && (seasons.length || episodes.length)){seasons=[];episodes=[];sectionPage='';}
     document.body.classList.add('is-detail');
     if(moveFocus)animateEnter();
     root.replaceChildren(backButton());
@@ -1498,7 +1508,12 @@ function showDetail(moveFocus=false) {
     const tmdb=tmdbTitle(item.url);
     // Secondary actions, collected first and laid out in one fixed order below.
     let siteButton=null,qualityButton=null,saveButton=null,dropButton=null;
-    if(movie || tmdb && !hasEpisodeList){
+    // The series' parts come from a source that loads below (a torrent, another site) or from none yet.
+    const partsLater=isSeries && !hasEpisodeList && !sourceParts;
+    if(partsLater){
+        primary=ibtn('play','Смотреть',()=>seriesSourceDialog(),'primary');
+        actions.append(primary);
+    }else if(movie || tmdb && !hasEpisodeList){
         actions.append(playActions('Смотреть',false,()=>watchWay()));
         primary=actions.querySelector('.primary');
     }else if(selectable && (d.players.length || series)) {
@@ -1510,8 +1525,7 @@ function showDetail(moveFocus=false) {
             // A remembered source: «Продолжить» plays it at once, another source is one row below.
             const stack=el('div','play-actions stacked');
             const go=ibtn('play',(past?'Продолжить с '+clock(past.position):'Продолжить')+' · '+way.label,()=>way.play(),'primary');
-            stack.append(go,torrentOnly()?btn('Выбрать другую озвучку или раздачу',()=>watchWay(undefined,false,true),'secondary'):
-                btn('Смотреть через другой источник',()=>watchWay(()=>play(false)),'secondary'));
+            stack.append(go,btn('Другая озвучка или плеер',()=>play(false),'secondary'));
             actions.append(stack);primary=go;
         }else{
             actions.append(playActions(label,!website,external=>website?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
@@ -1551,7 +1565,7 @@ function showDetail(moveFocus=false) {
     // Download for later: the episode or film by its direct MP4 link; the player's own saving stays a fallback.
     const downloadParts=activeEpisode?episodes.filter(ep=>ep.url===activeEpisode):movie && !tmdb?[{url:d.page,label:'',name:''}]:
         !activeEpisode && episodes.length?episodes.slice():[];
-    if(primary || movie || series || episodes.length)saveButton=barBtn('download','Скачать',()=>{
+    if((primary || movie || series || episodes.length) && source?.type!=='torrent')saveButton=barBtn('download','Скачать',()=>{
         const viaPlayer=()=>{
             saveNext=true;
             if(movie || tmdb && !hasEpisodeList)watchWay();else if(series)watchWay(()=>playSeries(false));else watchWay(()=>play(false));
@@ -1585,13 +1599,14 @@ function showDetail(moveFocus=false) {
     });star.dataset.star='';star.setAttribute('aria-pressed',String(favorite));
     bar.append(...[star,saveButton,qualityButton,siteButton,dropButton].filter(Boolean));
     // Back from «Досмотреть» on a torrent episode: continue it from the card.
-    if(resumeTorrent && resumeTorrent.url===item.url && viewings.some(row=>row.page===resumeTorrent.page && !row.finished)){
+    if(source?.type!=='torrent' && resumeTorrent && resumeTorrent.url===item.url && viewings.some(row=>row.page===resumeTorrent.page && !row.finished)){
         const r=resumeTorrent;
         const part=r.title.startsWith(item.title+' · ')?r.title.slice(item.title.length+3):'';
         const resume=ibtn('play',(r.position?'Продолжить с '+clock(r.position):'Продолжить')+(part?' · '+part:''),
             ()=>playLocalTorrent(item,r.page,r.title,r.hash,r.index),'');
         primary=promotePlayAction(actions,resume,2);
     }
+    if(source)body.append(sourceLine(item,source));
     if(seasons.length) {
         body.append(el('h3','section','Сезоны'),partList(seasons,sectionPage,true,selectPart));
     }
@@ -1600,7 +1615,11 @@ function showDetail(moveFocus=false) {
         heading.append(el('h3','','Серии'),downloadButton(item,episodes.slice(),seasons,activeEpisode));
         body.append(heading,partList(episodes,activeEpisode,false,selectPart));
     }
-    if(item.kind==='Сериал' && !seasons.length && !episodes.length)appendSeriesParts(item,d,body);
+    if(partsLater){
+        if(source?.type==='torrent')appendTorrentParts(item,source,body,primary);
+        else if(source?.type==='site')appendSiteParts(item,source.url,body,primary);
+        else body.append(el('p','section note series-source-hint','Нажмите «Смотреть» и выберите сайт или торрент-раздачу — здесь появятся серии из выбранного источника.'));
+    }
     if(item.kind==='Сериал' || seasons.length)appendSchedule(item,body);
     if(activeEpisode && d.title && d.title!==item.title)body.append(el('p','section',d.title));
     if(!movie && !series && d.players.length>1 && selectable){
@@ -1631,8 +1650,7 @@ function scheduleSummary(data,today){
         episodes:rows.filter(row=>row.season===season).map(row=>({...row,aired:row.airdate<today}))};
 }
 const schedules=new Map();
-function appendSchedule(item,body){
-    const year=item.year || detail?.year || '';
+function scheduleFor(item,year=item.year || detail?.year || ''){
     const key=item.url;
     if(!schedules.has(key)){
         if(schedules.size>=30)schedules.delete(schedules.keys().next().value);
@@ -1640,6 +1658,11 @@ function appendSchedule(item,body){
         lookup.catch(()=>{if(schedules.get(key)===lookup)schedules.delete(key);});
         schedules.set(key,lookup);
     }
+    return schedules.get(key);
+}
+function appendSchedule(item,body){
+    scheduleFor(item);
+    const key=item.url;
     const section=el('section','section schedule');section.hidden=true;
     body.append(section);
     schedules.get(key).then(data=>{
@@ -1753,53 +1776,6 @@ function appendTmdbExtras(item,body,about){
         if(data.cast?.length)appendCast(about,data.cast);
         if(data.similar?.length)appendSimilar(body,data.similar);
     }).catch(()=>{});
-}
-async function appendSeriesParts(item,original,body){
-    const section=el('section','section');
-    body.append(section);
-    const exact=candidate=>candidate.kind==='Сериал' && item.year && String(item.year)===String(candidate.year) &&
-        searchText(candidate.title)===searchText(item.title);
-    const enabled=searchSites();
-    let id=kinopoiskId(item,original);
-    try{
-        if(!id){
-            const matches=(results?.sites || []).flatMap(site=>site.items).filter(exact);
-            const antenna='https://antenna-tv.com';
-            if(!matches.some(entry=>kinopoiskId(entry,null)) && enabled.includes(antenna)){
-                const search=await titlesAt(antenna,item.title);
-                matches.push(...search.items.filter(exact));
-            }
-            const ids=new Set(matches.map(entry=>kinopoiskId(entry,null)).filter(Boolean));
-            if(ids.size===1)id=[...ids][0];
-        }
-        if(!id || !enabled.includes('https://rukino.ru') || !section.isConnected)return;
-        const candidate={url:'https://rukino.ru/series/'+id};
-        if(candidate.url===item.url)return;
-        const show=await getDetail(candidate.url);
-        if(!section.isConnected || show.page.replace(/\/$/,'')!==candidate.url || (!show.seasons.length && !show.episodes.length))return;
-        linkSeries([item,candidate],id);
-        let episodeRows=show.episodes;
-        const firstSeason=show.seasons[0]?.url || show.activeSeason || '';
-        const open=(part,isSeason)=>selectPart(part,isSeason,{catalogBase:candidate.url,
-            parts:{seasons:show.seasons,episodes:episodeRows,sectionPage:firstSeason}});
-        if(show.seasons.length){
-            section.append(el('h3','','Сезоны'),partList(show.seasons,'',true,open));
-        }
-        if(!episodeRows.length && firstSeason){
-            const first=await getDetail(firstSeason);
-            episodeRows=first.episodes;
-        }
-        if(section.isConnected && episodeRows.length){
-            const heading=el('div','shelf-head section episodes-head');
-            heading.append(el('h3','',show.seasons.length?'Серии · '+show.seasons[0].label.toLowerCase():'Серии'),
-                downloadButton(item,episodeRows.slice(),show.seasons,''));
-            section.append(heading,partList(episodeRows,'',false,open));
-        }
-    }catch(_){
-        if(section.isConnected && !section.querySelector('button')){
-            section.append(btn('Повторить загрузку серий',()=>{section.remove();appendSeriesParts(item,original,body);},'secondary'));
-        }
-    }
 }
 function enrichDetail(item,d,poster,about,synopsis){
     const id=kinopoiskId(item,d);

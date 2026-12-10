@@ -696,28 +696,36 @@ function torrentSources(data){
     const searched=data.searched || ['JacRed'];
     return searched.filter(name=>!(data.failed || []).includes(name)).join(' и ') || searched.join(' и ');
 }
-function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
-    beginDialog('torrent-list','Раздачи · '+item.title);
-    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','Назад',()=>wayBack(),'subtle section');
-    const switchMode=ibtn('external',external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
+// options.pick: a series chooses its source here; the release goes to pick instead of opening its files.
+// options.back: where «Назад» leads.
+function torrentDialog(item,year,hint,external=prefersExternal('torrent'),options={}){
+    const choosing=typeof options.pick==='function';
+    beginDialog('torrent-list',choosing?'Раздачи':'Раздачи · '+item.title);
+    const info=el('p','note'),list=el('div','source-options'),backButton=ibtn('back','Назад',options.back || (()=>wayBack()),'subtle section');
+    const switchMode=choosing?null:ibtn('external',external?'Выбирать файлы в «Сеансе»':'Открывать во внешнем приложении',
         ()=>torrentDialog(item,year,hint,!external),'subtle');
-    const extras=el('div','wrap source-extras');extras.append(switchMode,backButton);
+    const extras=el('div','wrap source-extras');extras.append(...[switchMode,backButton].filter(Boolean));
     const saved=savedTorrent(item);
-    if(saved && !external)modal.append(btn('Продолжить с выбранной раздачей',()=>{
+    if(choosing)modal.append(el('p','',item.title));
+    else if(saved && !external)modal.append(btn('Продолжить с выбранной раздачей',()=>{
         localTorrentDialog(item,saved,()=>torrentDialog(item,year,hint,false),hint);
     },'primary'));
     modal.append(info,list,extras);if(mode==='tv')focus(backButton);
     async function load(){
         info.textContent='Ищу раздачи в JacRed и TorrentGalaxy…';list.replaceChildren();
+        modal.querySelector('.release-controls')?.remove();
         try{
             const english=await englishTitle(item,year);
             if(!list.isConnected)return;
-            const data=await request('torrents',{title:item.title,english,kind:item.kind,year,season:hint.season});
+            // The episode guide says how many episodes each season has; a series without one still lists its releases.
+            const [data,guide]=await Promise.all([request('torrents',{title:item.title,english,kind:item.kind,year,season:hint.season}),
+                choosing?episodeGuide(item,year).catch(()=>({})):Promise.resolve({})]);
             if(!list.isConnected)return;
             const context=hint.season?' · сезон '+hint.season:'';
             const failed=(data.failed || []).length?' '+data.failed.join(' и ')+' не ответил.':'';
             info.textContent=data.items.length?torrentSources(data)+' · найдено: '+data.items.length+context+failed+
-                (external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
+                (choosing?'. Серии выбранной раздачи появятся на странице сериала.':
+                external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             if(!data.items.length){
                 info.textContent='Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';list.append(btn('Повторить',load));
                 if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
@@ -726,27 +734,33 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             const support=readJson(Cinema.videoSupport(),'{}');
             const rows=data.items.map(release=>{
                 const tags=parseReleaseTitle(release.title,release.tracker);
-                return {release,tags,unsupported:unsupportedFormat(release.title,tags,support)};
+                const row={release,tags,unsupported:unsupportedFormat(release.title,tags,support)};
+                if(choosing)row.coverage=coverageSummary(releaseSeasons(release,tags,guide));
+                return row;
             });
             const controls=el('div','release-controls');
             list.before(controls);
             const key=item.kind==='Сериал'?storeKey('releaseFilters:'+item.url):null;
-            const savedFilters=key?readJson(localStorage.getItem(key),'{}'):{};
+            const savedFilters=readJson(localStorage.getItem(key || storeKey('releaseFilters')),'{}');
             let quality=rows.some(r=>r.tags.quality===savedFilters.quality)?savedFilters.quality:'';
             let studio=rows.some(r=>r.tags.studios.includes(savedFilters.studio))?savedFilters.studio:'';
-            let order='seeds',visible=[];
-            function persist(){if(key)localStorage.setItem(key,JSON.stringify({quality,studio}));}
+            let language=rows.some(r=>matchesLanguage(r.tags,savedFilters.language))?savedFilters.language || '':'';
+            let subtitles=rows.some(r=>matchesSubtitles(r.tags,savedFilters.subtitles))?savedFilters.subtitles || '':'';
+            let order=choosing?'coverage':'seeds',visible=[];
+            function persist(){localStorage.setItem(key || storeKey('releaseFilters'),JSON.stringify({quality,studio,language,subtitles}));}
             const sort=el('select','address');
             sort.setAttribute('aria-label','Сортировка раздач');
-            for(const [value,label] of [['seeds','По раздающим'],['quality','По качеству'],['size','По размеру']]){
+            for(const [value,label] of [...(choosing?[['coverage','Сначала полные']]:[]),['seeds','По раздающим'],['quality','По качеству'],['size','По размеру']]){
                 const option=el('option','',label);option.value=value;sort.append(option);
             }
+            sort.value=order;
             controls.append(sort);
+            // values: [value,label] pairs; the first chip ('') shows everything.
             function filters(label,values,selected,change){
                 if(!values.length)return;
                 const group=el('div','chips');group.setAttribute('role','group');group.setAttribute('aria-label',label);
-                for(const value of ['',...values]){
-                    const chip=btn(value || label,()=>{
+                for(const [value,text] of [['',label],...values]){
+                    const chip=btn(text,()=>{
                         change(value);persist();
                         for(const b of group.children)b.setAttribute('aria-pressed',String(b===chip));
                         draw();
@@ -756,10 +770,15 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
                 controls.append(group);
             }
             const qualities=['4K','1080p','720p','480p'];
-            filters('Любое качество',qualities.filter(q=>rows.some(r=>r.tags.quality===q)),quality,v=>quality=v);
-            filters('Все студии',[...new Set(rows.flatMap(r=>r.tags.studios))].sort(),studio,v=>studio=v);
+            const languages=[['RU','Русский звук'],['EN','Английский звук']].filter(([v])=>rows.some(r=>r.tags.audio.includes(v)));
+            const subtitleChoices=[['any','С субтитрами'],['RU','Русские субтитры'],['EN','Английские субтитры']]
+                .filter(([v])=>rows.some(r=>matchesSubtitles(r.tags,v)));
+            filters('Любой язык',languages.length>1 || language?languages:[],language,v=>language=v);
+            filters('Субтитры не важны',subtitleChoices,subtitles,v=>subtitles=v);
+            filters('Любое качество',qualities.filter(q=>rows.some(r=>r.tags.quality===q)).map(q=>[q,q]),quality,v=>quality=v);
+            filters('Все студии',[...new Set(rows.flatMap(r=>r.tags.studios))].sort().map(s=>[s,s]),studio,v=>studio=v);
             controls.append(btn('Сбросить фильтры',()=>{
-                quality='';studio='';if(key)localStorage.removeItem(key);
+                quality='';studio='';language='';subtitles='';localStorage.removeItem(key || storeKey('releaseFilters'));
                 for(const chip of controls.querySelectorAll('[data-value]'))chip.setAttribute('aria-pressed',String(!chip.dataset.value));
                 draw();
             },'subtle'));
@@ -775,9 +794,10 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             }
             let count,recommended;
             function draw(){
-                visible=rows.filter(r=>(!quality || r.tags.quality===quality) && (!studio || r.tags.studios.includes(studio)))
-                    .sort((a,b)=>weight(b)-weight(a) || b.release.seeds-a.release.seeds);
-                recommended=recommendedRelease(visible);
+                const passed=rows.filter(r=>(!quality || r.tags.quality===quality) && (!studio || r.tags.studios.includes(studio)) &&
+                    matchesLanguage(r.tags,language) && matchesSubtitles(r.tags,subtitles));
+                visible=order==='coverage'?orderSeriesReleases(passed):passed.sort((a,b)=>weight(b)-weight(a) || b.release.seeds-a.release.seeds);
+                recommended=choosing?null:recommendedRelease(visible);
                 list.replaceChildren();count=0;
                 if(!visible.length)list.append(el('p','note','Раздач с таким сочетанием нет.'));
                 more();
@@ -785,18 +805,24 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent')){
             function more(){
                 const old=list.querySelector('[data-more]');if(old)old.remove();
                 let first;
-                for(const {release:r,tags,unsupported} of visible.slice(count,count+12)){
+                for(const {release:r,tags,unsupported,coverage} of visible.slice(count,count+12)){
                     const b=btn('',()=>{
-                        if(external && !r.episodes)Cinema.openDefaultTorrent(r.magnet);
+                        if(choosing)options.pick(r);
+                        else if(external && !r.episodes)Cinema.openDefaultTorrent(r.magnet);
                         else localTorrentDialog(item,r,()=>torrentDialog(item,year,hint,false),hint);
                     },'option release-row');
                     const badges=el('span','release-tags');
+                    if(coverage?.text){
+                        const cover=el('strong','release-tag coverage'+(coverage.complete===true?' complete':''),coverage.text);
+                        badges.append(cover);
+                    }
                     if(r===recommended)badges.append(el('strong','release-tag','Рекомендуем'));
                     if(unsupported)badges.append(el('strong','release-tag unsupported',unsupported+' не поддерживается'));
-                    for(const tag of tags.tags)badges.append(el('span','release-tag',tag));
-                    const parts=r.episodes?r.episodes.length+' '+plural(r.episodes.length,'серия','серии','серий')+' по отдельности':'';
+                    for(const tag of tags.tags)if(!coverage?.text || !tags.seasons.length || !tags.tags.slice(-tags.seasons.length).includes(tag))badges.append(el('span','release-tag',tag));
+                    const parts=r.episodes && !coverage?.text?r.episodes.length+' '+plural(r.episodes.length,'серия','серии','серий')+' по отдельности':r.episodes?'серии по отдельности':'';
                     b.append(badges,el('span','release-stats',[r.tracker,parts,r.size,r.seeds+' '+plural(+r.seeds || 0,'раздаёт','раздают','раздают')].filter(Boolean).join(' · ')),
                         el('small','release-title',r.title));
+                    if(choosing && options.current && options.current===r.magnet)b.setAttribute('aria-current','true');
                     list.append(b);if(!first)first=b;
                     count++;
                 }

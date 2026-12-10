@@ -17,31 +17,38 @@ function element(tag, className, text = '') {
     return { tag, className, text, children: [], append(...children) { this.children.push(...children); } };
 }
 
-test('watchWay offers sites and a fresh torrent choice for the exact episode', () => {
-    const item = {title:'Северный свет',kind:'Сериал',year:2026};
+test('watchWay offers sites and torrents for a film, a series picks its source', () => {
+    const film = {title:'Последний поезд',kind:'Фильм',year:2026};
     const modal = element('section');
     modal.querySelector = () => modal.children[1];
-    let title, focused, torrent, online = 0;
-    const watch = load('cinema.js', 'watchWay', 'continueWay', {
-        currentItem:item, detail:{}, modal, seriesContext:()=>({season:2,episode:3}), torrentOnly:()=>false,
-        savedTorrent:()=>({title:'Сезоны 1–2'}),
+    let title, focused, torrent, online = 0, sourcePicker = 0;
+    const context = {
+        currentItem:film, detail:{year:2026}, modal, seriesContext:()=>null, torrentOnly:()=>false, seasons:[], episodes:[],
+        sectionPage:'', activeEpisode:'', partNumber:()=>0, savedTorrent:()=>null,
         beginDialog:(kind, value)=>{assert.equal(kind,'watch-way');title=value;},
         el:element, btn:(_,action,className)=>({...element('button',className),action}),
         icon:name=>element('span',name), focus:button=>{focused=button;},
-        torrentChoice:()=>({voice:'studio:LostFilm',label:'LostFilm',quality:'1080p'}),
-        torrentChoiceLabel:choice=>choice.label+' · '+choice.quality,
-        torrentEpisode:(source,year,hint,ask)=>{torrent={source,year,...hint,ask};},
-    });
-    watch(()=>online++,true);
+        torrentChoice:()=>({}), torrentDialog:(source,year)=>{torrent={source,year};},
+        seriesSourceDialog:()=>{sourcePicker++;}, effectiveSeriesSource:()=>null,
+    };
+    const watch = load('cinema.js', 'watchWay', 'continueWay', context);
+    watch(()=>online++);
     assert.equal(title,'Как смотреть');
-    assert.equal(modal.children[0].text,'Северный свет · сезон 2, серия 3');
     const rows=modal.children.slice(1);
     assert.deepEqual(rows.map(row=>row.children[1].text),['Онлайн','Через торрент']);
-    assert.equal(rows[1].children[2].text,'Прошлый выбор: LostFilm · 1080p');
     assert.equal(focused,rows[0]);
     rows.forEach(row=>row.action());
     assert.equal(online,1);
-    assert.deepEqual(torrent,{source:item,year:2026,season:2,episode:3,ask:true});
+    assert.deepEqual(torrent,{source:film,year:2026});
+    context.currentItem = {title:'Северный свет',kind:'Сериал',year:2026};
+    watch(()=>online++);
+    assert.equal(sourcePicker,1);
+    // On an open website episode «другой источник» lists that episode's players.
+    context.seriesContext = ()=>({season:2,episode:3,activeEpisode:'e3'});
+    context.effectiveSeriesSource = ()=>({type:'site',url:'https://rukino.ru/series/1'});
+    watch(()=>online++);
+    assert.equal(online,2);
+    assert.equal(sourcePicker,1);
 });
 
 test('continue resumes the way the series was last watched', () => {
@@ -64,17 +71,16 @@ test('continue resumes the way the series was last watched', () => {
 });
 
 test('torrent-only skips the choice and resumes only torrents', () => {
-    const item = {title:'Северный свет',kind:'Сериал',year:2026};
+    const film = {title:'Последний поезд',kind:'Фильм',year:2026};
     let torrent = null, opened = false;
     const watch = load('cinema.js', 'watchWay', 'continueWay', {
-        currentItem:item, detail:{}, modal:element('section'), seriesContext:()=>({season:2,episode:3}), torrentOnly:()=>true,
-        beginDialog:()=>{opened=true;}, torrentEpisode:(source,year,hint,ask)=>{torrent={...hint,ask};},
+        currentItem:film, detail:{}, modal:element('section'), seriesContext:()=>null, torrentOnly:()=>true,
+        seasons:[], episodes:[], sectionPage:'', activeEpisode:'', partNumber:()=>0,
+        beginDialog:()=>{opened=true;}, torrentDialog:(source,year,hint)=>{torrent={source,hint};},
     });
     watch();
     assert.equal(opened,false);
-    assert.deepEqual(torrent,{season:2,episode:3,ask:false});
-    watch(undefined,false,true);
-    assert.equal(torrent.ask,true);
+    assert.equal(torrent.source,film);
     const context = {
         torrentOnly:()=>true, sourcePreferences:()=>({choice:{label:'Collaps'}}), savedTorrent:()=>null,
         lastWay:()=>null, torrentChoice:()=>({label:'LostFilm'}), prefersExternal:()=>false,

@@ -2,7 +2,7 @@
 
 const deviceBackupKeys=['mode','tiles','sites','siteNames','disabledSites','preferredSite','defaultVideoPlayer','defaultTorrentPlayer','genreShelves'];
 const personalBackupKeys=['favorites','recentSearches','seriesTorrents'];
-const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:') || key.startsWith('releaseFilters:');
+const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:') || key.startsWith('releaseFilters:') || key.startsWith('seriesSource:');
 
 async function exportProfile(){
     beginDialog('profile-backup','Резервная копия профиля');
