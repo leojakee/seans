@@ -1698,14 +1698,33 @@ function appendSchedule(item,body){
         const summary=scheduleSummary(data,today);
         if(!summary)return;
         const date=(value,long=false)=>new Date(value+'T12:00:00').toLocaleDateString('ru',long?{day:'numeric',month:'long',weekday:'long'}:{day:'numeric',month:'short'});
+        const day=value=>new Date(value+'T12:00:00');
+        const short=value=>day(value).toLocaleDateString('ru',{weekday:'short',day:'numeric',month:'short'});
         section.append(el('h3','','График выхода · сезон '+summary.season));
-        section.append(el('p','note',summary.next?'Следующая серия '+summary.next.episode+' выйдет '+date(summary.next.airdate,true):
-            summary.ended?'Сериал завершён.':'Дата следующей серии пока не объявлена.'));
+        // The usual weekday of the season, when most episodes share one.
+        const counts=[0,0,0,0,0,0,0];for(const row of summary.episodes)counts[day(row.airdate).getDay()]++;
+        const usual=counts.indexOf(Math.max(...counts));
+        const weekly=summary.episodes.length>=3 && counts[usual]>=summary.episodes.length*0.6;
+        const weekdays=['по воскресеньям','по понедельникам','по вторникам','по средам','по четвергам','по пятницам','по субботам'];
+        // The next episode in its own block: number, date and how soon.
+        const next=el('div','schedule-next');
+        if(summary.next){
+            const days=Math.round((day(summary.next.airdate)-day(today))/86400000);
+            const soon=days===0?'сегодня':days===1?'завтра':'через '+days+' '+plural(days,'день','дня','дней');
+            next.append(el('strong','','Серия '+summary.next.episode+' · '+soon),el('span','',date(summary.next.airdate,true)));
+        }else next.append(el('strong','',summary.ended?'Сериал завершён':'Дата следующей серии не объявлена'));
+        const last=[...summary.episodes].reverse().find(row=>row.aired);
+        if(last && (day(today)-day(last.airdate))/86400000<=7){
+            const fresh=el('span','schedule-fresh');fresh.append(el('b','','Новая'),document.createTextNode(' серия '+last.episode+' вышла '+short(last.airdate)));
+            next.append(fresh);
+        }
+        if(weekly && !summary.ended)next.append(el('small','','Новые серии '+weekdays[usual]));
+        section.append(next);
         const list=el('ol','schedule-list');
         for(const row of summary.episodes){
             const li=el('li',row.aired?'aired':row===summary.next?'next':'');
             if(mode==='tv')li.tabIndex=0;
-            li.append(el('strong','','Серия '+row.episode),el('span','',date(row.airdate)));
+            li.append(el('strong','','Серия '+row.episode),el('span','',short(row.airdate)));
             li.setAttribute('aria-label','Серия '+row.episode+', '+date(row.airdate,true)+(row.aired?', вышла':''));
             list.append(li);
         }

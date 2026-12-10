@@ -965,15 +965,38 @@ function torrentVoices(item,year,hint,choice={},ask=false){
         if(options.length===1 && !ask){torrentQuality(item,year,hint,options[0]);return;}
         status.textContent=torrentSources(data)+' · найдено раздач: '+data.rows.length;
         if(remembered)options.unshift(...options.splice(options.indexOf(remembered),1));
-        for(const option of options){
-            const b=btn('',()=>torrentQuality(item,year,hint,option),'option');
-            const qualities=qualityOrder.filter(q=>q && option.qualities.has(q));
-            b.append(el('strong','',option.label),el('span','',[option===remembered?'Прошлый выбор':'',
-                option.rows.length+' '+plural(option.rows.length,'раздача','раздачи','раздач'),qualities.join(', '),
-                option.subtitles?'есть субтитры':''].filter(Boolean).join(' · ')));
-            if(option===remembered)b.setAttribute('aria-current','true');
-            list.append(b);
+        // Each voice-over is a row: a letter mark, the name, how many releases, quality badges, and how many share it.
+        const rowsFor=filter=>{
+            list.replaceChildren();
+            for(const option of options.filter(o=>filter==='all' || (filter==='subs')===!!o.subtitles)){
+                const b=btn('',()=>torrentQuality(item,year,hint,option),'option voice-row');
+                const qualities=qualityOrder.filter(q=>q && option.qualities.has(q));
+                const mark=el('span','voice-mark',(option.label || '?').replace(/[^\p{L}\p{N}]/gu,'').slice(0,1).toUpperCase() || '?');
+                mark.setAttribute('aria-hidden','true');
+                const badges=el('span','voice-badges');
+                for(const q of qualities)badges.append(el('span','badge',q));
+                if(option.subtitles)badges.append(el('span','badge outline','субтитры'));
+                if(option===remembered)badges.append(el('span','badge outline','прошлый выбор'));
+                const stat=el('span','voice-seeds',String(option.seeds));stat.prepend(icon('torrent'));
+                b.append(mark,el('strong','',option.label),
+                    el('span','voice-count',option.rows.length+' '+plural(option.rows.length,'раздача','раздачи','раздач')),badges,stat);
+                b.setAttribute('aria-label',[option.label,option.rows.length+' '+plural(option.rows.length,'раздача','раздачи','раздач'),
+                    qualities.join(', '),option.subtitles?'есть субтитры':'',option.seeds+' '+plural(option.seeds,'раздаёт','раздают','раздают'),
+                    option===remembered?'прошлый выбор':''].filter(Boolean).join(', '));
+                if(option===remembered)b.setAttribute('aria-current','true');
+                list.append(b);
+            }
+        };
+        const withSubs=options.filter(o=>o.subtitles).length;
+        if(withSubs && withSubs<options.length && options.length>3){
+            const chips=el('div','chips voice-filter');chips.setAttribute('aria-label','Показать');
+            for(const [key,label] of [['all','Все'],['voice','Без субтитров'],['subs','С субтитрами']]){
+                const chip=btn(label,()=>{rowsFor(key);for(const c of chips.children)c.setAttribute('aria-pressed',String(c===chip));},'chip');
+                chip.setAttribute('aria-pressed',String(key==='all'));chips.append(chip);
+            }
+            list.before(chips);
         }
+        rowsFor('all');
         focus(list.querySelector('button'));
     }).catch(e=>{
         if(!list.isConnected)return;
