@@ -21,12 +21,14 @@ final class AudioMenu {
 
     private static final class Choice {
         final String name;
+        final String label;
         final String key;
         final TrackSelectionOverride override;
         final boolean selected;
         Choice(Tracks.Group group,int index,int position) {
             Format format=group.getTrackFormat(index);
             String label=format.label==null?"":format.label;
+            this.label=label;
             String tag=format.language==null || "und".equals(format.language)?"":format.language;
             String language=tag.isEmpty()?"":Locale.forLanguageTag(tag).getDisplayLanguage(Locale.forLanguageTag("ru"));
             name=label.isEmpty()?(language.isEmpty()?"Дорожка "+(position+1):language):
@@ -123,10 +125,18 @@ final class AudioMenu {
                 if(saved==null)return;
                 for(int type:new int[]{C.TRACK_TYPE_AUDIO,C.TRACK_TYPE_TEXT}){
                     String key=saved.optString(String.valueOf(type));
-                    if(key.isEmpty() || applied.contains(type))continue;
+                    // A voice-over chosen earlier in the Collaps site player: Collaps now plays in
+                    // «Сеанс Видео» with the same names, so the choice carries over by name.
+                    String webVoice=type==C.TRACK_TYPE_AUDIO && key.isEmpty()?saved.optString(String.valueOf(WEB_AUDIO)):"";
+                    if((key.isEmpty() && webVoice.isEmpty()) || applied.contains(type))continue;
                     ArrayList<Choice> choices=options(tracks,type);
                     if(choices.isEmpty())continue;
                     applied.add(type);
+                    if(!webVoice.isEmpty()){
+                        for(Choice choice:choices)
+                            if(webVoice.equalsIgnoreCase(choice.label)){if(!choice.selected)select(player,type,choice);break;}
+                        continue;
+                    }
                     if(type==C.TRACK_TYPE_TEXT && OFF.equals(key)){select(player,type,null);continue;}
                     Choice match=null;
                     for(Choice choice:choices){
