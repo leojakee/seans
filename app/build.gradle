@@ -18,6 +18,54 @@ if (feedbackUrl && !(feedbackUrl ==~ /https:\/\/script\.google\.com\/macros\/s\/
 }
 def feedbackToken = providers.gradleProperty('feedbackToken').orElse(providers.environmentVariable('SEANS_FEEDBACK_TOKEN')).getOrElse('').trim()
 
+// «Сеанс Торрент»: the built-in torrent engine is libtorrent through FrostWire jlibtorrent (MIT), which supports
+// Android 8 (API 26). Its JARs are not on Maven Central, so the build downloads them from the project's release
+// once, checks SHA-256 and unpacks the native libraries for jniLibs.
+def jlibtorrentVersion = '2.1.3.0'
+def jlibtorrentJars = [
+        'jlibtorrent'                : '2d31222543d1eafde8334fc896a53282db3f18d8f9e87a0ce6b90dcac5881f33',
+        'jlibtorrent-android-arm'    : 'b5302979cc7770a22f11d7917402cb0f079b9d257410dfead4d53738cc3336dc',
+        'jlibtorrent-android-arm64'  : '1b5944378b305f3e98c94e8c556910f2c497a883d2513d040a273640bfa20a5c',
+        'jlibtorrent-android-x86_64' : '757e2dd0962654c8a34e8e4637b2610e8a6f91b9597601d3b0b5c3ccf36bfa91',
+]
+def jlibtorrentDir = rootProject.file(".gradle/jlibtorrent-${jlibtorrentVersion}")
+def sha256 = { File file ->
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    file.withInputStream { input ->
+        byte[] buffer = new byte[65536]
+        int count
+        while ((count = input.read(buffer)) > 0) digest.update(buffer, 0, count)
+    }
+    digest.digest().encodeHex().toString()
+}
+jlibtorrentJars.each { name, expected ->
+    def jar = new File(jlibtorrentDir, "${name}-${jlibtorrentVersion}.jar")
+    if (!jar.isFile() || sha256(jar) != expected) {
+        jlibtorrentDir.mkdirs()
+        def url = "https://github.com/frostwire/frostwire-jlibtorrent/releases/download/release/${jlibtorrentVersion}/${name}-${jlibtorrentVersion}.jar"
+        def part = new File(jlibtorrentDir, jar.name + '.part')
+        logger.lifecycle("Downloading ${url}")
+        new URL(url).withInputStream { input -> part.withOutputStream { it << input } }
+        if (sha256(part) != expected) {
+            part.delete()
+            throw new GradleException("SHA-256 mismatch for ${url}")
+        }
+        jar.delete()
+        if (!part.renameTo(jar)) throw new GradleException("Cannot save ${jar}")
+    }
+    if (name != 'jlibtorrent') {
+        def marker = new File(jlibtorrentDir, "jniLibs/.${name}")
+        if (!marker.isFile()) {
+            copy {
+                from(zipTree(jar)) { include 'lib/**/*.so'; eachFile { it.path = it.path.substring(4) } }
+                into new File(jlibtorrentDir, 'jniLibs')
+                includeEmptyDirs = false
+            }
+            marker.text = expected
+        }
+    }
+}
+
 android {
     namespace 'app.seans.cinema'
     compileSdk 35
@@ -35,8 +83,8 @@ android {
         // FFmpeg is shipped for phones and TV boxes (ARM) and for the x86_64 emulator only.
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
         targetSdk 35
-        versionCode 58
-        versionName '2.2-beta.36'
+        versionCode 59
+        versionName '2.2-beta.37'
         def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
         def section = journal.indexOf('## ' + versionName)
         if (section < 0) throw new GradleException("Missing changelog for " + versionName)
@@ -62,6 +110,13 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingValue('storeFile', 'SEANS_KEYSTORE')) signingConfig signingConfigs.release
         }
+    }
+    sourceSets {
+        main.jniLibs.srcDirs += new File(jlibtorrentDir, 'jniLibs')
+    }
+    packaging {
+        // Compressed native libraries: FFmpeg and libtorrent together would otherwise add about 60 MB to the APK.
+        jniLibs.useLegacyPackaging = true
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -92,4 +147,6 @@ dependencies {
     // FFmpeg software decoders (NextLib, GPL-3): AC3, E-AC3, DTS, TrueHD audio and H.264/HEVC video of torrent
     // releases when the device's own decoders cannot play them.
     implementation 'io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0'
+    // «Сеанс Торрент»: libtorrent through FrostWire jlibtorrent, MIT (see the download block above).
+    implementation files(new File(jlibtorrentDir, "jlibtorrent-${jlibtorrentVersion}.jar"))
 }

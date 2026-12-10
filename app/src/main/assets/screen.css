@@ -980,3 +980,10 @@ body:not(.tv) details[open]>:not(summary){animation:rise-in .3s var(--ease-out) 
 
 /* Series card: the grey «Выбрать новый источник» under the orange play button, the same size. */
 body:not(.tv) .detail-page .series-actions .secondary{flex:none;background:var(--surface-2);color:var(--text);min-height:var(--control);padding:0 18px}
+
+/* ---------- 2.2-beta.34: phone home without the logo bar ---------- */
+/* Categories start the screen; settings live in the menu and in «Моё». */
+body:not(.tv) .topbar{display:none!important}
+body:not(.tv) .home-tabs{padding-top:calc(8px + env(safe-area-inset-top))}
+/* The category capsule is as wide as its tabs, no empty tail. */
+body:not(.tv) .home-categories,body:not(.tv) .library-sections{width:max-content;max-width:100%}
