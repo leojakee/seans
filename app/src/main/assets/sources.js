@@ -804,26 +804,20 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
             const key=item.kind==='Сериал'?storeKey('releaseFilters:'+item.url):null;
             const savedFilters=readJson(localStorage.getItem(key || storeKey('releaseFilters')),'{}');
             let quality=rows.some(r=>r.tags.quality===savedFilters.quality)?savedFilters.quality:'';
-            let studio=rows.some(r=>r.tags.studios.includes(savedFilters.studio))?savedFilters.studio:'';
-            let language=rows.some(r=>matchesLanguage(r.tags,savedFilters.language))?savedFilters.language || '':'';
-            let subtitles=rows.some(r=>matchesSubtitles(r.tags,savedFilters.subtitles))?savedFilters.subtitles || '':'';
+            // Two filters only: the voice-over language and the picture quality. Order is fixed (complete or most shared first).
+            const studio='',subtitles='';
             let order=choosing?'coverage':'seeds',visible=[];
-            function persist(){localStorage.setItem(key || storeKey('releaseFilters'),JSON.stringify({quality,studio,language,subtitles}));}
-            const sort=el('select','address');
-            sort.setAttribute('aria-label','Сортировка раздач');
-            for(const [value,label] of [...(choosing?[['coverage','Сначала полные']]:[]),['seeds','По раздающим'],['quality','По качеству'],['size','По размеру']]){
-                const option=el('option','',label);option.value=value;sort.append(option);
-            }
-            sort.value=order;
-            controls.append(sort);
+            let language=rows.some(r=>matchesLanguage(r.tags,savedFilters.language))?savedFilters.language || '':'';
+            function persist(){localStorage.setItem(key || storeKey('releaseFilters'),JSON.stringify({quality,language}));}
+            const sort={};
             // values: [value,label] pairs; the first chip ('') shows everything.
-            function filters(label,values,selected,change){
-                if(!values.length)return;
-                const group=el('div','chips');group.setAttribute('role','group');group.setAttribute('aria-label',label);
-                for(const [value,text] of [['',label],...values]){
+            function filters(title,any,values,selected,change){
+                const group=el('div','chips release-filter');group.setAttribute('role','group');group.setAttribute('aria-label',title);
+                group.append(el('span','release-filter-title',title));
+                for(const [value,text] of [['',any],...values]){
                     const chip=btn(text,()=>{
                         change(value);persist();
-                        for(const b of group.children)b.setAttribute('aria-pressed',String(b===chip));
+                        for(const b of group.querySelectorAll('[data-value]'))b.setAttribute('aria-pressed',String(b===chip));
                         draw();
                     },'chip');
                     chip.dataset.value=value;chip.setAttribute('aria-pressed',String(value===selected));group.append(chip);
@@ -831,19 +825,9 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
                 controls.append(group);
             }
             const qualities=['4K','1080p','720p','480p'];
-            const languages=[['RU','Русский звук'],['EN','Английский звук']].filter(([v])=>rows.some(r=>r.tags.audio.includes(v)));
-            const subtitleChoices=[['any','С субтитрами'],['RU','Русские субтитры'],['EN','Английские субтитры']]
-                .filter(([v])=>rows.some(r=>matchesSubtitles(r.tags,v)));
-            filters('Любой язык',languages.length>1 || language?languages:[],language,v=>language=v);
-            filters('Субтитры не важны',subtitleChoices,subtitles,v=>subtitles=v);
-            filters('Любое качество',qualities.filter(q=>rows.some(r=>r.tags.quality===q)).map(q=>[q,q]),quality,v=>quality=v);
-            filters('Все студии',[...new Set(rows.flatMap(r=>r.tags.studios))].sort().map(s=>[s,s]),studio,v=>studio=v);
-            controls.append(btn('Сбросить фильтры',()=>{
-                quality='';studio='';language='';subtitles='';localStorage.removeItem(key || storeKey('releaseFilters'));
-                for(const chip of controls.querySelectorAll('[data-value]'))chip.setAttribute('aria-pressed',String(!chip.dataset.value));
-                draw();
-            },'subtle'));
-            sort.onchange=()=>{order=sort.value;draw();};
+            filters('Озвучка','Любая',[['RU','Русская'],['EN','Английская']],language,v=>language=v);
+            filters('Качество','Любое',[['720p','720p'],['1080p','1080p'],['4K','4K']],quality,v=>quality=v);
+
             function weight(row){
                 if(order==='quality')return 4-qualities.indexOf(row.tags.quality || '480p')-(row.tags.quality?0:1);
                 if(order==='size'){

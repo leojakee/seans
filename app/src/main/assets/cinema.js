@@ -1690,7 +1690,7 @@ function appendSchedule(item,body){
     lookup.catch(()=>{});
     if(!schedules.has(item.url))return;
     const key=item.url;
-    const section=el('section','section schedule');section.hidden=true;
+    const section=el('details','section schedule');section.hidden=true;
     body.append(section);
     schedules.get(key).then(data=>{
         if(!section.isConnected)return;
@@ -1700,7 +1700,10 @@ function appendSchedule(item,body){
         const date=(value,long=false)=>new Date(value+'T12:00:00').toLocaleDateString('ru',long?{day:'numeric',month:'long',weekday:'long'}:{day:'numeric',month:'short'});
         const day=value=>new Date(value+'T12:00:00');
         const short=value=>day(value).toLocaleDateString('ru',{weekday:'short',day:'numeric',month:'short'});
-        section.append(el('h3','','График выхода · сезон '+summary.season));
+        // Folded by default: the heading says when the next episode comes, the dates open on tap.
+        const head=el('summary','schedule-summary');
+        head.append(el('h3','','График выхода · сезон '+summary.season));
+        section.append(head);
         // The usual weekday of the season, when most episodes share one.
         const counts=[0,0,0,0,0,0,0];for(const row of summary.episodes)counts[day(row.airdate).getDay()]++;
         const usual=counts.indexOf(Math.max(...counts));
@@ -1712,6 +1715,7 @@ function appendSchedule(item,body){
             const days=Math.round((day(summary.next.airdate)-day(today))/86400000);
             const soon=days===0?'сегодня':days===1?'завтра':'через '+days+' '+plural(days,'день','дня','дней');
             next.append(el('strong','','Серия '+summary.next.episode+' · '+soon),el('span','',date(summary.next.airdate,true)));
+            head.append(el('span','note','Серия '+summary.next.episode+' '+soon));
         }else next.append(el('strong','',summary.ended?'Сериал завершён':'Дата следующей серии не объявлена'));
         const last=[...summary.episodes].reverse().find(row=>row.aired);
         if(last && (day(today)-day(last.airdate))/86400000<=7){
