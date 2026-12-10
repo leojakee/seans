@@ -68,7 +68,11 @@
   let firstFrame = false;
   let error = null;
   let resumePrompt = cfg.resume && cfg.resume.pos > 0 ? { position: cfg.resume.pos, duration: cfg.resume.dur } : null;
-  let next = null; // отсчёт до следующей серии
+  let next = null; // отсчёт до следующей серии: { left, auto, timer }
+  // «Следующая серия» встаёт за NEXT_LEAD секунд до конца серии и считает время до её конца.
+  // «Нет» убирает окно до конца этой серии; перемотка назад, за пределы титров, снова его разрешает.
+  const NEXT_LEAD = 30;
+  let nextDismissed = false;
   let tracks = { quality: { options: [], current: 0 }, audio: [], text: [] };
 
   function paused() { return !st.playing; }
@@ -85,7 +89,7 @@
 
   function togglePlay() {
     if (resumePrompt) { acceptResume(); return; }
-    if (next) { cancelNext(); }
+    if (next && !next.auto) { cancelNext(); }
     call(st.playing ? 'pause' : 'play');
     st.playing = !st.playing;
     ui.sync();
@@ -104,10 +108,25 @@
   function acceptResume() { resumePrompt = null; call('resume', 'continue'); st.playing = true; ui.sync(); }
   function declineResume() { resumePrompt = null; call('resume', 'restart'); st.pos = 0; st.playing = true; ui.sync(); }
 
-  // ── Следующая серия: отсчёт 10 секунд, как в «Сеансе» до переноса ─────────────
+  // ── Следующая серия ─────────────────────────────────────────────────────────────
+  // Окно встаёт у конца серии (watchNext) и считает до её конца. Если длительность неизвестна
+  // или серия короткая, после конца остаётся прежний отсчёт в 5 секунд (startNext).
+  function watchNext() {
+    if (!cfg.hasNext || error || resumePrompt || !(st.dur > 120)) return;
+    const left = Math.max(0, Math.ceil(st.dur - st.pos));
+    if (left > NEXT_LEAD + 5) {
+      nextDismissed = false;
+      if (next && next.auto) cancelNext();
+      return;
+    }
+    if (nextDismissed) return;
+    if (next && next.auto) { if (next.left !== left) { next.left = left; ui.nextTick(); } return; }
+    if (!next && left <= NEXT_LEAD && left > 0 && firstFrame) { next = { left, auto: true, timer: 0 }; ui.sync(); }
+  }
+  function dismissNext() { nextDismissed = true; cancelNext(); }
   function startNext() {
-    if (!cfg.hasNext || next) return;
-    next = { left: 10, timer: 0 };
+    if (!cfg.hasNext || next || nextDismissed) return;
+    next = { left: 5, timer: 0 };
     const tick = () => {
       if (!next) return;
       if (next.left <= 0) { call('next'); return; }
@@ -120,18 +139,37 @@
   function cancelNext() { if (!next) return; window.clearTimeout(next.timer); next = null; ui.sync(); }
   function goNext() { if (next) window.clearTimeout(next.timer); next = null; call('next'); }
 
+  // Полноэкранное окно поверх видео: затемнённый фон, фокус пульта сразу на «Смотреть».
+  // Число секунд меняется отдельно (setNextLeft), разметка не пересоздаётся — фокус не теряется.
+  function nextModalHtml(go, no) {
+    return `<div class="seans-next-modal" role="dialog" aria-modal="true" aria-label="Следующая серия"><div class="seans-next-card"><span class="seans-next-kicker">Следующая серия</span><strong class="seans-next-title">Начнётся через <b data-next-left></b> с</strong><div class="seans-next-actions"><button type="button" class="${go} seans-next-go" data-act="next">Смотреть</button><button type="button" class="${no}" data-act="cancel-next">Нет</button></div></div></div>`;
+  }
+  function renderNext(slotEl, go, no) {
+    if (!next || error) { if (slotEl.firstChild) { slotEl.innerHTML = ''; return 'closed'; } return ''; }
+    let opened = '';
+    if (!slotEl.firstChild) { slotEl.innerHTML = nextModalHtml(go, no); opened = 'opened'; }
+    const left = slotEl.querySelector('[data-next-left]');
+    if (left) left.textContent = String(next.left);
+    return opened;
+  }
+
   // ── Мост из Java ────────────────────────────────────────────────────────────────
   window.SeansPlayer = {
     state(s) {
       st.pos = s.pos / 1000; st.dur = s.dur > 0 ? s.dur / 1000 : 0; st.buf = s.buf / 1000;
       st.playing = !!s.playing; st.buffering = !!s.buffering; st.rate = s.rate || 1; st.ready = !!s.ready;
       if (!boosted) ui.tick();
+      watchNext();
     },
     event(type, data) {
       if (type === 'firstFrame') { if (!firstFrame) { firstFrame = true; ui.firstFrame(); } return; }
       if (type === 'tracks') { refreshTracks(); ui.sync(); return; }
       if (type === 'error') { error = data; ui.sync(); return; }
-      if (type === 'ended') { if (cfg.hasNext) startNext(); ui.ended(); return; }
+      if (type === 'ended') {
+        if (cfg.hasNext && next && next.auto) { goNext(); return; }
+        if (cfg.hasNext) startNext();
+        ui.ended(); return;
+      }
       if (type === 'media') { ui.media(data); return; }
     },
     back() { return ui.back(); },
@@ -434,7 +472,7 @@
         case 'ffw': seekBy(SEEK_STEP); showControls(); break;
         case 'skip': seekBy(SKIP_STEP); showControls(); break;
         case 'next': goNext(); break;
-        case 'cancel-next': cancelNext(); showControls(); break;
+        case 'cancel-next': dismissNext(); showControls(); break;
         case 'source': call('source'); break;
         case 'download': call('download'); break;
         case 'rate': setRate(Number(arg)); render(); break;
@@ -510,7 +548,7 @@
       fill('buffer', ready && st.buffering && !resumePrompt ? '<span class="mw__spinner mw__buffering" aria-hidden="true"></span>' : '');
       fill('error', error ? `<div class="mw__error" role="alert"><p><b>${esc(error.title)}</b><br>${esc(error.text)}</p><div class="mw__error-actions">${(error.actions || []).map((a) => `<button type="button" class="mw__btn${a.primary ? ' mw__btn--fill' : ''}" data-act="error" data-arg="${a.id}">${esc(a.label)}</button>`).join('')}<button type="button" class="mw__btn" data-act="back">Назад</button></div></div>` : '');
       fill('resume', resumePrompt && ready ? resumeHtml(resumePrompt) : '');
-      fill('next', next && !error ? `<div class="seans-next" role="dialog" aria-label="Следующая серия"><strong>Следующая серия через ${next.left} с</strong><div class="resume-prompt__actions"><button type="button" class="mw__btn mw__btn--fill" data-act="next">Смотреть</button><button type="button" class="mw__btn" data-act="cancel-next">Отмена</button></div></div>` : '');
+      if (renderNext(slot('next'), 'mw__btn mw__btn--fill', 'mw__btn') === 'opened') { const go = $('.seans-next-go', root); if (go) go.focus({ preventScroll: true }); }
       fill('unlock', locked && controlsVisible ? `<button type="button" class="mw__unlock mw-fade${chromeArmed ? '' : ' mw__unlock--inert'}" data-act="unlock">${icon('unlock', 20)} <span>Разблокировать</span></button>` : '');
 
       const key = sheet ? sheet + JSON.stringify(tracks) + st.rate : '';
@@ -558,8 +596,10 @@
       },
       firstFrame() { render(); showControls(); },
       ended() { showControls(); render(); },
+      nextTick() { const b = root.querySelector('[data-next-left]'); if (b && next) b.textContent = String(next.left); },
       media(action) { if (action === 'toggle') togglePlay(); showControls(); },
       back() {
+        if (next) { dismissNext(); showControls(); return true; }
         if (sheet) { closeSheet(); return true; }
         if (locked) { showControls(); return true; }
         return false;
@@ -610,6 +650,7 @@
       <div data-slot="paused"></div>
       <div data-slot="buffer"></div>
       <div data-slot="flash"></div>
+      <div data-slot="next"></div>
       <div class="tv-watch__overlay tv-watch__overlay--hidden">
         <header class="tv-watch__top">
           <h1 class="tv-watch__top-title">${esc(cfg.title)}</h1>
@@ -764,7 +805,7 @@
         case 'audio': openSettings(tracks.audio.length ? 'audio' : null); break;
         case 'skip': tvSeekBy(SKIP_STEP, true); break;
         case 'next': goNext(); break;
-        case 'cancel-next': cancelNext(); showOverlay(); el.play.focus(); break;
+        case 'cancel-next': dismissNext(); showOverlay(); el.play.focus(); break;
         case 'source': call('source'); break;
         case 'back': call('back'); break;
         case 'rate': setRate(Number(arg)); render(); break;
@@ -779,7 +820,7 @@
 
     // ── Пульт: свободная навигация крестовиной по видимым кнопкам ───────────────
     function focusables() {
-      const scope = settingsOpen ? $('.tv-watch__settings', root) : error ? slot('error') : el.overlay;
+      const scope = settingsOpen ? $('.tv-watch__settings', root) : error ? slot('error') : next ? slot('next') : el.overlay;
       return Array.from(scope.querySelectorAll('button')).filter((b) => !b.disabled && b.offsetParent !== null && !b.closest('[hidden]'));
     }
     function moveFocus(dir) {
@@ -813,7 +854,7 @@
       const dir = DIRS[event.key];
       const enter = event.key === 'Enter' || event.key === 'NumpadEnter';
       if (!firstFrame && !error) return;
-      if (error || settingsOpen) {
+      if (error || settingsOpen || (next && slot('next').firstChild)) {
         if (dir) { event.preventDefault(); moveFocus(dir); }
         else if (enter && document.activeElement && document.activeElement.tagName === 'BUTTON') { event.preventDefault(); document.activeElement.click(); }
         return;
@@ -876,9 +917,10 @@
       let prompt = '';
       if (resumePrompt) {
         prompt = `<div class="tv-watch__skip-row tv-watch__resume" role="group" aria-label="Продолжить просмотр"><span class="tv-watch__resume-text"><b>Продолжить с ${formatTime(resumePrompt.position)}?</b><span>Вы остановились на ${formatTime(resumePrompt.position)}${resumePrompt.duration > 0 ? ' из ' + formatTime(resumePrompt.duration) : ''}</span></span><button type="button" class="tv-watch__skip-btn tv-watch__skip-btn--accent tv-watch__resume-go" data-act="resume">Продолжить</button><button type="button" class="tv-watch__skip-btn tv-watch__skip-btn--ghost" data-act="restart">С начала</button></div>`;
-      } else if (next) {
-        prompt = `<div class="tv-watch__skip-row tv-watch__resume" role="group" aria-label="Следующая серия"><span class="tv-watch__resume-text"><b>Следующая серия через ${next.left} с</b></span><button type="button" class="tv-watch__skip-btn tv-watch__skip-btn--accent" data-act="next">Смотреть</button><button type="button" class="tv-watch__skip-btn tv-watch__skip-btn--ghost" data-act="cancel-next">Отмена</button></div>`;
       }
+      const nextState = renderNext(slot('next'), 'tv-watch__btn tv-watch__btn--primary', 'tv-watch__btn');
+      if (nextState === 'opened') { const go = $('.seans-next-go', root); if (go) go.focus(); }
+      else if (nextState === 'closed' && (!document.activeElement || document.activeElement === document.body)) { if (overlayVisible) el.play.focus(); }
       const hadFocus = slot('prompt').contains(document.activeElement);
       const promptChanged = fill('prompt', prompt);
       if (promptChanged && prompt && (!hadFocus || !slot('prompt').contains(document.activeElement))) {
@@ -940,6 +982,7 @@
       },
       firstFrame() { showOverlay(); el.play.focus(); },
       ended() { showOverlay(); el.play.focus(); },
+      nextTick() { const b = root.querySelector('[data-next-left]'); if (b && next) b.textContent = String(next.left); },
       media(action) {
         if (action === 'toggle') { togglePlay(); showOverlay(); }
         else if (action === 'ff') tvSeekBy(SEEK_STEP, false);
@@ -949,7 +992,7 @@
         if (settingsOpen) { closeSettings(); return true; }
         if (scrubbing || (timelineFocused && Math.abs(scrubDeltaSec()) >= 1)) { scrubbing = false; seekPreviewPct = progressPct(); showOverlay(); return true; }
         if (!firstFrame || error || resumePrompt) return false;
-        if (next) { cancelNext(); return true; }
+        if (next) { dismissNext(); return true; }
         if (overlayVisible) { hideOverlay(); return true; }
         return false;
       },
