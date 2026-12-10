@@ -735,8 +735,6 @@ body .veil .modal-heading,.tv .veil[data-kind] .modal-heading{padding:var(--moda
 .release-tags .release-tag.coverage.complete{background:var(--accent-soft);color:var(--accent-text)}
 :is(.release-row,.option):focus-visible .release-tag.coverage.complete,.tv :is(.release-row,.option):focus .release-tag.coverage.complete{background:var(--accent);color:var(--on-accent)}
 .tv .option:focus>.release-tags,.option:focus-visible>.release-tags{color:#333}
-.source-line{justify-self:start;max-width:100%}
-.source-line>span:not(.icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .series-source-hint{color:var(--text-2)}
 .component-credits{margin-top:28px}.component-credits summary{cursor:pointer;font-weight:600;padding:10px 0}.component-list{margin:0;padding:0 0 0 18px;display:grid;gap:10px;color:var(--text-2)}.component-list b{color:var(--text)}.component-list button{margin-left:6px}
 
@@ -901,3 +899,6 @@ details.schedule>summary:after{content:"";width:8px;height:8px;margin:0 6px 4px 
 details.schedule[open]>summary:after{transform:rotate(-135deg);margin-bottom:-4px}
 details.schedule>summary:focus-visible,.tv details.schedule>summary:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
 details.schedule[open]>summary{margin-bottom:8px}
+
+/* Series card: the grey «Выбрать новый источник» under the orange play button, the same size. */
+body:not(.tv) .detail-page .series-actions .secondary{flex:none;background:var(--surface-2);color:var(--text);min-height:var(--control);padding:0 18px}

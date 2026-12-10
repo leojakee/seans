@@ -342,10 +342,3 @@ function appendTorrentParts(item,source,body,primary){
         setPrimary(primary,next.verb+' · '+name,()=>launch(next.part));
     }).catch(failed);
 }
-// The line under the play button: which source the episodes come from, and a way to change it.
-function sourceLine(item,source){
-    const line=ibtn(source.type==='torrent'?'torrent':'source','Источник · '+sourceLabel(source),seriesSourceDialog,'secondary section source-line');
-    line.dataset.sourceLine='';
-    if(source.type==='torrent')line.title=source.release.title;
-    return line;
-}

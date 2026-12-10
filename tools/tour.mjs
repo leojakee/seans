@@ -210,7 +210,7 @@ try {
     await run("modal.querySelector('.source-options .option').click()");
   }
   // The series page now lists the episodes inside the chosen release.
-  await cdp.until("!dialog && root.querySelector('.torrent-parts .episode-list') && root.querySelector('[data-source-line]')?.textContent.includes('Торрент')");
+  await cdp.until("!dialog && root.querySelector('.torrent-parts .episode-list') && root.querySelectorAll('.actions button').length===2 && root.querySelector('[data-new-source]')");
   await run("root.querySelector('.torrent-parts').scrollIntoView({block:'center'})");
   await shot('torrent-episodes', "root.querySelectorAll('.torrent-parts .part-seasons .option').length===2 && root.querySelector('.actions .primary')?.textContent.includes('серия 1')");
   if (mode === 'tv') await cdp.until("document.activeElement.matches('.actions .primary')");
@@ -284,11 +284,11 @@ try {
       await cdp.until("modal.contains(document.activeElement) && document.activeElement.getClientRects().length");
     }
     await run("closeDialog();openItem(tourFixture.item,tourFixture.item.url,null)");
-    await cdp.until("root.querySelector('[data-source-line]')");
-    await run("const line=root.querySelector('[data-source-line]');line.focus();line.click()");
+    await cdp.until("root.querySelector('[data-new-source]')");
+    await run("const line=root.querySelector('[data-new-source]');line.focus();line.click()");
     await cdp.until("dialog==='series-source' && modal.contains(document.activeElement)");
     key('KEYCODE_BACK');
-    await cdp.until("!dialog && document.activeElement.matches('[data-source-line]')");
+    await cdp.until("!dialog && document.activeElement.matches('[data-new-source]')");
     console.log('TV dialog focus and return verified');
   }
 } finally {
