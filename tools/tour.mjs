@@ -24,10 +24,10 @@ async function shot(name, condition) {
     button.getClientRects().length && !button.closest('[inert],#sidemenu:not(.open)') &&
     !button.getAttribute('aria-label')?.trim() && !button.textContent.trim()).map(button => button.className)));
   assert.deepEqual(unnamed, [], 'Icon buttons must be named in ' + name);
-  if (process.env.SEANS_TALKBACK && ['home','series','watch-way','downloads','settings'].includes(name)) {
+  if (process.env.SEANS_TALKBACK && ['home','series','series-source','downloads','settings'].includes(name)) {
     assert.match(adb('shell','dumpsys','accessibility').toString(),/Bound services:.*TalkBack/i);
     const tree = await cdp.send('Accessibility.getFullAXTree');
-    const expected = {home:'Смотреть',series:'Северный свет','watch-way':'Как смотреть',downloads:'Загрузки',settings:'Настройки'};
+    const expected = {home:'Смотреть',series:'Северный свет','series-source':'Откуда смотреть',downloads:'Загрузки',settings:'Настройки'};
     assert.ok(tree.nodes.some(node=>!node.ignored && node.name?.value===expected[name]), 'Accessible name on '+name);
     adb('shell','uiautomator','dump','/sdcard/seans-accessibility.xml');
     const hierarchy=adb('exec-out','cat','/sdcard/seans-accessibility.xml');
@@ -85,6 +85,10 @@ try {
       }
       if (method === 'update') return {newer:false,betaChannel:args.beta};
       if (method === 'torrents') return {items:[release,{...release,title:'Северный свет S02 WEB-DL 720p Дубляж',seeds:4,magnet:magnet.replace(/[0-9a-f]{8}(?=&|$)/i,'00000000')}]};
+      if (method === 'schedule') {
+        const day = n => new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+        return {status:'Running',episodes:Array.from({length:10},(_,i)=>({season:2,episode:i+1,name:'',airdate:day(i<8?-70+i*7:7*(i-7))}))};
+      }
       if (method === 'torrentFiles') {
         await new Promise(resolve=>setTimeout(resolve,200));
         return {hash:'1234567890abcdef1234567890abcdef12345678',files:['S01E01','S02E01','S02E02','S02E03'].map((path,id)=>({id,path:path+'.mkv',bytes:80000000}))};
@@ -173,43 +177,40 @@ try {
     await cdp.until("document.activeElement.matches('.similar .card:first-child')");
     await shot('similar');
   }
-  await run("window.scrollTo(0,0);root.querySelector('.primary').focus();root.querySelector('.primary').click()");
-  await shot('watch-way', "dialog==='watch-way' && modal.querySelectorAll('.way').length>=2");
+  // A series has one «Смотреть»; its source (a site or a torrent release) is chosen once and changed from the source line.
+  await run("window.scrollTo(0,0);const line=root.querySelector('[data-source-line]');line.focus();line.click()");
+  await shot('series-source', "dialog==='series-source' && modal.querySelectorAll('.way').length===2");
   const tree = await cdp.send('Accessibility.getFullAXTree');
   const named = tree.nodes.filter(node=>!node.ignored).map(node=>[node.role?.value,node.name?.value]);
-  assert.ok(named.some(([role,name])=>role==='dialog' && name==='Как смотреть'));
+  assert.ok(named.some(([role,name])=>role==='dialog' && name==='Откуда смотреть'));
   assert.ok(named.some(([role,name])=>role==='button' && name==='Закрыть'));
-  assert.ok(named.some(([role,name])=>role==='button' && name?.startsWith('Онлайн')));
+  assert.ok(named.some(([role,name])=>role==='button' && name?.startsWith('С сайта')));
   assert.equal(await run("modal.contains(document.activeElement)"),true);
   assert.ok(!named.some(([role,name])=>role==='button' && name==='Продолжить с 0:10'),
     'Background controls must be hidden from accessibility while a dialog is open.');
 
   if (mode === 'tv') {
-    await cdp.until("modal.contains(document.activeElement) && document.activeElement.textContent.includes('Онлайн')");
+    await cdp.until("modal.contains(document.activeElement) && document.activeElement.textContent.includes('С сайта')");
     key('KEYCODE_DPAD_DOWN');
     await cdp.until("document.activeElement.textContent.includes('Через торрент')");
     key('KEYCODE_DPAD_CENTER');
   } else {
     await run("[...modal.querySelectorAll('.way')].find(row=>row.textContent.includes('Через торрент')).click()");
   }
-  // A series asks for the voice-over first; the full list stays one button away.
-  await shot('torrent-voice', "dialog==='torrent-voice' && modal.querySelectorAll('.source-options .option').length===2");
-  await run("[...modal.querySelectorAll('.source-extras button')].find(b=>b.textContent.includes('Все раздачи')).click()");
-  await shot('releases', "dialog==='torrent-list' && modal.querySelector('.source-options .option')");
+  // Releases show how many of the announced episodes they hold, complete ones first, with language and subtitle filters.
+  await shot('releases', "dialog==='torrent-list' && modal.querySelector('.source-options .option .coverage')?.textContent==='Сезон 2 · 8 из 10 серий · все вышедшие'");
   if (mode === 'tv') {
     await cdp.until("document.activeElement.textContent.includes('1080p')");
     key('KEYCODE_DPAD_CENTER');
   } else {
     await run("modal.querySelector('.source-options .option').click()");
   }
-  await shot('torrent-files', "dialog==='torrent-files' && modal.querySelector('.torrent-seasons [aria-pressed=true]')?.textContent==='Сезон 2' && modal.querySelector('.source-options [aria-current=true] strong')?.textContent==='Серия 2'");
-  if (mode === 'tv') {
-    await cdp.until("document.activeElement.matches('.source-options [aria-current=true]')");
-    key('KEYCODE_DPAD_DOWN');
-    await cdp.until("document.activeElement.textContent.includes('Серия 3')");
-  }
-  await run("closeDialog()");
-  await cdp.until("!root.hasAttribute('aria-hidden') && !document.getElementById('chrome').hasAttribute('aria-hidden') && document.activeElement.matches('.actions .primary')");
+  // The series page now lists the episodes inside the chosen release.
+  await cdp.until("!dialog && root.querySelector('.torrent-parts .episode-list') && root.querySelector('[data-source-line]')?.textContent.includes('Торрент')");
+  await run("root.querySelector('.torrent-parts').scrollIntoView({block:'center'})");
+  await shot('torrent-episodes', "root.querySelectorAll('.torrent-parts .part-seasons .option').length===2 && root.querySelector('.actions .primary')?.textContent.includes('серия 1')");
+  if (mode === 'tv') await cdp.until("document.activeElement.matches('.actions .primary')");
+  await run("window.scrollTo(0,0)");
   await run("downloadSeason(tourFixture.item,tourFixture.chapters)");
   await cdp.until("modal.querySelector('.source-options .option')?.textContent==='MP4'");
   await run("modal.querySelector('.source-options .option').click()");
@@ -272,12 +273,12 @@ try {
       key('KEYCODE_DPAD_DOWN');
       await cdp.until("modal.contains(document.activeElement) && document.activeElement.getClientRects().length");
     }
-    await run("closeDialog();openItem(tourFixture.item,tourFixture.chapters[1].url,null)");
-    await cdp.until("root.querySelector('.actions .primary')");
-    await run("root.querySelector('.actions .primary').focus();root.querySelector('.actions .primary').click()");
-    await cdp.until("dialog==='watch-way' && modal.contains(document.activeElement)");
+    await run("closeDialog();openItem(tourFixture.item,tourFixture.item.url,null)");
+    await cdp.until("root.querySelector('[data-source-line]')");
+    await run("const line=root.querySelector('[data-source-line]');line.focus();line.click()");
+    await cdp.until("dialog==='series-source' && modal.contains(document.activeElement)");
     key('KEYCODE_BACK');
-    await cdp.until("!dialog && document.activeElement.matches('.actions .primary')");
+    await cdp.until("!dialog && document.activeElement.matches('[data-source-line]')");
     console.log('TV dialog focus and return verified');
   }
 } finally {

@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
     private static final String BASE = "https://appassets.androidplatform.net/";
     private static final int TORRSERVE_INSTALL_PERMISSION = 46;
     private static final int MIN_WEBVIEW = 80;
-    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","playback.js","search.js","feed.js","profile.js","cinema.js"));
+    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","cinema.js"));
     private static final Set<String> LOCAL_REQUESTS = new java.util.HashSet<>(java.util.Arrays.asList(
             "detail","kinopoisk","profileBackup","profileRestore","startupProfile"));
     private static final Set<String> TRAILER_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(

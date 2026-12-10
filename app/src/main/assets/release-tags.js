@@ -135,4 +135,80 @@ function rankReleases(rows,season,episode){
             (Number(b.row.release.seeds) || 0)-(Number(a.row.release.seeds) || 0))
         .map(({row})=>row);
 }
-if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease,unsupportedFormat,releaseVoices,voiceOptions,releaseCoverage,rankReleases};
+
+// Episodes per season from the episode guide (TVmaze or TMDB): {season:{total,aired}}, numbers only.
+function guideSeasons(rows,today){
+    const seasons={};
+    for(const row of rows || []){
+        const season=Number(row.season), episode=Number(row.episode);
+        if(!(season>0) || !(episode>0))continue;
+        const s=seasons[season] || (seasons[season]={total:0,aired:0});
+        s.total++;
+        if(!today || !row.airdate || row.airdate<=today)s.aired++;
+    }
+    return seasons;
+}
+// What a release holds against the guide: [{season,have,total,aired,whole}] for every season it names.
+// have is null when the title promises a whole season and the guide does not know its length.
+function releaseSeasons(release,tags,guide={}){
+    const out=new Map();
+    const put=(season,have,whole,announced)=>{
+        const g=guide[season], total=g?.total || announced || null;
+        // A whole season holds what has aired so far.
+        const known=whole?(g?.aired || total):have;
+        const prev=out.get(season);
+        if(prev && (prev.have===null || known!==null && prev.have>=known))return;
+        out.set(season,{season,have:known,total,aired:g?.aired || total,whole:whole || (known!==null && total!==null && known>=total)});
+    };
+    if(Array.isArray(release.episodes)){
+        const counts=new Map();
+        for(const row of release.episodes){const s=Number(row.season) || 1;counts.set(s,(counts.get(s) || 0)+1);}
+        for(const [season,count] of counts)put(season,count,false,null);
+    }else for(const part of tags.seasons){
+        if(part.season===null){
+            // "1-8 из 10" without a season: a one-season show.
+            const keys=Object.keys(guide).map(Number);
+            const only=keys.length===1?keys[0]:keys.find(k=>part.total && guide[k].total===part.total) || 1;
+            if(part.first!==null)put(only,part.last-part.first+1,part.complete===true,part.total);
+            continue;
+        }
+        const to=part.lastSeason ?? part.season;
+        for(let season=part.season;season<=to && season-part.season<40;season++){
+            const whole=part.first===null || part.complete===true || to>part.season;
+            put(season,whole?null:part.last-part.first+1,whole,part.total);
+        }
+    }
+    return [...out.values()].sort((a,b)=>a.season-b.season);
+}
+// One line for a release: which seasons and how many of the announced episodes, and whether nothing aired is missing.
+function coverageSummary(parts){
+    if(!parts.length)return {text:'',complete:null,episodes:0,seasons:0};
+    const range=parts.length===1?'Сезон '+parts[0].season:
+        parts.every((p,i)=>!i || p.season===parts[i-1].season+1)?'Сезоны '+parts[0].season+'–'+parts[parts.length-1].season:
+        'Сезоны '+parts.map(p=>p.season).join(', ');
+    const known=parts.every(p=>p.have!==null && p.total!==null);
+    const have=parts.reduce((n,p)=>n+(p.have || 0),0), total=parts.reduce((n,p)=>n+(p.total || 0),0);
+    const complete=parts.every(p=>p.whole || (p.have!==null && p.aired!==null && p.have>=p.aired));
+    let count='';
+    if(known)count=have+' из '+total+' '+(total%10===1 && total%100!==11?'серии':'серий')+(complete && have<total?' · все вышедшие':'');
+    else if(parts.every(p=>p.have!==null))count=have+' '+(have%10===1 && have%100!==11?'серия':have%10>=2 && have%10<=4 && (have%100<10 || have%100>=20)?'серии':'серий');
+    else if(complete)count=parts.length>1?'целиком':'весь сезон';
+    return {text:[range,count].filter(Boolean).join(' · '),complete,episodes:known || parts.every(p=>p.have!==null)?have:1000*parts.length,seasons:parts.length};
+}
+// Series releases for the source list: playable and alive first, then the most complete, then the most seeds.
+function orderSeriesReleases(rows){
+    const alive=row=>Number(row.release.seeds)>=3;
+    return rows.slice().sort((a,b)=>Number(!a.unsupported)<Number(!b.unsupported)?1:Number(!a.unsupported)>Number(!b.unsupported)?-1:
+        Number(alive(b))-Number(alive(a)) || Number(b.coverage?.complete===true)-Number(a.coverage?.complete===true) ||
+        (b.coverage?.episodes || 0)-(a.coverage?.episodes || 0) || (b.coverage?.seasons || 0)-(a.coverage?.seasons || 0) ||
+        (Number(b.release.seeds) || 0)-(Number(a.release.seeds) || 0));
+}
+// Language and subtitle filters for releases: '' passes everything.
+function matchesLanguage(tags,language){return !language || tags.audio.includes(language);}
+function matchesSubtitles(tags,subtitles){
+    if(!subtitles)return true;
+    if(subtitles==='any')return tags.subtitles;
+    return tags.subtitleLanguages.includes(subtitles);
+}
+if(typeof module!=='undefined')module.exports={parseReleaseTitle,recommendedRelease,unsupportedFormat,releaseVoices,voiceOptions,releaseCoverage,rankReleases,
+    guideSeasons,releaseSeasons,coverageSummary,orderSeriesReleases,matchesLanguage,matchesSubtitles};
