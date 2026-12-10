@@ -121,9 +121,14 @@ function seriesSiteDialog(item,year){
             if(!row.button.isConnected)return;
             if(!have && !show.seasons.length){row.info.textContent='Серии не найдены';row.score=-1;sort();return;}
             const known=Object.keys(g).map(Number);
-            const totalSeasons=known.length?Math.max(...known):0;
-            const season=g[seasonNumber];
-            const seasonsText=show.seasons.length?'Сезонов: '+show.seasons.length+(totalSeasons?' из '+totalSeasons:''):'';
+            // Count each season once: a site may list a season per voice-over or name it oddly.
+            const siteSeasons=new Set(show.seasons.map(partNumber).filter(n=>n>0)).size || show.seasons.length;
+            let totalSeasons=known.length?Math.max(...known):0;
+            // A site with more seasons than the guide means the guide matched another show: do not compare with it.
+            const trusted=!totalSeasons || (siteSeasons<=totalSeasons && seasonNumber<=totalSeasons);
+            if(!trusted)totalSeasons=0;
+            const season=trusted?g[seasonNumber]:null;
+            const seasonsText=show.seasons.length?'Сезонов: '+siteSeasons+(totalSeasons?' из '+totalSeasons:''):'';
             const episodesText=seasonNumber?'сезон '+seasonNumber+': '+(season?have+' из '+season.total+' серий':have+' '+plural(have,'серия','серии','серий')):'';
             const complete=season?have>=season.aired && (!totalSeasons || seasonNumber>=totalSeasons):null;
             const tag=el('strong','release-tag coverage'+(complete?' complete':''),[seasonsText,episodesText].filter(Boolean).join(' · ') || have+' '+plural(have,'серия','серии','серий'));
