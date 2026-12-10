@@ -412,7 +412,9 @@ function homeCategories(){
         chip.setAttribute('aria-pressed',String(category===name));
         row.append(chip);
     }
-    return row;
+    // The strip sticks to the top while the shelves scroll under it; the logo bar above scrolls away.
+    const strip=el('div','home-tabs');strip.append(row);
+    return strip;
 }
 let genreShelvesRequest;
 function genreShelvesEnabled(){return localStorage.getItem('genreShelves')!=='false';}
@@ -1500,12 +1502,19 @@ function showDetail(moveFocus=false) {
     poster.append(img(item.poster));
     if(item.kind==='Сериал' || seasons.length)poster.append(el('span','tag-tv','TV'));
     h.append(el('div','eyeline',meta(item)),el('h1','',item.title));
+    // Facts in equal columns: a value on top, what it is below.
     const facts=el('div','facts');
-    if(item.score){const rating=el('span','fact rating');rating.append(icon('star'),document.createTextNode(item.score));facts.append(rating);}
-    if(seasons.length)facts.append(el('span','fact','Сезонов: '+seasons.length));
-    if(episodes.length)facts.append(el('span','fact','Серий: '+episodes.length));
+    const fact=(value,label,cls='')=>{const cell=el('span','fact'+(cls?' '+cls:''));const top=el('b');top.append(...[].concat(value));cell.append(top,el('small','',label));facts.append(cell);};
+    if(item.score)fact([icon('star'),document.createTextNode(item.score)],'рейтинг','rating');
+    if(seasons.length)fact(String(seasons.length),plural(seasons.length,'сезон','сезона','сезонов'));
+    else if(episodes.length)fact(String(episodes.length),plural(episodes.length,'серия','серии','серий'));
+    if(item.year)fact(String(item.year),(item.kind || 'год').toLowerCase());
     if(facts.childElementCount)h.append(facts);
-    if(d.genres)h.append(el('p','genres',d.genres));
+    if(d.genres){
+        const genres=el('div','genres');genres.setAttribute('aria-label','Жанры');
+        for(const name of String(d.genres).split(/\s*[,·\/]\s*/).filter(Boolean).slice(0,6))genres.append(el('span','genre',name));
+        h.append(genres);
+    }
     banner.append(poster,h);root.append(banner);
     const body=el('div','detailbody');root.append(body);
     const place=mode==='tv'?h:body;
