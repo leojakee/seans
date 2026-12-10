@@ -69,6 +69,7 @@ try {
     const release = {title:'Северный свет S02E01-08 из 10 WEB-DL 1080p HDR LostFilm',magnet,size:'2 ГБ',seeds:9,tracker:'Тест'};
     window.tourFixture = {item, series, chapters, detailBase, release,batches:[]};
     const originalRequest = request;
+    window.tourRealRequest = originalRequest;
     request = async (method,args) => {
       if (method === 'list') return {root:args.mirror || mirror,items:titles,categories:{}};
       if (method === 'detail') {
@@ -232,6 +233,12 @@ try {
   await shot('profiles', "dialog==='profiles'");
   await run("closeDialog();openSection('settings')");
   await shot('settings', "root.querySelectorAll('.settings-row').length>6");
+  // The built-in engine must load its native library and start on the device: an unknown release then ends
+  // with «no peers», not with an engine error.
+  const engine = await run(`tourRealRequest('torrentFiles',{magnet:'magnet:?xt=urn:btih:'+'0123456789abcdef'.repeat(3).slice(0,40),waitMs:5000})
+    .then(()=>'files',e=>e.code+': '+e.message)`);
+  console.log('built-in torrent engine:', engine);
+  assert.match(engine, /^torrentNoPeers/, 'The built-in torrent engine must start on the device.');
   await run("tilesDialog()");
   await shot('tiles', "dialog==='tiles'");
   await run("closeDialog();downloadCleanupSettings()");

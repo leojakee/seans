@@ -20,7 +20,9 @@ final class Feedback {
         String version="";
         try{
             PackageInfo info=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
-            version=info.versionName+" ("+info.getLongVersionCode()+")";
+            // getLongVersionCode() appeared in Android 9: on Android 8 it would crash the app instead of sending.
+            long code=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+            version=info.versionName+" ("+code+")";
         }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         JSONArray errors=ErrorJournal.entries(context);
         StringBuilder recent=new StringBuilder();

@@ -152,7 +152,6 @@ function note(title,message,action,label='Повторить') {
     if(message)n.append(el('p','',message)); if(action)n.append(btn(label,action));return n;
 }
 const errorMessages={offline:'Нет подключения к интернету.',unavailable:'Сайт или сервер не отвечает.',empty:'Источник ничего не вернул.',
-    torrserveUnavailable:'TorrServe не запущен. Откройте его и повторите.',
     torrentNoPeers:'Раздача не отвечает: у неё нет активных участников. Выберите другую раздачу.'};
 function errorPhrase(error){
     return errorMessages[!navigator.onLine?'offline':error?.code] || errorMessages.unavailable;
@@ -965,11 +964,11 @@ function plural(n,one,few,many){
     return t>10 && t<20?many:u===1?one:u>=2 && u<=4?few:many;
 }
 function showDownloads(){
-    const addLink=ibtn('link','',()=>downloadLinkDialog(()=>refresh()),'plain','Скачать по ссылке');
+    const addLink=ibtn('add','',()=>downloadLinkDialog(()=>refresh()),'plain','Скачать по ссылке');
     root.replaceChildren(pageHeader('Загрузки',addLink));
     const storage=el('p','storage');
     const list=el('div','list download-list');
-    const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой со скрепкой вверху.');
+    const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой с плюсом вверху.');
     const notifications=ibtn('settings','Уведомления о загрузках',()=>Cinema.downloadNotificationSettings(),'subtle');
     root.append(storage,list,hint,notifications);
     const rows=new Map();
@@ -1460,7 +1459,7 @@ function watchWay(online=()=>otherSites(),external=false,again=false){
     // A series asks for the voice-over and quality and picks the release itself; a film lists the releases.
     // «Продолжить» on the card reuses the remembered release; here a series always chooses anew.
     row('torrent','Через торрент',seriesLike?(choice.voice?'Прошлый выбор: '+torrentChoiceLabel(choice):'Озвучка и качество, раздача подберётся сама'):
-        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
+        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров прямо в «Сеансе»',
         ()=>seriesLike?torrentEpisode(item,year,hint,true):torrentDialog(item,year,hint));
     focus(modal.querySelector('.option'));
 }
@@ -2176,3 +2175,24 @@ setTimeout(()=>checkUpdate().then(info=>{
         const banner=updateBanner();if(banner)root.prepend(banner);
     }
 }).catch(()=>{}),4000);
+// Phone: a sideways swipe on the home screen switches to the next or previous category,
+// unless it starts on something that scrolls sideways by itself (poster rows, the tab strip).
+(function(){
+    let start=null;
+    document.addEventListener('touchstart',event=>{
+        start=null;
+        if(mode==='tv' || tab!=='home' || currentItem || dialog || menuOpen || event.touches.length!==1)return;
+        const target=event.target;
+        if(target.closest && target.closest('.grid.row,.home-tabs,input,select,textarea,.veil,#tabs,#sidemenu'))return;
+        const t=event.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};
+    },{passive:true});
+    document.addEventListener('touchend',event=>{
+        if(!start)return;
+        const t=event.changedTouches[0], dx=t.clientX-start.x, dy=t.clientY-start.y;
+        const quick=Date.now()-start.time<600;start=null;
+        if(!quick || Math.abs(dx)<70 || Math.abs(dx)<Math.abs(dy)*2)return;
+        const names=Object.keys(categorySections), index=names.indexOf(category);
+        const next=names[index+(dx<0?1:-1)];
+        if(next)selectCategory(next);
+    },{passive:true});
+})();
