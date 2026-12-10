@@ -22,14 +22,19 @@ function drawChrome(){
             const top=el('header','topbar');
             top.append(elBrand(),settingsButton());
             const nav=el('nav');nav.id='tabs';nav.setAttribute('aria-label','Разделы');
-            for(const id of ['home','search','downloads','library']){
+            // A floating capsule with the sections, the label shown only on the current one; search is a round button beside it.
+            const capsule=el('div','nav-capsule');
+            for(const id of ['home','downloads','library','search']){
                 const [,name,symbol]=navigation.find(row=>row[0]===id);
                 const label=id==='library'?'Моё':name;
-                const button=ibtn(symbol,'',()=>id==='home'?homeNavigation():openSection(id),'nav-tab',id==='home'?'Главная и меню':label);
+                const button=ibtn(symbol,'',()=>id==='home'?homeNavigation():openSection(id),id==='search'?'nav-tab nav-search':'nav-tab',id==='home'?'Главная и меню':label);
                 const graphic=el('span','tab-icon');graphic.append(button.firstChild);
-                button.append(graphic,el('span','tab-label',label));button.dataset.tab=id;
+                button.append(graphic);
+                if(id!=='search')button.append(el('span','tab-label',label));
+                button.dataset.tab=id;
                 if(id==='home')button.setAttribute('aria-controls','sidemenu');
-                nav.append(button);
+                (id==='search'?nav:capsule).append(button);
+                if(id==='library')nav.append(capsule);
             }
             chrome.replaceChildren(top,nav,scrim,menu);
         }
