@@ -178,7 +178,10 @@ try {
     await shot('similar');
   }
   // A series has one «Смотреть»; its source (a site or a torrent release) is chosen once and changed from the source line.
-  await run("window.scrollTo(0,0);const line=root.querySelector('[data-source-line]');line.focus();line.click()");
+  // Without a chosen source the card shows no seasons or episodes, only «Смотреть».
+  await run("openItem(tourFixture.item,tourFixture.item.url,null)");
+  await cdp.until("root.querySelector('.series-source-hint') && !root.querySelector('.episode-list,.part-seasons')");
+  await run("window.scrollTo(0,0);root.querySelector('.actions .primary').focus();root.querySelector('.actions .primary').click()");
   await shot('series-source', "dialog==='series-source' && modal.querySelectorAll('.way').length===2");
   const tree = await cdp.send('Accessibility.getFullAXTree');
   const named = tree.nodes.filter(node=>!node.ignored).map(node=>[node.role?.value,node.name?.value]);
