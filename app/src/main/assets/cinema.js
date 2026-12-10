@@ -1472,6 +1472,21 @@ function continueWay(ctx){
     if(torrent && hint.episode)return viaTorrent();
     return null;
 }
+// A series card has exactly two actions: the orange play or continue button and, under it, «Выбрать новый источник».
+// onlyPlay: no source yet, so «Смотреть» itself is the choice.
+function seriesActions(actions,onlyPlay){
+    const main=actions.querySelector('.primary') || actions.querySelector('button');
+    if(!main)return main;
+    const stack=el('div','play-actions stacked series-actions');
+    stack.append(main);
+    if(!onlyPlay){
+        const change=btn('Выбрать новый источник',()=>seriesSourceDialog(),'secondary');
+        change.dataset.newSource='';
+        stack.append(change);
+    }
+    actions.replaceChildren(stack);
+    return main;
+}
 function promotePlayAction(actions,button,rank){
     const current=actions.querySelector('.primary');
     if(current && Number(current.dataset.actionRank || 0)>rank){
@@ -1598,6 +1613,7 @@ function showDetail(moveFocus=false) {
         const previous=actions.querySelector('.primary');
         const button=ibtn('play','Смотреть скачанное',()=>playDownload(job.id),'downloaded');
         const main=promotePlayAction(actions,button,1);
+        if(isSeries)seriesActions(actions,partsLater && !source);
         if(mode==='tv' && previous===document.activeElement && main!==previous)focus(main);
     }).catch(()=>{});
     // One toggle: put the title into «Досмотреть», or take it out again.
@@ -1625,7 +1641,7 @@ function showDetail(moveFocus=false) {
             ()=>playLocalTorrent(item,r.page,r.title,r.hash,r.index),'');
         primary=promotePlayAction(actions,resume,2);
     }
-    if(source)body.append(sourceLine(item,source));
+    if(isSeries)primary=seriesActions(actions,partsLater && !source);
     if(seasons.length) {
         body.append(el('h3','section','Сезоны'),partList(seasons,sectionPage,true,selectPart));
     }
