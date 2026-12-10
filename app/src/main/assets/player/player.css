@@ -1554,6 +1554,29 @@ html.tv-android .tv-watch__panel {
 .seans-next { left: auto; right: max(16px, var(--safe-right)); transform: none; animation-name: seans-next-in; }
 @keyframes seans-next-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
+/* «Следующая серия» у конца серии: на весь экран, видео приглушено, кнопки по центру. */
+.seans-next-modal {
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; place-items: center; padding: 1.5rem;
+  background: rgba(8, 9, 10, 0.62);
+  animation: seans-next-fade 0.24s ease-out both;
+}
+.seans-next-card {
+  display: flex; flex-direction: column; align-items: center; gap: 0.55rem;
+  width: min(100%, 26rem); padding: 1.5rem 1.5rem 1.25rem; box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 1.25rem;
+  background: rgba(24, 25, 28, 0.94); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); color: #fff; text-align: center;
+  animation: seans-next-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.seans-next-kicker { font-size: 0.82rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); }
+.seans-next-title { font-size: 1.25rem; font-weight: 650; }
+.seans-next-title b { display: inline-block; min-width: 2ch; font-variant-numeric: tabular-nums; }
+.seans-next-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; width: 100%; margin-top: 0.6rem; }
+.tv-watch .seans-next-card { width: min(100%, 34rem); padding: 2rem 2rem 1.75rem; gap: 0.75rem; }
+.tv-watch .seans-next-title { font-size: 1.75rem; }
+.tv-watch .seans-next-kicker { font-size: 1rem; }
+@keyframes seans-next-fade { from { opacity: 0; } to { opacity: 1; } }
+
 /* ── Сеанс: видео рисует ExoPlayer под этим слоем ───────────────────────── */
 .mw, .mw__stage, .tv-watch, .tv-watch__stage { background: transparent; }
 .mw { font-family: var(--font); }
