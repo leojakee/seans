@@ -40,3 +40,14 @@ test('«Смотреть» never reuses the remembered source silently',async()=
     await app.playSeries(false);
     assert.deepEqual(opened,{external:false,msg:undefined});
 });
+test('«Скачать через плеер» is read before the dialog closes and never reaches an external player',()=>{
+    const launches=[];let pending=false;
+    Object.assign(app,{consumeSave:()=>{const v=pending;pending=false;return v;},closeDialog:()=>{pending=false;},
+        Cinema:{play:(_item,data)=>launches.push(JSON.parse(data).saveOffline)}});
+    const episode={...ctx(1,2),detail:{page:item.url}}, route={method:'collaps',label:'Collaps',base:'14610135'}, option={p:{url:'https://example.org/a.mp4'},page:item.url};
+    pending=true;app.launchSeries(episode,route,option,false,true);
+    app.launchSeries(episode,route,option,false,true);
+    pending=true;app.launchSeries(episode,route,option,true,true);
+    assert.deepEqual(launches,[true,false,false]);
+    assert.equal(pending,false);
+});
