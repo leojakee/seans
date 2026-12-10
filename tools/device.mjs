@@ -27,8 +27,12 @@ export async function webView() {
     adb('forward', '--remove', 'tcp:' + port);
   };
   try {
-    const list = await (await fetch('http://127.0.0.1:' + port + '/json', {signal: AbortSignal.timeout(5000)})).json();
-    const page = list.find(entry => entry.type === 'page' && entry.url.includes('appassets.androidplatform.net'));
+    let page;
+    for (let attempt = 0; attempt < 30 && !page; attempt++) {
+      const list = await (await fetch('http://127.0.0.1:' + port + '/json', {signal: AbortSignal.timeout(5000)})).json();
+      page = list.find(entry => entry.type === 'page' && entry.url.includes('appassets.androidplatform.net'));
+      if (!page) await sleep(250);
+    }
     if (!page) throw new Error('App WebView page is unavailable.');
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });

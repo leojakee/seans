@@ -472,7 +472,8 @@ public class MainActivity extends Activity {
                         String profile=a.optString("profile");
                         if(!profile.equals(getSharedPreferences("settings",0).getString("profile","main")))setProfile(profile);
                         syncFavorites(a.getJSONArray("favorites").toString());
-                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled());
+                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled())
+                                .put("voiceSearch",canVoiceSearch());
                     }
                     else if (method.equals("profileBackup")) result = profileBackup();
                     else if (method.equals("profileRestore")) result = restoreProfile(a);

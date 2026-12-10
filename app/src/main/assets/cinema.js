@@ -29,12 +29,18 @@ async function loadInitialProfile(){
     const profile=activeProfile();
     try{
         const data=await request('startupProfile',{profile,favorites});
+        voiceSearchAvailable=!!data.voiceSearch;
+        const voice=root.querySelector('.voice-button');
+        if(voice)voice.hidden=!voiceSearchAvailable;
         if(typeof data.catalogEnabled==='boolean')catalogEnabled=data.catalogEnabled;
         if(profile!==activeProfile())return;
         viewings=data.history;
         if(tab==='library' && !currentItem && !root.contains(document.activeElement))showLibrary();
         else if(tab==='continue' && !currentItem && !root.contains(document.activeElement))showContinue();
-    }catch(_){}
+    }catch(_){
+        // Without the startup answer, ask the bridge directly so the mic button still appears.
+        try{voiceSearchAvailable=Cinema.canVoiceSearch();const voice=root.querySelector('.voice-button');if(voice)voice.hidden=!voiceSearchAvailable;}catch(_){}
+    }
 }
 function readJson(raw,fallback) { try {return JSON.parse(raw || fallback);} catch (_) {return JSON.parse(fallback);} }
 function request(method,args) {
@@ -900,7 +906,8 @@ function downloadLabel(job){
     const state=job.phase==='waiting' && job.unmetered?'Ждёт Wi-Fi':downloadStates[job.phase] || job.phase;
     return state+pct+size;
 }
-// Set by «Смотреть и скачать»; the next player launch asks to save the video offline.
+// Set by «Скачать через плеер»; the next player launch asks to save the video offline. Closing the dialog
+// without starting playback drops it, so a cancelled download never turns a later viewing into one.
 let saveNext=false;
 function consumeSave(){const value=saveNext;saveNext=false;return value;}
 function playDownload(id,status){
@@ -1675,7 +1682,7 @@ function showDetail(moveFocus=false) {
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
     if(d.similar?.length)appendSimilar(body,d.similar);
-    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
+    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave() && !external}),selected,external);}
 }
 // Air dates of the newest season: what is out, what comes next and when.
 function scheduleSummary(data,today){
@@ -1952,7 +1959,7 @@ veil.addEventListener('click',event=>{
 function closeDialog(){
     if(!dialog || dialog==='first')return;
     dialogLeaves(veil);
-    dialog='';delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
+    dialog='';saveNext=false;delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
     for(const n of [$('chrome'),root]){
         n.removeAttribute('inert');
         n.removeAttribute('aria-hidden');
