@@ -29,12 +29,18 @@ async function loadInitialProfile(){
     const profile=activeProfile();
     try{
         const data=await request('startupProfile',{profile,favorites});
+        voiceSearchAvailable=!!data.voiceSearch;
+        const voice=root.querySelector('.voice-button');
+        if(voice)voice.hidden=!voiceSearchAvailable;
         if(typeof data.catalogEnabled==='boolean')catalogEnabled=data.catalogEnabled;
         if(profile!==activeProfile())return;
         viewings=data.history;
         if(tab==='library' && !currentItem && !root.contains(document.activeElement))showLibrary();
         else if(tab==='continue' && !currentItem && !root.contains(document.activeElement))showContinue();
-    }catch(_){}
+    }catch(_){
+        // Without the startup answer, ask the bridge directly so the mic button still appears.
+        try{voiceSearchAvailable=Cinema.canVoiceSearch();const voice=root.querySelector('.voice-button');if(voice)voice.hidden=!voiceSearchAvailable;}catch(_){}
+    }
 }
 function readJson(raw,fallback) { try {return JSON.parse(raw || fallback);} catch (_) {return JSON.parse(fallback);} }
 function request(method,args) {
@@ -115,7 +121,7 @@ function settingsButton(){return ibtn('settings','',()=>openSection('settings'),
 function img(url,lazy=false) {
     const im=el('img');im.alt='';im.decoding='async';if(lazy)im.loading='lazy';
     if(url && url.startsWith('https://')) im.src=url; else im.hidden=true;
-    im.onerror=()=>im.hidden=true; return im;
+    im.onerror=()=>im.hidden=true; imageArrives(im); return im;
 }
 // Normalize TMDB URLs already stored in catalogue or profile data.
 function tmdbImage(url,size){
@@ -176,14 +182,16 @@ const categorySections={'Все':'home','Каталог':'catalog','Фильмы
 function currentSection(){return tab==='home'?categorySections[category]:tab;}
 // Entrance motion: for a moment after a screen opens, whatever lands in it rises into place.
 // Later redraws (a favourite toggled, a download ticking) stay still.
-let enterTimer=0;
+let enterTimer=0, enterBack=false;
 function animateEnter(){
-    root.classList.remove('enter');
+    const backward=enterBack;
+    root.classList.remove('enter','back');
     clearTimeout(enterTimer);
     if(mode==='tv')return;
     requestAnimationFrame(()=>{
-        root.classList.add('enter');
-        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),200);
+        root.classList.add('enter');root.classList.toggle('back',backward);
+        // Long enough for the staggered blocks of the page to settle.
+        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter','back'),900);
     });
 }
 function setTab(value,animate=true) {
@@ -897,7 +905,8 @@ function downloadLabel(job){
     const state=job.phase==='waiting' && job.unmetered?'Ждёт Wi-Fi':downloadStates[job.phase] || job.phase;
     return state+pct+size;
 }
-// Set by «Смотреть и скачать»; the next player launch asks to save the video offline.
+// Set by «Скачать через плеер»; the next player launch asks to save the video offline. Closing the dialog
+// without starting playback drops it, so a cancelled download never turns a later viewing into one.
 let saveNext=false;
 function consumeSave(){const value=saveNext;saveNext=false;return value;}
 function playDownload(id,status){
@@ -955,11 +964,11 @@ function plural(n,one,few,many){
     return t>10 && t<20?many:u===1?one:u>=2 && u<=4?few:many;
 }
 function showDownloads(){
-    const addLink=ibtn('link','',()=>downloadLinkDialog(()=>refresh()),'plain','Скачать по ссылке');
+    const addLink=ibtn('add','',()=>downloadLinkDialog(()=>refresh()),'plain','Скачать по ссылке');
     root.replaceChildren(pageHeader('Загрузки',addLink));
     const storage=el('p','storage');
     const list=el('div','list download-list');
-    const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой со скрепкой вверху.');
+    const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой с плюсом вверху.');
     const notifications=ibtn('settings','Уведомления о загрузках',()=>Cinema.downloadNotificationSettings(),'subtle');
     root.append(storage,list,hint,notifications);
     const rows=new Map();
@@ -1672,7 +1681,7 @@ function showDetail(moveFocus=false) {
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
     if(d.similar?.length)appendSimilar(body,d.similar);
-    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
+    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave() && !external}),selected,external);}
 }
 // Air dates of the newest season: what is out, what comes next and when.
 function scheduleSummary(data,today){
@@ -1948,7 +1957,8 @@ veil.addEventListener('click',event=>{
 });
 function closeDialog(){
     if(!dialog || dialog==='first')return;
-    dialog='';delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
+    dialogLeaves(veil);
+    dialog='';saveNext=false;delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
     for(const n of [$('chrome'),root]){
         n.removeAttribute('inert');
         n.removeAttribute('aria-hidden');
@@ -2056,6 +2066,8 @@ function back() {
     if(dialog==='download-cleanup-custom'){downloadCleanupSettings();return true;}
     if(dialog==='tiles' && tab==='settings'){settings();return true;}
     if(dialog){closeDialog();return true;}
+    // Going back only fades the previous screen in: it is already familiar.
+    enterBack=true;queueMicrotask(()=>{enterBack=false;});
     if(tab==='settings'){
         const previous=settingsReturn || {tab:'home',category:'Все'};
         settingsReturn=null;category=previous.category;navigate(previous.tab);
@@ -2163,3 +2175,24 @@ setTimeout(()=>checkUpdate().then(info=>{
         const banner=updateBanner();if(banner)root.prepend(banner);
     }
 }).catch(()=>{}),4000);
+// Phone: a sideways swipe on the home screen switches to the next or previous category,
+// unless it starts on something that scrolls sideways by itself (poster rows, the tab strip).
+(function(){
+    let start=null;
+    document.addEventListener('touchstart',event=>{
+        start=null;
+        if(mode==='tv' || tab!=='home' || currentItem || dialog || menuOpen || event.touches.length!==1)return;
+        const target=event.target;
+        if(target.closest && target.closest('.grid.row,.home-tabs,input,select,textarea,.veil,#tabs,#sidemenu'))return;
+        const t=event.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};
+    },{passive:true});
+    document.addEventListener('touchend',event=>{
+        if(!start)return;
+        const t=event.changedTouches[0], dx=t.clientX-start.x, dy=t.clientY-start.y;
+        const quick=Date.now()-start.time<600;start=null;
+        if(!quick || Math.abs(dx)<70 || Math.abs(dx)<Math.abs(dy)*2)return;
+        const names=Object.keys(categorySections), index=names.indexOf(category);
+        const next=names[index+(dx<0?1:-1)];
+        if(next)selectCategory(next);
+    },{passive:true});
+})();

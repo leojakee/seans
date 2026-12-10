@@ -108,9 +108,11 @@ function qualitySeason(ctx){return JSON.stringify([seriesStorage(ctx.item,ctx.id
 function launchSeries(ctx,route,option,external,explicit) {
     rememberPlayer(ctx,route,explicit);
     rememberWay(ctx.item,'online',route.label);
+    // Read before closeDialog(), which drops a pending «Скачать через плеер».
+    const saveOffline=typeof consumeSave==='function' && consumeSave() && !external;
     closeDialog();
     const data={page:ctx.detail.page,sourcePage:option.page,title:ctx.activeEpisode?ctx.detail.title:ctx.item.title,
-        players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline:typeof consumeSave==='function' && consumeSave(),
+        players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline,
         qualitySeason:qualitySeason(ctx)};
     Cinema.play(JSON.stringify(ctx.item),JSON.stringify(data),0,external);
 }

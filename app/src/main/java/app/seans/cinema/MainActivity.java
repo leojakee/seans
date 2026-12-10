@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String BASE = "https://appassets.androidplatform.net/";
     private static final int MIN_WEBVIEW = 80;
-    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","cinema.js"));
+    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","motion.js","cinema.js"));
     private static final Set<String> LOCAL_REQUESTS = new java.util.HashSet<>(java.util.Arrays.asList(
             "detail","kinopoisk","profileBackup","profileRestore","startupProfile"));
     private static final Set<String> TRAILER_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -472,7 +472,8 @@ public class MainActivity extends Activity {
                         String profile=a.optString("profile");
                         if(!profile.equals(getSharedPreferences("settings",0).getString("profile","main")))setProfile(profile);
                         syncFavorites(a.getJSONArray("favorites").toString());
-                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled());
+                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled())
+                                .put("voiceSearch",canVoiceSearch());
                     }
                     else if (method.equals("profileBackup")) result = profileBackup();
                     else if (method.equals("profileRestore")) result = restoreProfile(a);

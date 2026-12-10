@@ -79,6 +79,10 @@ public class PlayerActivity extends Activity {
     private boolean local;
     private boolean external, started, completed, resumePlay, foreground, chooserOpened;
     private boolean webPlaybackActivated, collapsPlayback, vibixStarted, webFailed;
+    // Site players hand their video to «Сеанс Видео»; siteOnly keeps the site's own player after a failure.
+    private boolean siteOnly, fromSite;
+    private volatile boolean hookPending;
+    private JSONArray subtitles=new JSONArray();
     private final Runnable hideWebTools = () -> {
         if (browser!=null && tools!=null && !webFailed) {
             if (tools.hasFocus()) browser.requestFocus();
@@ -203,7 +207,7 @@ public class PlayerActivity extends Activity {
         PlayerDesign.Panel dialog=design.beginDialog("Источник видео");
         dialog.options(Arrays.asList(labels),selected,which -> {
             dialog.dismiss();
-            selected=which;
+            selected=which; siteOnly=false;
             resolve();
         });
         dialog.addAction(R.drawable.player_source,"Другие сайты",false,()->{
@@ -233,6 +237,7 @@ public class PlayerActivity extends Activity {
         quality.close();
         releasePlayer(); destroyBrowser(); screen.removeAllViews();
         stream=""; chooserOpened=false; completed=false; started=false; webPlaybackActivated=false; vibixStarted=false; webFailed=false;
+        fromSite=false; hookPending=false; subtitles=new JSONArray();
         final int attempt=++generation;
         JSONObject source=sources.optJSONObject(selected);
         if (source==null) { finish(); return; }
@@ -280,6 +285,8 @@ public class PlayerActivity extends Activity {
         boolean widgetMenu="widgetMenu".equals(source.optString("type"));
         boolean website=widgetMenu || "site".equals(source.optString("type")) || "kinonoxWeb".equals(source.optString("type"));
         boolean collaps="Collaps".equals(source.optString("label"));
+        // Sites play in «Сеанс Видео» too: the stream is taken when the site's player asks for it.
+        boolean handover=website && !siteOnly;
         String trackSeries=trackSeries();
         browser=new WebView(this);
         browser.setBackgroundColor(Color.BLACK);
@@ -311,12 +318,12 @@ public class PlayerActivity extends Activity {
                 if (!"https".equals(u.getScheme()) || advertising(u))
                     return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
                 String type=mediaType(u);
-                if (!website && !type.isEmpty() && !MimeTypes.VIDEO_MP4.equals(type) && "GET".equals(r.getMethod())) {
+                if ((!website || (handover && !hookPending)) && !type.isEmpty() && !MimeTypes.VIDEO_MP4.equals(type) && "GET".equals(r.getMethod())) {
                     Map<String,String> h=new HashMap<>();
                     h.put("User-Agent",ua);
                     for (Map.Entry<String,String> e:r.getRequestHeaders().entrySet())
                         if (e.getKey().equalsIgnoreCase("Referer") || e.getKey().equalsIgnoreCase("Origin")) h.put(e.getKey(),e.getValue());
-                    ui.post(()->accept(attempt,u.toString(),type,h));
+                    ui.post(()->{if(attempt==generation && stream.isEmpty())fromSite=website;accept(attempt,u.toString(),type,h);});
                 }
                 return null;
             }
@@ -334,8 +341,9 @@ public class PlayerActivity extends Activity {
             screen.addView(browser,0,new FrameLayout.LayoutParams(-1,-1));
         }
         showWebTools();
+        if (handover && collaps) hookCollaps(attempt,url,ua);
         if (website) {
-            status.setText("Плеер сайта · "+source.optString("label"));
+            status.setText(hookPending ? "Открываю в «Сеанс Видео»…" : "Плеер сайта · "+source.optString("label"));
             if(detail.optBoolean("seriesChoice"))History.opened(this,item,detail.optString("page"),detail.optString("title"));
             String label=source.optString("label");
             if("Collaps".equals(label)){
@@ -358,7 +366,7 @@ public class PlayerActivity extends Activity {
                 webPlaybackActivated=true;
                 playback.requestFocus();
             } else browser.requestFocus();
-            if((widgetMenu || "Collaps".equals(label)) && quality.beforePlayback()){
+            if((widgetMenu || "Collaps".equals(label)) && !hookPending && quality.beforePlayback()){
                 webQuality=new WebQuality(this,screen,quality,design,this::otherSources);
                 webQuality.install(browser,widgetMenu);webQuality.setResumed(foreground);
             }
@@ -474,6 +482,49 @@ public class PlayerActivity extends Activity {
             event.recycle();
         }
     }
+    /**
+     * Collaps: a script at document start catches the options the site builds its player with
+     * (stream, voice-over names, subtitles), see assets/site-hook.js. Until it answers the page stays
+     * hidden under «Открываю…»; without an answer in 8 s the site's own player is shown as before.
+     */
+    @SuppressLint({"AddJavascriptInterface","RequiresFeature"})
+    private void hookCollaps(int attempt,String url,String ua) {
+        if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        String script=SiteStream.hookScript(this);
+        Uri page=Uri.parse(url);
+        if (script.isEmpty() || page.getHost()==null) return;
+        String origin="https://"+page.getHost();
+        try {
+            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(browser,script,java.util.Collections.singleton(origin));
+        } catch (Exception e) { return; }
+        browser.addJavascriptInterface(new Object(){
+            @JavascriptInterface public void found(String json){
+                if (json==null || json.length()>256*1024) return;
+                Map<String,String> h=new HashMap<>();
+                h.put("User-Agent",ua); h.put("Referer",origin+"/"); h.put("Origin",origin);
+                new Thread(()->{
+                    SiteStream.Found video;
+                    try { video=SiteStream.collaps(json,h); } catch (Exception e) { video=null; }
+                    SiteStream.Found result=video;
+                    ui.post(()->{
+                        if (attempt!=generation || isFinishing() || isDestroyed() || !stream.isEmpty()) return;
+                        if (result==null) { showSitePage(attempt); return; }
+                        hookPending=false; fromSite=true; subtitles=result.subtitles;
+                        accept(attempt,result.url,result.mime,h);
+                    });
+                }).start();
+            }
+        },"SeansSite");
+        hookPending=true;
+        browser.setAlpha(0f);
+        ui.postDelayed(()->showSitePage(attempt),8000);
+    }
+    private void showSitePage(int attempt) {
+        if (attempt!=generation || browser==null || !hookPending) return;
+        hookPending=false;
+        browser.animate().alpha(1f).setDuration(200).start();
+        if (status!=null) status.setText("Плеер сайта · Collaps");
+    }
     private static String escape(JSONObject p,String key) {return TextUtils.htmlEncode(p.optString(key));}
     private static boolean advertising(Uri u) {
         String h=String.valueOf(u.getHost()).toLowerCase(Locale.ROOT), path=String.valueOf(u.getPath()).toLowerCase(Locale.ROOT);
@@ -565,6 +616,15 @@ public class PlayerActivity extends Activity {
         playerView.setPlayer(player);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if (!mime.isEmpty()) media.setMimeType(mime);
+        java.util.List<MediaItem.SubtitleConfiguration> captions=new ArrayList<>();
+        for (int i=0;i<subtitles.length();i++) {
+            JSONObject row=subtitles.optJSONObject(i);
+            if (row==null) continue;
+            captions.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(row.optString("url")))
+                    .setMimeType(MimeTypes.TEXT_VTT).setLabel(row.optString("name"))
+                    .setLanguage(row.optString("language").isEmpty()?null:row.optString("language")).build());
+        }
+        if (!captions.isEmpty()) media.setSubtitleConfigurations(captions);
         player.setMediaItem(media.build(),seek);
         holdForResume=askResume && seek>0;
         boolean gate=!local && quality.beforePlayback();
@@ -620,6 +680,8 @@ public class PlayerActivity extends Activity {
             @Override public void onPlayerError(PlaybackException e) {
                 ErrorJournal.add(PlayerActivity.this,"playback",e.getErrorCodeName());
                 if (isFinishing() || isDestroyed()) return;
+                // A stream taken from a site that does not play here: back to the site's own player.
+                if (!started && fromSite) { siteOnly=true; resolve(); return; }
                 if (!started && detail.optBoolean("reusedSource")) { otherSources(); return; }
                 JSONObject source = sources.optJSONObject(selected);
                 boolean torrent = source != null && "torrentLocal".equals(source.optString("type"));
@@ -632,6 +694,7 @@ public class PlayerActivity extends Activity {
                     JSONArray actions=new JSONArray();
                     if(picker || (!local && !torrent))
                         actions.put(new JSONObject().put("id","source").put("label",picker?"Файлы раздачи":"Другой источник").put("primary",picker || decoding));
+                    if(fromSite)actions.put(new JSONObject().put("id","site").put("label","Плеер сайта").put("primary",false));
                     actions.put(new JSONObject().put("id","retry").put("label","Повторить").put("primary",!picker && !decoding && (local || torrent)));
                     String text=decoding?"Устройство не смогло декодировать это видео. Выберите раздачу в H.264 (AVC) или другом качестве.":
                             local?"Файл недоступен или его формат не поддерживается.":
@@ -793,6 +856,7 @@ public class PlayerActivity extends Activity {
             setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();return;
         }
         if("retry".equals(name)){resolve();return;}
+        if("site".equals(name)){siteOnly=true;resolve();return;}
         if("download".equals(name)){download();return;}
         if("volume".equals(name)){
             try{getSystemService(android.media.AudioManager.class).setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Integer.parseInt(arg),0);}catch(Exception ignored){}
