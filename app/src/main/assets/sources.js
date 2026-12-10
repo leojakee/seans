@@ -306,7 +306,7 @@ function showSettings() {
 const componentSources=[
     ['Сеанс Видео','Интерфейс плеера: AnixApp, © Maks1mio, PolyForm Noncommercial 1.0.0','https://github.com/Anixapp-Community/anixapp'],
     ['Сеанс Видео','Воспроизведение: AndroidX Media3 (ExoPlayer), Apache 2.0','https://github.com/androidx/media'],
-    ['Сеанс Видео','Звук AC3, E-AC3, DTS, TrueHD: FFmpeg через Jellyfin media3-ffmpeg-decoder, LGPL 2.1','https://github.com/jellyfin/jellyfin-androidx-media'],
+    ['Сеанс Видео','Программные декодеры звука и видео (AC3, E-AC3, TrueHD, H.264, HEVC): FFmpeg через NextLib, GPL-3.0','https://github.com/anilbeesetti/nextlib'],
     ['Сеанс Видео','Иконки плеера: Lucide, ISC','https://lucide.dev'],
 ];
 function componentCredits(){

@@ -552,9 +552,9 @@ public class PlayerActivity extends Activity {
             android.widget.Toast.makeText(this,"Это видео нельзя сохранить: сайт отдаёт его не одним MP4-файлом.",android.widget.Toast.LENGTH_LONG).show();
         DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(headers.getOrDefault("User-Agent",Catalog.UA))
                 .setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(18000);
-        // Torrents often carry AC3, E-AC3 (DDP), DTS or TrueHD audio that phones cannot decode: FFmpeg takes over then.
-        // If a hardware video decoder fails to start (HEVC 10-bit, Dolby Vision on some TV boxes), the next one is tried.
-        DefaultRenderersFactory renderers=new DefaultRenderersFactory(this)
+        // Torrents often carry AC3, E-AC3 (DDP), DTS or TrueHD audio and HEVC video that devices cannot decode:
+        // FFmpeg (NextLib) takes over then. If a hardware decoder fails to start, the next one is tried.
+        DefaultRenderersFactory renderers=new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
         player=new ExoPlayer.Builder(this,renderers).setMediaSourceFactory(

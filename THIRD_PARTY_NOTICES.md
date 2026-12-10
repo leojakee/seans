@@ -18,3 +18,16 @@ Required Notice: Copyright Maks1mio (https://github.com/Maks1mio/anixapp)
 ## Иконки Lucide
 
 Иконки плеера: Lucide, https://lucide.dev, лицензия ISC (`app/src/main/assets/player/LICENSE-lucide.txt`).
+
+## FFmpeg через NextLib
+
+Программные декодеры звука и видео «Сеанс Видео»: NextLib, https://github.com/anilbeesetti/nextlib,
+лицензия GNU GPL 3.0, внутри сборка FFmpeg. Подключается как зависимость
+`io.github.anilbeesetti:nextlib-media3ext`.
+
+Внимание: GPL-3.0 запрещает дополнительные ограничения, а PolyForm Noncommercial (интерфейс AnixApp)
+их вводит. Владелец проекта знает об этом и выбрал NextLib осознанно (10.12.2026).
+
+## AndroidX Media3
+
+Воспроизведение: https://github.com/androidx/media, лицензия Apache 2.0.

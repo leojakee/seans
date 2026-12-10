@@ -6,7 +6,7 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 # Media3 and jsoup supply consumer rules with their dependencies.
-# DefaultRenderersFactory creates the FFmpeg audio renderer by reflection.
--keep class androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer { <init>(...); }
+# NextLib's FFmpeg decoders are reached from native code: keep their names and fields.
+-keep class io.github.anilbeesetti.nextlib.media3ext.ffdecoder.** { *; }
 # The error journal stores exception class names: keep them readable instead of "a".
 -keepnames class * extends java.lang.Throwable
