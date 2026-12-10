@@ -537,7 +537,9 @@ function otherSites(external,reason=''){
     beginDialog('other-sites',ctx?'Сайты с этой серией':movie || tmdb?'Выберите источник':item.title);
     const list=el('div','source-options'),status=el('p','note'),done=btn('Закрыть',closeDialog,'subtle');
     const players=el('div','source-options'), retryList=el('div','wrap source-retries');
-    const torrents=ibtn('torrent','Через торрент',()=>torrentDialog(item,releaseYear,hint),'secondary');
+    // A series takes its torrent as its source, so the page then lists the release's own episodes.
+    const torrents=ibtn('torrent','Через торрент',()=>item.kind==='Сериал'?seriesTorrentPicker(item,releaseYear,closeDialog):
+        torrentDialog(item,releaseYear,hint),'secondary');
     const extras=el('div','wrap source-extras');
     extras.append(torrents,ibtn('external',external?'Встроенный плеер':'В другом плеере',()=>otherSites(!external),'secondary'));
     if(ctx){
