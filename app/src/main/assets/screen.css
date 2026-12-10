@@ -892,3 +892,12 @@ body:not(.tv) #tabs .nav-tab:not([aria-current=page]) .tab-label{display:none}
 }
 /* Phone sheets: no strip above the heading where the list could show through. */
 body:not(.tv) .veil .modal{padding-top:0}
+/* Release schedule folded under its heading. */
+details.schedule>summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:var(--control);padding:4px 0;cursor:pointer;list-style:none}
+details.schedule>summary::-webkit-details-marker{display:none}
+details.schedule>summary h3{margin:0}
+details.schedule>summary .note{flex:1}
+details.schedule>summary:after{content:"";width:8px;height:8px;margin:0 6px 4px auto;border:solid var(--text-2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform var(--fast)}
+details.schedule[open]>summary:after{transform:rotate(-135deg);margin-bottom:-4px}
+details.schedule>summary:focus-visible,.tv details.schedule>summary:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
+details.schedule[open]>summary{margin-bottom:8px}
