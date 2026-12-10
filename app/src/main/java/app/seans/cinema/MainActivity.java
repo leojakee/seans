@@ -35,7 +35,6 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final String BASE = "https://appassets.androidplatform.net/";
-    private static final int TORRSERVE_INSTALL_PERMISSION = 46;
     private static final int MIN_WEBVIEW = 80;
     private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","cinema.js"));
     private static final Set<String> LOCAL_REQUESTS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -555,13 +554,12 @@ public class MainActivity extends Activity {
                     ErrorJournal.add(MainActivity.this,method,e.getClass().getSimpleName());
                     android.net.ConnectivityManager connectivity=getSystemService(android.net.ConnectivityManager.class);
                     code=connectivity!=null && connectivity.getActiveNetwork()==null?"offline":"unavailable";
-                    if(e instanceof LocalTorrServe.UnavailableException)code="torrserveUnavailable";
-                    else if(e instanceof LocalTorrServe.NoPeersException)code="torrentNoPeers";
+                    if(e instanceof LocalTorrServe.NoPeersException)code="torrentNoPeers";
                     if (e instanceof org.jsoup.HttpStatusException)
                         error = "Сайт ответил HTTP " + ((org.jsoup.HttpStatusException)e).getStatusCode() + ". Попробуйте другое зеркало.";
                     else if (e instanceof javax.net.ssl.SSLException)
                         error = "Android не смог подтвердить сертификат зеркала. Выберите другой HTTPS-адрес.";
-                    else if (e instanceof LocalTorrServe.UnavailableException || e instanceof LocalTorrServe.NoPeersException)
+                    else if (e instanceof LocalTorrServe.NoPeersException)
                         error = e.getMessage();
                     else if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketTimeoutException)
                         error = "Не удалось связаться с зеркалом. Проверьте сеть или выберите другой адрес.";
@@ -580,25 +578,8 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String jacRed(){return getPreferences(0).getString("jacRed",PlaybackSources.DEFAULT_JACRED);}
         @JavascriptInterface public void resetJacRed(){getPreferences(0).edit().remove("jacRed").apply();}
-        private Intent torrServeIntent(){
-            Intent intent=getPackageManager().getLaunchIntentForPackage("ru.yourok.torrserve");
-            return intent!=null?intent:getPackageManager().getLeanbackLaunchIntentForPackage("ru.yourok.torrserve");
-        }
-        @JavascriptInterface public boolean hasTorrServe(){return torrServeIntent()!=null;}
-        /** true: torrents play through an external TorrServe; false: through the built-in «Сеанс Торрент». */
-        @JavascriptInterface public boolean externalTorrServe(){return LocalTorrServe.external();}
-        @JavascriptInterface public void setExternalTorrServe(boolean external){LocalTorrServe.setExternal(external);}
         /** Video formats any decoder of this device takes: releases in other formats are marked in the list. */
         @JavascriptInterface public String videoSupport(){return VideoSupport.json(MainActivity.this);}
-        @JavascriptInterface public void openTorrServeApp(){runOnUiThread(()->{
-            Intent intent=torrServeIntent();if(intent!=null)try{startActivity(intent);}catch(ActivityNotFoundException ignored){}
-        });}
-        @JavascriptInterface public void torrServeProject(){runOnUiThread(()->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/YouROK/TorrServe/releases")));}
-            catch(ActivityNotFoundException ignored){new AlertDialog.Builder(MainActivity.this).setTitle("Как установить TorrServe")
-                .setMessage("Откройте github.com/YouROK/TorrServe/releases или скачайте приложение здесь.")
-                .setPositiveButton("Скачать", (d,w)->downloadTorrServe()).setNegativeButton("Назад",null).show();}
-        });}
         @JavascriptInterface public void openTorrent(String magnet) { launchTorrent(magnet, true); }
         @JavascriptInterface public void openDefaultTorrent(String magnet) { launchTorrent(magnet, false); }
         private void launchTorrent(String magnet, boolean chooser) {
@@ -611,46 +592,10 @@ public class MainActivity extends Activity {
                         return;
                     }
                 } catch (android.content.ActivityNotFoundException ignored) { }
-                new AlertDialog.Builder(MainActivity.this).setTitle("Нужен торрент-клиент")
-                        .setMessage("Установите TorrServe MatriX для просмотра раздач.")
-                        .setPositiveButton("Скачать TorrServe",(dialog,which)->downloadTorrServe())
-                        .setNegativeButton("Назад",null).show();
+                new AlertDialog.Builder(MainActivity.this).setTitle("Нет приложения для торрентов")
+                        .setMessage("Раздачи можно смотреть прямо в «Сеансе»: в Настройках выберите «Открытие торрентов» → «В «Сеансе»».")
+                        .setPositiveButton("Понятно",null).show();
             });
-        }
-    }
-    private File torrServeApk;
-    private void downloadTorrServe() {
-        AlertDialog progress=new AlertDialog.Builder(this).setTitle("TorrServe MatriX")
-                .setMessage("Скачиваю APK…").setCancelable(false).show();
-        network.execute(()->{
-            try {
-                File file=Updater.downloadTorrServe(this);
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed())return;
-                    progress.dismiss();
-                    torrServeApk=file;
-                    installTorrServe();
-                });
-            } catch (Exception e) {
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed())return;
-                    progress.dismiss();
-                    new AlertDialog.Builder(this).setTitle("Не удалось скачать TorrServe")
-                            .setMessage(e.getMessage())
-                            .setPositiveButton("Повторить",(dialog,which)->downloadTorrServe())
-                            .setNegativeButton("Назад",null).show();
-                });
-            }
-        });
-    }
-    private void installTorrServe() {
-        try {
-            if(getPackageManager().canRequestPackageInstalls())Updater.openInstaller(this,torrServeApk);
-            else startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:"+getPackageName())),TORRSERVE_INSTALL_PERMISSION);
-        } catch (ActivityNotFoundException e) {
-            new AlertDialog.Builder(this).setTitle("Не удалось открыть установщик")
-                    .setPositiveButton("Закрыть",null).show();
         }
     }
     private void localVideoError(String message) {
@@ -746,10 +691,6 @@ public class MainActivity extends Activity {
                 String displayName=title;
                 runOnUiThread(()->{if(!isFinishing() && !isDestroyed())openLocalVideo(uri,displayName);});
             });
-            return;
-        }
-        if(requestCode==TORRSERVE_INSTALL_PERMISSION){
-            if(torrServeApk!=null && getPackageManager().canRequestPackageInstalls())installTorrServe();
             return;
         }
         if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("torrentFiles",false))

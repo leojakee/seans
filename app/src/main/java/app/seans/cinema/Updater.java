@@ -23,8 +23,6 @@ final class Updater {
     private static final long MAX_APK_BYTES = 256 * 1024 * 1024L;
     private static final java.util.regex.Pattern VERSION = java.util.regex.Pattern.compile(
             "\\d{1,9}(?:\\.\\d{1,9}){1,2}(?:-beta(?:[.-]\\d{1,9})?)?");
-    private static final String TORRSERVE_APK = "https://github.com/YouROK/TorrServe/releases/download/"
-            + "MatriX.145.Client/TorrServe_MatriX.145.Client.apk";
 
     /** {current, latest, newer, url, notes, page} or {error}. */
     static JSONObject check(Activity activity, boolean beta) throws Exception {
@@ -121,10 +119,6 @@ final class Updater {
         }
         File file = downloadApk(activity, url, "seans-update.apk");
         activity.runOnUiThread(() -> openInstaller(activity, file));
-    }
-
-    static File downloadTorrServe(Activity activity) throws Exception {
-        return downloadApk(activity, TORRSERVE_APK, "torrserve-matrix.apk");
     }
 
     private static File downloadApk(Activity activity, String url, String filename) throws Exception {

@@ -146,7 +146,6 @@ function note(title,message,action,label='Повторить') {
     if(message)n.append(el('p','',message)); if(action)n.append(btn(label,action));return n;
 }
 const errorMessages={offline:'Нет подключения к интернету.',unavailable:'Сайт или сервер не отвечает.',empty:'Источник ничего не вернул.',
-    torrserveUnavailable:'TorrServe не запущен. Откройте его и повторите.',
     torrentNoPeers:'Раздача не отвечает: у неё нет активных участников. Выберите другую раздачу.'};
 function errorPhrase(error){
     return errorMessages[!navigator.onLine?'offline':error?.code] || errorMessages.unavailable;

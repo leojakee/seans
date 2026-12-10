@@ -635,7 +635,7 @@ public class PlayerActivity extends Activity {
                     actions.put(new JSONObject().put("id","retry").put("label","Повторить").put("primary",!picker && !decoding && (local || torrent)));
                     String text=decoding?"Устройство не смогло декодировать это видео. Выберите раздачу в H.264 (AVC) или другом качестве.":
                             local?"Файл недоступен или его формат не поддерживается.":
-                            torrent?(LocalTorrServe.external()?"TorrServe не смог открыть файл.":"Раздача не отдала файл: участников мало или они пропали. Попробуйте ещё раз или выберите другую раздачу."):"Видеосервер не отдал поток.";
+                            torrent?"Раздача не отдала файл: участников мало или они пропали. Попробуйте ещё раз или выберите другую раздачу.":"Видеосервер не отдал поток.";
                     overlayEvent("error",new JSONObject().put("title","Не удалось воспроизвести видео").put("text",text).put("actions",actions));
                 }catch(org.json.JSONException ignored){}
             }

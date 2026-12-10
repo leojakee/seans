@@ -233,15 +233,12 @@ try {
   await shot('profiles', "dialog==='profiles'");
   await run("closeDialog();openSection('settings')");
   await shot('settings', "root.querySelectorAll('.settings-row').length>6");
-  await run("torrentEngineDialog()");
-  await shot('torrent-engine', "dialog==='torrent-engine' && modal.querySelector('[aria-pressed=true]')?.textContent.includes('Сеанс Торрент')");
   // The built-in engine must load its native library and start on the device: an unknown release then ends
-  // with «no peers», not with an engine or TorrServe error.
+  // with «no peers», not with an engine error.
   const engine = await run(`tourRealRequest('torrentFiles',{magnet:'magnet:?xt=urn:btih:'+'0123456789abcdef'.repeat(3).slice(0,40),waitMs:5000})
     .then(()=>'files',e=>e.code+': '+e.message)`);
   console.log('built-in torrent engine:', engine);
   assert.match(engine, /^torrentNoPeers/, 'The built-in torrent engine must start on the device.');
-  await run("closeDialog()");
   await run("tilesDialog()");
   await shot('tiles', "dialog==='tiles'");
   await run("closeDialog();downloadCleanupSettings()");
