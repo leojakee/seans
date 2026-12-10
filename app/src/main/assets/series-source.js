@@ -235,7 +235,7 @@ function setPrimary(button,label,fn){
     button.onclick=fn;
 }
 
-// Episodes inside the chosen torrent release, read through the local TorrServe.
+// Episodes inside the chosen torrent release, read through the built-in torrent engine.
 const torrentListings=new Map();
 function torrentListing(release){
     const key=release.magnet || JSON.stringify(release.episodes.map(row=>row.magnet));
@@ -251,7 +251,7 @@ const torrentSeasonChoice=new Map();
 function appendTorrentParts(item,source,body,primary){
     const release=source.release;
     const section=el('section','section torrent-parts');
-    const status=el('p','note','Получаю серии из раздачи через TorrServe…');status.setAttribute('role','status');
+    const status=el('p','note','Получаю серии из раздачи…');status.setAttribute('role','status');
     section.append(status);body.append(section);
     const slow=setTimeout(()=>{if(status.isConnected)status.textContent=slowTorrentPhrase;},8000);
     const year=item.year || detail?.year || '';
@@ -260,9 +260,9 @@ function appendTorrentParts(item,source,body,primary){
         if(!section.isConnected)return;
         section.replaceChildren();
         const retry=btn('Повторить',()=>{section.remove();appendTorrentParts(item,source,body,primary);},'secondary');
-        if(e.code==='torrserveUnavailable' && !e.guideTried){
-            // Without TorrServe the card still lists the season's episodes from the episode guide;
-            // TorrServe is only needed once an episode is played, and that step explains how to start it.
+        if(e.code!=='torrentNoPeers' && !e.guideTried){
+            // When the release's file list cannot be read right now (no network, engine error), the card still
+            // lists the season's episodes from the episode guide; playing one tries the release again.
             episodeGuide(item,year).catch(()=>({})).then(guide=>{
                 if(!section.isConnected)return;
                 const known=Object.keys(guide).map(Number).filter(n=>n>0 && guide[n].aired>0).sort((a,b)=>a-b);
@@ -291,15 +291,7 @@ function appendTorrentParts(item,source,body,primary){
             });
             return;
         }
-        if(e.code==='torrserveUnavailable'){
-            section.append(el('h3','','TorrServe не запущен'),
-                el('p','note','Серии раздачи видны, когда на устройстве запущен TorrServe. Откройте его, нажмите «Запустить» и затем «Повторить».'));
-            const row=el('div','wrap');
-            if(Cinema.hasTorrServe())row.append(btn('Открыть TorrServe',()=>Cinema.openTorrServeApp(),'secondary'));
-            else row.append(btn('Как установить',()=>Cinema.torrServeProject(),'secondary'));
-            row.append(retry,btn('Другой источник',seriesSourceDialog,'subtle'));
-            section.append(row);
-        }else if(e.code==='torrentNoPeers'){
+        if(e.code==='torrentNoPeers'){
             section.append(el('p','note',errorPhrase(e)),retry,btn('Выбрать другую раздачу',()=>seriesTorrentPicker(item,year,closeDialog),'secondary'));
         }else{
             section.append(el('p','note',errorPhrase(e)),retry);

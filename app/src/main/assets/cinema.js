@@ -152,7 +152,6 @@ function note(title,message,action,label='Повторить') {
     if(message)n.append(el('p','',message)); if(action)n.append(btn(label,action));return n;
 }
 const errorMessages={offline:'Нет подключения к интернету.',unavailable:'Сайт или сервер не отвечает.',empty:'Источник ничего не вернул.',
-    torrserveUnavailable:'TorrServe не запущен. Откройте его и повторите.',
     torrentNoPeers:'Раздача не отвечает: у неё нет активных участников. Выберите другую раздачу.'};
 function errorPhrase(error){
     return errorMessages[!navigator.onLine?'offline':error?.code] || errorMessages.unavailable;
@@ -1460,7 +1459,7 @@ function watchWay(online=()=>otherSites(),external=false,again=false){
     // A series asks for the voice-over and quality and picks the release itself; a film lists the releases.
     // «Продолжить» on the card reuses the remembered release; here a series always chooses anew.
     row('torrent','Через торрент',seriesLike?(choice.voice?'Прошлый выбор: '+torrentChoiceLabel(choice):'Озвучка и качество, раздача подберётся сама'):
-        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
+        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров прямо в «Сеансе»',
         ()=>seriesLike?torrentEpisode(item,year,hint,true):torrentDialog(item,year,hint));
     focus(modal.querySelector('.option'));
 }
