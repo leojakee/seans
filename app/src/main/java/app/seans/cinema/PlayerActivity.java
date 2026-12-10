@@ -83,6 +83,11 @@ public class PlayerActivity extends Activity {
     private boolean siteOnly, fromSite;
     private volatile boolean hookPending;
     private JSONArray subtitles=new JSONArray();
+    // «Следующая серия» over a site's own player: the page's <video> is read once a second.
+    private View siteNext;
+    private TextView siteNextLeft;
+    private boolean siteNextDismissed;
+    private static final int NEXT_LEAD_SECONDS=30;
     private final Runnable hideWebTools = () -> {
         if (browser!=null && tools!=null && !webFailed) {
             if (tools.hasFocus()) browser.requestFocus();
@@ -238,6 +243,7 @@ public class PlayerActivity extends Activity {
         releasePlayer(); destroyBrowser(); screen.removeAllViews();
         stream=""; chooserOpened=false; completed=false; started=false; webPlaybackActivated=false; vibixStarted=false; webFailed=false;
         fromSite=false; hookPending=false; subtitles=new JSONArray();
+        hideSiteNext(); siteNextDismissed=false; ui.removeCallbacks(siteClock);
         final int attempt=++generation;
         JSONObject source=sources.optJSONObject(selected);
         if (source==null) { finish(); return; }
@@ -342,6 +348,9 @@ public class PlayerActivity extends Activity {
         }
         showWebTools();
         if (handover && collaps) hookCollaps(attempt,url,ua);
+        // A site's player is watched sideways on a phone, like «Сеанс Видео».
+        if (website && !tv) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        if (website && hasNextEpisode()) ui.postDelayed(siteClock,1000);
         if (website) {
             status.setText(hookPending ? "Открываю в «Сеанс Видео»…" : "Плеер сайта · "+source.optString("label"));
             if(detail.optBoolean("seriesChoice"))History.opened(this,item,detail.optString("page"),detail.optString("title"));
@@ -393,6 +402,19 @@ public class PlayerActivity extends Activity {
     @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key=event.getKeyCode();
+        if(siteNext!=null){
+            // The «Следующая серия» window owns the remote: arrows move between its two buttons, Back means «Нет».
+            if(key==KeyEvent.KEYCODE_BACK){
+                if(event.getAction()==KeyEvent.ACTION_UP)dismissSiteNext();
+                return true;
+            }
+            View focused=getCurrentFocus();
+            if(focused==null || !isInside(focused,siteNext)){
+                if(event.getAction()==KeyEvent.ACTION_DOWN)siteNext.findViewWithTag("go").requestFocus();
+                return true;
+            }
+            return super.dispatchKeyEvent(event);
+        }
         if(webQuality!=null && webQuality.blocking() && key!=KeyEvent.KEYCODE_BACK)return true;
         if(cursor!=null && handleCursor(event))return true;
         if(overlay!=null && overlayReady && player!=null && event.getAction()==KeyEvent.ACTION_DOWN){
@@ -524,6 +546,93 @@ public class PlayerActivity extends Activity {
         hookPending=false;
         browser.animate().alpha(1f).setDuration(200).start();
         if (status!=null) status.setText("Плеер сайта · Collaps");
+    }
+    private boolean hasNextEpisode() {
+        return detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext");
+    }
+    private static boolean isInside(View view,View parent) {
+        for(android.view.ViewParent p=view.getParent();p!=null;p=p.getParent())if(p==parent)return true;
+        return view==parent;
+    }
+    private static final String SITE_VIDEO="(()=>{const find=d=>{const v=[...d.querySelectorAll('video')].find(x=>x.duration>0&&isFinite(x.duration));"+
+            "if(v)return v;for(const f of d.querySelectorAll('iframe')){try{const r=f.contentDocument&&find(f.contentDocument);if(r)return r;}catch(e){}}return null;};"+
+            "const v=find(document);return v?[v.currentTime,v.duration,v.ended?1:0].join(','):'';})()";
+    /**
+     * The site's player shows its own «next episode» button for a few seconds, which the remote cannot reach.
+     * This clock reads the page's video instead: in the last {@link #NEXT_LEAD_SECONDS} seconds of the episode
+     * a full-screen window counts down to its end, focus on «Смотреть». Cross-origin players (Vibix) cannot be read.
+     */
+    private final Runnable siteClock=new Runnable(){public void run(){
+        if(browser==null || isFinishing())return;
+        final int attempt=generation;
+        browser.evaluateJavascript(SITE_VIDEO,value->{
+            if(attempt!=generation || browser==null || isFinishing())return;
+            String row=value==null?"":value.replace("\"","");
+            String[] parts=row.split(",");
+            if(parts.length==3)try{
+                double position=Double.parseDouble(parts[0]), duration=Double.parseDouble(parts[1]);
+                boolean ended="1".equals(parts[2]);
+                if(duration>120){
+                    int left=(int)Math.max(0,Math.ceil(duration-position));
+                    if(left>NEXT_LEAD_SECONDS+5){siteNextDismissed=false;hideSiteNext();}
+                    else if(!siteNextDismissed){
+                        if(ended || left<=0){if(siteNext!=null){goNextEpisode();return;}}
+                        else if(left<=NEXT_LEAD_SECONDS)showSiteNext(left);
+                    }
+                }
+            }catch(NumberFormatException ignored){}
+            ui.postDelayed(siteClock,1000);
+        });
+    }};
+    private void showSiteNext(int left) {
+        if(siteNext!=null){siteNextLeft.setText("Начнётся через "+left+" с");return;}
+        FrameLayout shade=new FrameLayout(this);
+        shade.setBackgroundColor(0x9e08090a);
+        shade.setClickable(true);
+        LinearLayout card=new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setBackground(design.surface(PlayerDesign.SURFACE,dp(20)));
+        int pad=dp(tv?32:24);
+        card.setPadding(pad,pad,pad,dp(tv?28:20));
+        TextView kicker=new TextView(this);
+        kicker.setText("СЛЕДУЮЩАЯ СЕРИЯ");kicker.setTextColor(PlayerDesign.ACCENT);kicker.setTextSize(tv?16:13);
+        kicker.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);kicker.setLetterSpacing(0.04f);
+        card.addView(kicker);
+        siteNextLeft=new TextView(this);
+        siteNextLeft.setTextColor(PlayerDesign.TEXT);siteNextLeft.setTextSize(tv?28:20);
+        siteNextLeft.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        siteNextLeft.setFontFeatureSettings("tnum");
+        siteNextLeft.setPadding(0,dp(8),0,dp(16));
+        siteNextLeft.setText("Начнётся через "+left+" с");
+        card.addView(siteNextLeft);
+        LinearLayout buttons=new LinearLayout(this);
+        View go=design.textButton("Смотреть",true), no=design.textButton("Нет",false);
+        go.setTag("go");
+        go.setOnClickListener(v->goNextEpisode());
+        no.setOnClickListener(v->dismissSiteNext());
+        LinearLayout.LayoutParams half=new LinearLayout.LayoutParams(0,-2,1);
+        buttons.addView(go,half);
+        LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,-2,1);
+        second.setMarginStart(dp(10));
+        buttons.addView(no,second);
+        card.addView(buttons,new LinearLayout.LayoutParams(-1,-2));
+        shade.addView(card,new FrameLayout.LayoutParams(Math.min(getResources().getDisplayMetrics().widthPixels-dp(48),dp(tv?540:420)),-2,Gravity.CENTER));
+        screen.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        siteNext=shade;
+        shade.setAlpha(0f);shade.animate().alpha(1f).setDuration(200).start();
+        go.requestFocus();
+    }
+    private void hideSiteNext() {
+        if(siteNext==null)return;
+        View v=siteNext;siteNext=null;siteNextLeft=null;
+        screen.removeView(v);
+        if(browser!=null)browser.requestFocus();
+    }
+    private void dismissSiteNext() { siteNextDismissed=true; hideSiteNext(); }
+    private void goNextEpisode() {
+        hideSiteNext();
+        setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();
     }
     private static String escape(JSONObject p,String key) {return TextUtils.htmlEncode(p.optString(key));}
     private static boolean advertising(Uri u) {
@@ -853,7 +962,7 @@ public class PlayerActivity extends Activity {
         if("back".equals(name)){finish();return;}
         if("source".equals(name)){chooseSource();return;}
         if("next".equals(name)){
-            setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();return;
+            goNextEpisode();return;
         }
         if("retry".equals(name)){resolve();return;}
         if("site".equals(name)){siteOnly=true;resolve();return;}

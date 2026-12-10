@@ -231,6 +231,21 @@ final class PlayerDesign {
         }
     }
 
+    /** A plain text button in the player's colours: accent for the main choice, grey for the rest. */
+    android.widget.Button textButton(String label, boolean primary) {
+        android.widget.Button button=new android.widget.Button(context);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(tv ? 20 : 16);
+        button.setTextColor(colors(primary));
+        button.setBackground(background(primary,dp(14)));
+        button.setMinHeight(dp(tv ? 56 : 48));
+        button.setPadding(dp(20),0,dp(20),0);
+        button.setFocusable(true);
+        button.setStateListAnimator(null);
+        return button;
+    }
+
     private ColorStateList colors(boolean primary) {
         return new ColorStateList(new int[][]{DISABLED, FOCUSED, DEFAULT},
                 new int[]{MUTED, primary ? ON_ACCENT : BACKGROUND, primary ? ON_ACCENT : TEXT});
