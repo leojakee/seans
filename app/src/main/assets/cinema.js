@@ -121,7 +121,7 @@ function settingsButton(){return ibtn('settings','',()=>openSection('settings'),
 function img(url,lazy=false) {
     const im=el('img');im.alt='';im.decoding='async';if(lazy)im.loading='lazy';
     if(url && url.startsWith('https://')) im.src=url; else im.hidden=true;
-    im.onerror=()=>im.hidden=true; return im;
+    im.onerror=()=>im.hidden=true; imageArrives(im); return im;
 }
 // Normalize TMDB URLs already stored in catalogue or profile data.
 function tmdbImage(url,size){
@@ -183,14 +183,16 @@ const categorySections={'Все':'home','Каталог':'catalog','Фильмы
 function currentSection(){return tab==='home'?categorySections[category]:tab;}
 // Entrance motion: for a moment after a screen opens, whatever lands in it rises into place.
 // Later redraws (a favourite toggled, a download ticking) stay still.
-let enterTimer=0;
+let enterTimer=0, enterBack=false;
 function animateEnter(){
-    root.classList.remove('enter');
+    const backward=enterBack;
+    root.classList.remove('enter','back');
     clearTimeout(enterTimer);
     if(mode==='tv')return;
     requestAnimationFrame(()=>{
-        root.classList.add('enter');
-        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),200);
+        root.classList.add('enter');root.classList.toggle('back',backward);
+        // Long enough for the staggered blocks of the page to settle.
+        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter','back'),900);
     });
 }
 function setTab(value,animate=true) {
@@ -1956,6 +1958,7 @@ veil.addEventListener('click',event=>{
 });
 function closeDialog(){
     if(!dialog || dialog==='first')return;
+    dialogLeaves(veil);
     dialog='';saveNext=false;delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
     for(const n of [$('chrome'),root]){
         n.removeAttribute('inert');
@@ -2064,6 +2067,8 @@ function back() {
     if(dialog==='download-cleanup-custom'){downloadCleanupSettings();return true;}
     if(dialog==='tiles' && tab==='settings'){settings();return true;}
     if(dialog){closeDialog();return true;}
+    // Going back only fades the previous screen in: it is already familiar.
+    enterBack=true;queueMicrotask(()=>{enterBack=false;});
     if(tab==='settings'){
         const previous=settingsReturn || {tab:'home',category:'Все'};
         settingsReturn=null;category=previous.category;navigate(previous.tab);
