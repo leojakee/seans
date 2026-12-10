@@ -308,19 +308,11 @@ function remoteInput(input){
         if(e.key==='Enter' && input.readOnly){e.preventDefault();e.stopImmediatePropagation();activate();}
     });
 }
+const searchKinds=[['','Все'],['Фильм','Фильмы'],['Сериал','Сериалы']];
+let voiceSearchAvailable=false;
+
 function showSearch() {
     root.replaceChildren(pageHeader('Поиск'));
-    const lastYear=new Date().getFullYear()+1;
-    const years=[['','Любой'],...Array.from({length:lastYear-1879},(_,i)=>[String(lastYear-i),String(lastYear-i)])];
-    const genres='Боевик Детектив Драма Комедия Мелодрама Триллер Ужасы Фантастика Фэнтези Приключения Криминал Документальный Семейный Мультфильм История Биография Военный Спорт'.split(' ');
-    const fields=[
-        {key:'kind',label:'Тип',choices:[['','Все'],['Фильм','Фильмы'],['Сериал','Сериалы']]},
-        {key:'from',label:'Год от',choices:years},{key:'to',label:'Год до',choices:years},
-        {key:'genre',label:'Жанр',choices:[['','Любой'],...genres.map(g=>[g.toLowerCase(),g])]},
-        {key:'rating',label:'Рейтинг от',choices:[['','Любой'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9']]},
-        {key:'order',label:'Порядок',choices:[['match','По совпадению'],['score','По рейтингу'],['new','Сначала новые'],['old','Сначала старые']]},
-        {key:'site',label:'Где искать',choices:[['','Все сайты'],...searchSites().map(url=>[url,sourceName(url)])]}
-    ];
     const queryInput=el('input','address');queryInput.type='search';queryInput.id='title-query';
     queryInput.placeholder='Название или ссылка';queryInput.setAttribute('aria-label','Название или ссылка');
     queryInput.value=searchDraft;queryInput.autocomplete='off';queryInput.enterKeyHint='search';
@@ -343,7 +335,8 @@ function showSearch() {
     const form=el('form','search-form');
     const submit=ibtn('search','Найти',null,'primary');submit.type='submit';
     form.append(queryInput);
-    if(Cinema.canVoiceSearch())form.append(ibtn('mic','',()=>Cinema.voiceSearch(),'voice-button','Голосовой поиск'));
+    const voice=ibtn('mic','',()=>Cinema.voiceSearch(),'voice-button','Голосовой поиск');
+    voice.hidden=!voiceSearchAvailable;form.append(voice);
     form.append(submit);
     form.onsubmit=event=>{event.preventDefault();startSearch(queryInput.value);updateSuggestions();};
     const panel=el('div','search-filters');panel.id='search-filters';
@@ -359,6 +352,17 @@ function showSearch() {
     function buildFilterPanel(){
         // Phone: the panel is a bottom sheet with its own title and a «Сбросить / Готово» pair at the bottom.
         if(mode!=='tv')panel.append(el('h2','filters-title','Фильтры'));
+        const lastYear=new Date().getFullYear()+1;
+        const years=[['','Любой'],...Array.from({length:lastYear-1879},(_,i)=>[String(lastYear-i),String(lastYear-i)])];
+        const genres='Боевик Детектив Драма Комедия Мелодрама Триллер Ужасы Фантастика Фэнтези Приключения Криминал Документальный Семейный Мультфильм История Биография Военный Спорт'.split(' ');
+        const fields=[
+            {key:'kind',label:'Тип',choices:searchKinds},
+            {key:'from',label:'Год от',choices:years},{key:'to',label:'Год до',choices:years},
+            {key:'genre',label:'Жанр',choices:[['','Любой'],...genres.map(g=>[g.toLowerCase(),g])]},
+            {key:'rating',label:'Рейтинг от',choices:[['','Любой'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9']]},
+            {key:'order',label:'Порядок',choices:[['match','По совпадению'],['score','По рейтингу'],['new','Сначала новые'],['old','Сначала старые']]},
+            {key:'site',label:'Где искать',choices:[['','Все сайты'],...searchSites().map(url=>[url,sourceName(url)])]}
+        ];
         for(const {key,label,choices} of fields){
             const field=el('label','filter-field');
             const control=el(choices?'select':'input');control.dataset.filter=key;
@@ -394,7 +398,7 @@ function showSearch() {
     if(mode!=='tv'){
         const quick=el('div','chips search-quick');
         quick.setAttribute('aria-label','Тип результатов');
-        for(const [value,label] of fields[0].choices){
+        for(const [value,label] of searchKinds){
             const chip=btn(label,()=>{
                 searchFilters.kind=value;
                 showSearch();

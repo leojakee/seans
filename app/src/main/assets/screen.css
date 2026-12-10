@@ -512,8 +512,6 @@ body.tv.tiles-l .grid .card small{font-size:17px}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 @keyframes pop{from{transform:scale(.93)}to{transform:scale(1)}}
-body:not(.tv) main.enter>.page-head,body:not(.tv) main.enter .home-feature-copy,
-body:not(.tv) main.enter .title-info h1{animation:rise .2s var(--ease) both}
 body:not(.tv) .veil:not([hidden]){animation:fade-in .2s ease-out both}
 body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
 .tv .veil:not([hidden]) #modal{animation:none}
@@ -735,8 +733,6 @@ body .veil .modal-heading,.tv .veil[data-kind] .modal-heading{padding:var(--moda
 .release-tags .release-tag.coverage.complete{background:var(--accent-soft);color:var(--accent-text)}
 :is(.release-row,.option):focus-visible .release-tag.coverage.complete,.tv :is(.release-row,.option):focus .release-tag.coverage.complete{background:var(--accent);color:var(--on-accent)}
 .tv .option:focus>.release-tags,.option:focus-visible>.release-tags{color:#333}
-.source-line{justify-self:start;max-width:100%}
-.source-line>span:not(.icon){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .series-source-hint{color:var(--text-2)}
 .component-credits{margin-top:28px}.component-credits summary{cursor:pointer;font-weight:600;padding:10px 0}.component-list{margin:0;padding:0 0 0 18px;display:grid;gap:10px;color:var(--text-2)}.component-list b{color:var(--text)}.component-list button{margin-left:6px}
 
@@ -901,3 +897,86 @@ details.schedule>summary:after{content:"";width:8px;height:8px;margin:0 6px 4px 
 details.schedule[open]>summary:after{transform:rotate(-135deg);margin-bottom:-4px}
 details.schedule>summary:focus-visible,.tv details.schedule>summary:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
 details.schedule[open]>summary{margin-bottom:8px}
+
+/* ---------- 2.2-beta.33: motion ---------- */
+/* Only transform and opacity move, so nothing around an animation shifts. Phones get the full set;
+   the TV keeps short fades, weak TV boxes cannot afford more. Details are in motion.js. */
+:root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-in:cubic-bezier(.5,0,.75,0)}
+@keyframes appear{from{opacity:0}}
+@keyframes rise-in{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:none}}
+@keyframes poster-in{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:none}}
+@keyframes sheet-up{from{transform:translate3d(0,100%,0)}to{transform:none}}
+@keyframes vanish{to{opacity:0}}
+@keyframes sheet-down{to{transform:translate3d(0,100%,0)}}
+@keyframes panel-out{to{opacity:0;transform:translate3d(0,12px,0)}}
+@keyframes ripple{from{transform:scale(0);opacity:.6}to{transform:scale(1);opacity:1}}
+@keyframes shimmer{to{transform:translate3d(100%,0,0)}}
+
+/* A screen opens: its blocks rise one after another. Going back just fades the screen in. */
+body:not(.tv) main.enter:not(.back)>:not(.title-bg):not(.back){animation:rise-in .42s var(--ease-out) both}
+body:not(.tv) main.enter:not(.back)>:nth-child(2){animation-delay:.03s}
+body:not(.tv) main.enter:not(.back)>:nth-child(3){animation-delay:.07s}
+body:not(.tv) main.enter:not(.back)>:nth-child(4){animation-delay:.11s}
+body:not(.tv) main.enter:not(.back)>:nth-child(5){animation-delay:.15s}
+body:not(.tv) main.enter:not(.back)>:nth-child(n+6){animation-delay:.19s}
+body:not(.tv) main.enter.back>:not(.back){animation:appear .24s ease-out both}
+body:not(.tv) main.enter>.title-bg{animation:appear .6s ease-out both}
+/* Posters in the first rows arrive in a short wave. */
+body:not(.tv) main.enter:not(.back) .grid .card{animation:rise-in .46s var(--ease-out) both;animation-delay:.32s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(1){animation-delay:.08s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(2){animation-delay:.11s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(3){animation-delay:.14s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(4){animation-delay:.17s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(5){animation-delay:.2s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(6){animation-delay:.23s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(7){animation-delay:.26s}
+body:not(.tv) main.enter:not(.back) .grid .card:nth-child(8){animation-delay:.29s}
+/* Title page: the poster comes up first, then the name, facts and actions under it. */
+body:not(.tv) main.enter.detail-page>.title-head{animation:none}
+body:not(.tv) main.enter.detail-page .title-poster{animation:poster-in .5s var(--ease-out) both}
+body:not(.tv) main.enter.detail-page .title-info>*{animation:rise-in .42s var(--ease-out) both;animation-delay:.12s}
+body:not(.tv) main.enter.detail-page .title-info>:nth-child(2){animation-delay:.16s}
+body:not(.tv) main.enter.detail-page .title-info>:nth-child(3){animation-delay:.2s}
+body:not(.tv) main.enter.detail-page .title-info>:nth-child(n+4){animation-delay:.24s}
+
+/* Pictures fade in as they load; the blurred backdrop keeps its own dimmed opacity. */
+img.arriving{opacity:0!important}
+img.arrived{animation:appear .4s ease-out}
+.tv img.arrived{animation-duration:.18s}
+
+/* Loading placeholders breathe with a soft sweep instead of standing still. */
+body:not(.tv) :is(.sk-art,.sk-line,.sk-title){position:relative;overflow:hidden}
+body:not(.tv) :is(.sk-art,.sk-line,.sk-title):after{content:"";position:absolute;inset:0;transform:translate3d(-100%,0,0);
+    background:linear-gradient(90deg,#ffffff00,#ffffff12,#ffffff00);animation:shimmer 1.3s ease-in-out infinite}
+
+/* Press: a wash spreads from the finger on its own layer; the button keeps its size. */
+.press-layer{position:fixed;z-index:40;pointer-events:none;overflow:hidden;contain:strict}
+.press-layer>span{position:absolute;border-radius:50%;background:#ffffff24;animation:ripple .45s var(--ease-out) both}
+.press-layer.dark>span{background:#00000024}
+.press-layer.release{animation:vanish .26s ease-out both}
+
+/* Sheets slide all the way up from the edge and back down when closed; panels on tablets fade. */
+body:not(.tv) .veil:not([hidden]) #modal{animation:sheet-up .34s var(--ease-out) both}
+@media(min-width:761px){body:not(.tv) .veil:not([hidden]) #modal{animation:rise-in .26s var(--ease-out) both}}
+body:not(.tv) .search-filters:not([hidden]){animation:sheet-up .34s var(--ease-out) both}
+body:not(.tv) .veil.veil-ghost:not([hidden]){pointer-events:none;animation:vanish .24s ease-in both}
+body:not(.tv) .veil-ghost>.modal{animation:sheet-down .24s var(--ease-in) both}
+@media(min-width:761px){body:not(.tv) .veil-ghost>.modal{animation:panel-out .2s var(--ease-in) both}}
+
+/* Phone menu: entries follow the sheet in. The capsule label fades in on the section it names. */
+body:not(.tv) #sidemenu.open .nav-entry{animation:rise-in .32s var(--ease-out) both;animation-delay:.04s}
+body:not(.tv) #sidemenu.open .nav-entry:nth-of-type(n+3){animation-delay:.07s}
+body:not(.tv) #sidemenu.open .nav-entry:nth-of-type(n+5){animation-delay:.1s}
+body:not(.tv) #sidemenu.open .nav-entry:nth-of-type(n+7){animation-delay:.13s}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-label{animation:appear .28s ease-out}
+
+/* Opened details (release list, schedule) unfold their content. */
+body:not(.tv) details[open]>:not(summary){animation:rise-in .3s var(--ease-out) both}
+
+@media(prefers-reduced-motion:reduce){
+    .press-layer{display:none}
+    img.arriving{opacity:1!important}
+}
+
+/* Series card: the grey «Выбрать новый источник» under the orange play button, the same size. */
+body:not(.tv) .detail-page .series-actions .secondary{flex:none;background:var(--surface-2);color:var(--text);min-height:var(--control);padding:0 18px}

@@ -29,12 +29,18 @@ async function loadInitialProfile(){
     const profile=activeProfile();
     try{
         const data=await request('startupProfile',{profile,favorites});
+        voiceSearchAvailable=!!data.voiceSearch;
+        const voice=root.querySelector('.voice-button');
+        if(voice)voice.hidden=!voiceSearchAvailable;
         if(typeof data.catalogEnabled==='boolean')catalogEnabled=data.catalogEnabled;
         if(profile!==activeProfile())return;
         viewings=data.history;
         if(tab==='library' && !currentItem && !root.contains(document.activeElement))showLibrary();
         else if(tab==='continue' && !currentItem && !root.contains(document.activeElement))showContinue();
-    }catch(_){}
+    }catch(_){
+        // Without the startup answer, ask the bridge directly so the mic button still appears.
+        try{voiceSearchAvailable=Cinema.canVoiceSearch();const voice=root.querySelector('.voice-button');if(voice)voice.hidden=!voiceSearchAvailable;}catch(_){}
+    }
 }
 function readJson(raw,fallback) { try {return JSON.parse(raw || fallback);} catch (_) {return JSON.parse(fallback);} }
 function request(method,args) {
@@ -115,7 +121,7 @@ function settingsButton(){return ibtn('settings','',()=>openSection('settings'),
 function img(url,lazy=false) {
     const im=el('img');im.alt='';im.decoding='async';if(lazy)im.loading='lazy';
     if(url && url.startsWith('https://')) im.src=url; else im.hidden=true;
-    im.onerror=()=>im.hidden=true; return im;
+    im.onerror=()=>im.hidden=true; imageArrives(im); return im;
 }
 // Normalize TMDB URLs already stored in catalogue or profile data.
 function tmdbImage(url,size){
@@ -177,14 +183,16 @@ const categorySections={'Все':'home','Каталог':'catalog','Фильмы
 function currentSection(){return tab==='home'?categorySections[category]:tab;}
 // Entrance motion: for a moment after a screen opens, whatever lands in it rises into place.
 // Later redraws (a favourite toggled, a download ticking) stay still.
-let enterTimer=0;
+let enterTimer=0, enterBack=false;
 function animateEnter(){
-    root.classList.remove('enter');
+    const backward=enterBack;
+    root.classList.remove('enter','back');
     clearTimeout(enterTimer);
     if(mode==='tv')return;
     requestAnimationFrame(()=>{
-        root.classList.add('enter');
-        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter'),200);
+        root.classList.add('enter');root.classList.toggle('back',backward);
+        // Long enough for the staggered blocks of the page to settle.
+        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter','back'),900);
     });
 }
 function setTab(value,animate=true) {
@@ -898,7 +906,8 @@ function downloadLabel(job){
     const state=job.phase==='waiting' && job.unmetered?'Ждёт Wi-Fi':downloadStates[job.phase] || job.phase;
     return state+pct+size;
 }
-// Set by «Смотреть и скачать»; the next player launch asks to save the video offline.
+// Set by «Скачать через плеер»; the next player launch asks to save the video offline. Closing the dialog
+// without starting playback drops it, so a cancelled download never turns a later viewing into one.
 let saveNext=false;
 function consumeSave(){const value=saveNext;saveNext=false;return value;}
 function playDownload(id,status){
@@ -1472,6 +1481,21 @@ function continueWay(ctx){
     if(torrent && hint.episode)return viaTorrent();
     return null;
 }
+// A series card has exactly two actions: the orange play or continue button and, under it, «Выбрать новый источник».
+// onlyPlay: no source yet, so «Смотреть» itself is the choice.
+function seriesActions(actions,onlyPlay){
+    const main=actions.querySelector('.primary') || actions.querySelector('button');
+    if(!main)return main;
+    const stack=el('div','play-actions stacked series-actions');
+    stack.append(main);
+    if(!onlyPlay){
+        const change=btn('Выбрать новый источник',()=>seriesSourceDialog(),'secondary');
+        change.dataset.newSource='';
+        stack.append(change);
+    }
+    actions.replaceChildren(stack);
+    return main;
+}
 function promotePlayAction(actions,button,rank){
     const current=actions.querySelector('.primary');
     if(current && Number(current.dataset.actionRank || 0)>rank){
@@ -1598,6 +1622,7 @@ function showDetail(moveFocus=false) {
         const previous=actions.querySelector('.primary');
         const button=ibtn('play','Смотреть скачанное',()=>playDownload(job.id),'downloaded');
         const main=promotePlayAction(actions,button,1);
+        if(isSeries)seriesActions(actions,partsLater && !source);
         if(mode==='tv' && previous===document.activeElement && main!==previous)focus(main);
     }).catch(()=>{});
     // One toggle: put the title into «Досмотреть», or take it out again.
@@ -1625,7 +1650,7 @@ function showDetail(moveFocus=false) {
             ()=>playLocalTorrent(item,r.page,r.title,r.hash,r.index),'');
         primary=promotePlayAction(actions,resume,2);
     }
-    if(source)body.append(sourceLine(item,source));
+    if(isSeries)primary=seriesActions(actions,partsLater && !source);
     if(seasons.length) {
         body.append(el('h3','section','Сезоны'),partList(seasons,sectionPage,true,selectPart));
     }
@@ -1657,7 +1682,7 @@ function showDetail(moveFocus=false) {
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
     if(d.similar?.length)appendSimilar(body,d.similar);
-    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave()}),selected,external);}
+    function play(external){if(series){playSeries(external);return;}Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:activeEpisode ? d.title : item.title,players:d.players,saveOffline:consumeSave() && !external}),selected,external);}
 }
 // Air dates of the newest season: what is out, what comes next and when.
 function scheduleSummary(data,today){
@@ -1933,7 +1958,8 @@ veil.addEventListener('click',event=>{
 });
 function closeDialog(){
     if(!dialog || dialog==='first')return;
-    dialog='';delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
+    dialogLeaves(veil);
+    dialog='';saveNext=false;delete veil.dataset.kind;veil.hidden=true;modal.replaceChildren();document.body.style.overflow='';
     for(const n of [$('chrome'),root]){
         n.removeAttribute('inert');
         n.removeAttribute('aria-hidden');
@@ -2041,6 +2067,8 @@ function back() {
     if(dialog==='download-cleanup-custom'){downloadCleanupSettings();return true;}
     if(dialog==='tiles' && tab==='settings'){settings();return true;}
     if(dialog){closeDialog();return true;}
+    // Going back only fades the previous screen in: it is already familiar.
+    enterBack=true;queueMicrotask(()=>{enterBack=false;});
     if(tab==='settings'){
         const previous=settingsReturn || {tab:'home',category:'Все'};
         settingsReturn=null;category=previous.category;navigate(previous.tab);
