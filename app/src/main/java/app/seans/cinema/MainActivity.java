@@ -521,7 +521,7 @@ public class MainActivity extends Activity {
                         getPreferences(0).edit().putString("jacRed",base).apply();
                         result=new JSONObject().put("url",base);
                     }
-                    else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
+                    else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"),a.optInt("waitMs",LocalTorrServe.METADATA_TIMEOUT));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
                     else if (method.equals("cacheSize")) {
                         result = new JSONObject().put("bytes", cacheBytes(new File(getCacheDir(), "WebView"))
@@ -554,11 +554,14 @@ public class MainActivity extends Activity {
                     ErrorJournal.add(MainActivity.this,method,e.getClass().getSimpleName());
                     android.net.ConnectivityManager connectivity=getSystemService(android.net.ConnectivityManager.class);
                     code=connectivity!=null && connectivity.getActiveNetwork()==null?"offline":"unavailable";
-                    if(method.equals("torrentFiles") && (e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException))code="torrserveUnavailable";
+                    if(e instanceof LocalTorrServe.UnavailableException)code="torrserveUnavailable";
+                    else if(e instanceof LocalTorrServe.NoPeersException)code="torrentNoPeers";
                     if (e instanceof org.jsoup.HttpStatusException)
                         error = "Сайт ответил HTTP " + ((org.jsoup.HttpStatusException)e).getStatusCode() + ". Попробуйте другое зеркало.";
                     else if (e instanceof javax.net.ssl.SSLException)
                         error = "Android не смог подтвердить сертификат зеркала. Выберите другой HTTPS-адрес.";
+                    else if (e instanceof LocalTorrServe.UnavailableException || e instanceof LocalTorrServe.NoPeersException)
+                        error = e.getMessage();
                     else if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketTimeoutException)
                         error = "Не удалось связаться с зеркалом. Проверьте сеть или выберите другой адрес.";
                     else error = e.getMessage() != null ? e.getMessage() : "Не удалось загрузить страницу";

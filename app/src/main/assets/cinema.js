@@ -145,7 +145,9 @@ function note(title,message,action,label='Повторить') {
     const n=el('section','message'); n.append(el('h2','',title));
     if(message)n.append(el('p','',message)); if(action)n.append(btn(label,action));return n;
 }
-const errorMessages={offline:'Нет подключения к интернету.',unavailable:'Сайт или сервер не отвечает.',empty:'Источник ничего не вернул.'};
+const errorMessages={offline:'Нет подключения к интернету.',unavailable:'Сайт или сервер не отвечает.',empty:'Источник ничего не вернул.',
+    torrserveUnavailable:'TorrServe не запущен. Откройте его и повторите.',
+    torrentNoPeers:'Раздача не отвечает: у неё нет активных участников. Выберите другую раздачу.'};
 function errorPhrase(error){
     return errorMessages[!navigator.onLine?'offline':error?.code] || errorMessages.unavailable;
 }
@@ -570,7 +572,15 @@ async function refreshHome(){
         const data=await catalogPage(site);
         if(site!==mirror || generation!==cacheGeneration)return;
         acceptCatalog(data);home=data;cacheHome(data);
-    }catch(_){} // The saved catalogue stays on screen; the next start tries again.
+    }catch(error){
+        // The saved catalogue stays on screen while another mirror is found quietly for the next visit.
+        if(error.code==='offline' || site!==mirror || generation!==cacheGeneration)return;
+        try{
+            const data=await firstAvailableCatalog(healthyFirst(knownSites().filter(s=>s!==site)),null,error);
+            if(site!==mirror || generation!==cacheGeneration)return;
+            acceptCatalog(data);Cinema.setMirror(data.root);mirror=data.root;home=data;cacheHome(data);
+        }catch(_){} // Every mirror is down; the next start tries again.
+    }
 }
 function selectCategory(value) {
     if(value===category)return;
@@ -1631,13 +1641,19 @@ function scheduleSummary(data,today){
         episodes:rows.filter(row=>row.season===season).map(row=>({...row,aired:row.airdate<today}))};
 }
 const schedules=new Map();
+// When the schedule service does not answer, cards stop asking it for a while instead of waiting on it every time.
+let scheduleRestUntil=0;
 function appendSchedule(item,body){
     const year=item.year || detail?.year || '';
     const key=item.url;
     if(!schedules.has(key)){
+        if(Date.now()<scheduleRestUntil)return;
         if(schedules.size>=30)schedules.delete(schedules.keys().next().value);
         const lookup=englishTitle(item,year).then(english=>request('schedule',{title:item.title,english,year}));
-        lookup.catch(()=>{if(schedules.get(key)===lookup)schedules.delete(key);});
+        lookup.catch(error=>{
+            if(schedules.get(key)===lookup)schedules.delete(key);
+            if(error?.code==='unavailable')scheduleRestUntil=Date.now()+15*60000;
+        });
         schedules.set(key,lookup);
     }
     const section=el('section','section schedule');section.hidden=true;

@@ -97,50 +97,87 @@ function selectSite(data) {
     switchSite(data);results=null;query='';searchDraft='';detailCache.clear();
     searchFilters.site='';closeDialog();navigate('home');focus(entry());
 }
+// A mirror that timed out or failed rests for a while: 10 minutes after the first miss, doubling up to 2 hours.
+// Resting mirrors are asked last, so a blocked or slow site does not hold up the catalogue again and again.
+function siteHealth(){
+    const saved=readJson(localStorage.getItem('siteHealth'),'{}');
+    return saved && typeof saved==='object' && !Array.isArray(saved)?saved:{};
+}
+function markSite(site,ok){
+    const health=siteHealth();
+    if(ok){if(!health[site])return;delete health[site];}
+    else health[site]={fails:Math.min((health[site]?.fails || 0)+1,5),at:Date.now()};
+    try{localStorage.setItem('siteHealth',JSON.stringify(health));}catch(_){}
+}
+function siteResting(site,now=Date.now()){
+    const entry=siteHealth()[site];
+    if(!entry || !(entry.fails>0))return false;
+    return now-entry.at<Math.min(10*60000*2**(entry.fails-1),2*3600000);
+}
+function healthyFirst(sites){
+    return sites.filter(site=>!siteResting(site)).concat(sites.filter(site=>siteResting(site)));
+}
 const catalogPages=new Map();
 function catalogPage(mirror,page=''){
     const key=JSON.stringify([mirror,page]);
     if(!catalogPages.has(key)){
-        const loading=request('list',{mirror,page}).finally(()=>catalogPages.delete(key));
+        const loading=request('list',{mirror,page}).then(data=>{markSite(mirror,true);return data;},error=>{
+            if(error.code!=='offline')markSite(mirror,false);
+            throw error;
+        }).finally(()=>catalogPages.delete(key));
         catalogPages.set(key,loading);
     }
     return catalogPages.get(key);
 }
-function firstAvailableCatalog(sites,token,error){
+// Resolves with the first catalogue that answers. `running` are requests already under way (they count as lanes).
+// A null token keeps looking even after the viewer moves to another screen.
+function firstAvailableCatalog(sites,token,error,running=[]){
     return new Promise((resolve,reject)=>{
         let next=0, active=0, settled=false;
+        const stale=()=>token!==null && token!==version;
+        function watch(loading){
+            active++;
+            loading.then(data=>{
+                if(settled)return;
+                settled=true;
+                if(stale())reject(error);else resolve(data);
+            },()=>{active--;dispatch();});
+        }
         function dispatch(){
             if(settled)return;
-            if(token!==version || (next===sites.length && active===0)){
+            if(stale() || (next===sites.length && active===0)){
                 settled=true;reject(error);return;
             }
-            while(active<3 && next<sites.length){
-                active++;
-                catalogPage(sites[next++]).then(data=>{
-                    if(settled)return;
-                    settled=true;
-                    if(token===version)resolve(data);else reject(error);
-                },()=>{active--;dispatch();});
-            }
+            while(active<3 && next<sites.length)watch(catalogPage(sites[next++]));
         }
+        running.forEach(watch);
         dispatch();
     });
 }
-async function catalogWithFallback(token) {
+// How long the chosen mirror may think before backups are asked too. Whichever answers first becomes the mirror.
+const catalogPatience=6000;
+function catalogSlow(site){
+    return new Promise((_,reject)=>setTimeout(()=>reject(Object.assign(new Error(siteName(site)+' отвечает слишком долго.'),{code:'slow'})),siteResting(site)?0:catalogPatience));
+}
+async function catalogWithFallback(token,quiet=false) {
     const preferred=mirror;
+    const first=catalogPage(preferred);
+    let data;
     try {
-        const data=await catalogPage(preferred);
-        if(token===version)switchSite(data);
-        return data;
+        data=await Promise.race([first,catalogSlow(preferred)]);
     } catch(originalError) {
         if(token!==version)throw originalError;
-        const backups=knownSites().filter(s=>s!==preferred);
-        if(!backups.length)throw originalError;
-        root.replaceChildren(note('Ищу рабочее зеркало…',siteName(preferred)+' не ответил.'));
-        const data=await firstAvailableCatalog(backups,token,originalError);
-        if(token===version)switchSite(data);
-        return data;
+        const backups=healthyFirst(knownSites().filter(s=>s!==preferred));
+        if(!backups.length)data=await first;
+        else{
+            if(!quiet)root.replaceChildren(note('Ищу рабочее зеркало…',siteName(preferred)+(originalError.code==='slow'?' отвечает медленно.':' не ответил.')));
+            const failure=originalError.code==='slow'?first.then(()=>originalError,error=>error):Promise.resolve(originalError);
+            first.catch(()=>{});
+            data=await firstAvailableCatalog(backups,token,originalError,[first]).catch(async()=>{throw await failure;});
+        }
     }
+    if(token===version)switchSite(data);
+    return data;
 }
 function settings() {
     if(dialog)closeDialog();
@@ -344,7 +381,8 @@ function errorSummary({at,operation,type},now=new Date()){
         profileBackup:'Не удалось сохранить профиль',profileRestore:'Не удалось восстановить профиль'};
     const title=catalog.includes(operation)?'Каталог не ответил':
         Object.prototype.hasOwnProperty.call(messages,operation)?messages[operation]:'Ошибка приложения';
-    const reason=/Timeout/i.test(type)?'таймаут':type==='UnknownHostException'?'нет связи с сервером':
+    const reason=type==='UnavailableException'?'TorrServe не запущен':type==='NoPeersException'?'у раздачи нет участников':
+        /Timeout/i.test(type)?'таймаут':type==='UnknownHostException'?'нет связи с сервером':
         /^SSL/.test(type)?'ошибка сертификата':type==='HttpStatusException'?'ошибка сервера':'';
     const date=new Date(at);
     const time=Number.isNaN(date.getTime())?'':date.toDateString()===now.toDateString()?'сегодня '+date.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):
@@ -967,7 +1005,7 @@ async function openRanked(item,year,hint,rows,fallback,remembered=false){
         if(external && !r.episodes){rememberTorrent(item,r);closeDialog();Cinema.openDefaultTorrent(r.magnet);return;}
         if(!hint.episode){rememberTorrent(item,r);localTorrentDialog(item,r,back,hint);return;}
         try{
-            const torrent=r.episodes?groupedTorrent(r):await request('torrentFiles',{magnet:r.magnet});
+            const torrent=r.episodes?groupedTorrent(r):await request('torrentFiles',{magnet:r.magnet,waitMs:30000});
             if(!status.isConnected)return;
             const entries=torrentEpisodeEntries(torrent.files);
             const season=Number(hint.season) || 0, episode=Number(hint.episode);
@@ -1040,8 +1078,10 @@ async function launchGroupedEntry(item,torrent,entries,entry){
     beginDialog('torrent-episode','Сезон '+entry.season+' · серия '+entry.episode);
     const status=el('p','note','Подключаю серию через локальный TorrServe…');status.setAttribute('role','status');
     modal.append(status);
+    const slow=setTimeout(()=>{if(status.isConnected)status.textContent=slowTorrentPhrase;},8000);
     try{
         const single=await request('torrentFiles',{magnet:entry.file.magnet});
+        clearTimeout(slow);
         if(!status.isConnected)return;
         const files=single.files.slice().sort((a,b)=>(b.bytes || 0)-(a.bytes || 0));
         const video=files.find(file=>/\.(?:mkv|mp4|m4v|avi|ts|m2ts|webm|mov)$/i.test(file.path)) || files[0];
@@ -1053,7 +1093,8 @@ async function launchGroupedEntry(item,torrent,entries,entry){
             next?{item,torrent,entries,entry:next}:null,torrent.hash);
     }catch(e){
         if(!status.isConnected)return;
-        status.textContent=e.code==='torrserveUnavailable'?'TorrServe не отвечает. Запустите его и повторите.':errorPhrase(e);
+        clearTimeout(slow);
+        status.textContent=errorPhrase(e);
         const retry=btn('Повторить',()=>launchGroupedEntry(item,torrent,entries,entry),'primary');
         modal.append(retry);
         if(torrentPickerReturn?.hash===torrent.hash)modal.append(btn('К сериям',reopenTorrentFiles,'subtle'));
@@ -1071,6 +1112,8 @@ function launchTorrentEntry(item,torrent,entries,entry){
         next?{item,torrent,entries,entry:next}:null);
 }
 
+// Shown while TorrServe is still collecting a torrent's file list from its peers.
+const slowTorrentPhrase='TorrServe ищет участников раздачи. Если их мало, это займёт до полутора минут…';
 function localTorrentDialog(item,release,backToList,hint={}){
     beginDialog('torrent-files',release.title);
     const status=el('p','note','Получаю список файлов через локальный TorrServe…');
@@ -1087,8 +1130,10 @@ function localTorrentDialog(item,release,backToList,hint={}){
         status.textContent='Получаю список файлов через локальный TorrServe…';
         files.replaceChildren();
         if(mode==='tv' && !modal.contains(document.activeElement))focus(goBack);
+        const slow=setTimeout(()=>{if(status.isConnected && !files.childElementCount)status.textContent=slowTorrentPhrase;},8000);
         try{
             const torrent=release.episodes?groupedTorrent(release):await request('torrentFiles',{magnet:release.magnet});
+            clearTimeout(slow);
             if(!files.isConnected)return;
             if(!torrent.files.length){
                 status.textContent=errorPhrase({code:'empty'});
@@ -1143,10 +1188,11 @@ function localTorrentDialog(item,release,backToList,hint={}){
                 requestAnimationFrame(()=>{if(current.isConnected && modal.scrollTop===0)reveal(current);});
             }
         }catch(e){
+            clearTimeout(slow);
             if(!files.isConnected)return;
             if(e.code==='torrserveUnavailable'){
-                beginDialog('torrent-unavailable','TorrServe не отвечает');
-                modal.append(el('p','note','Запустите локальный сервер TorrServe и повторите попытку.'));
+                beginDialog('torrent-unavailable','TorrServe не запущен');
+                modal.append(el('p','note','«Сеанс» не достучался до TorrServe на этом устройстве. Откройте приложение TorrServe, нажмите «Запустить» и повторите.'));
                 if(Cinema.hasTorrServe())modal.append(btn('Открыть TorrServe',()=>Cinema.openTorrServeApp(),'secondary'));
                 modal.append(btn('Как установить',()=>Cinema.torrServeProject(),'secondary'));
                 const retry=btn('Повторить',()=>localTorrentDialog(item,release,backToList,hint),'primary');
