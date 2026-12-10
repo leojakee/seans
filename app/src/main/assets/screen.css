@@ -805,3 +805,47 @@ body:not(.tv) :is(.home-categories,.library-sections) .chip:focus-visible{border
     body:not(.tv) .detail-page .action-bar>button{flex:1 1 0;min-width:72px;max-width:none;min-height:68px;padding:12px 4px 10px;border-radius:var(--r-l);background:var(--surface)}
     body:not(.tv) .detail-page .action-bar>button:active{background:var(--surface-2)}
 }
+
+/* ---------- 2.2-beta.26: voice-over rows, the filter sheet, the release schedule ---------- */
+/* Voice-overs: a letter mark, the name and count, quality badges, how many share it on the right. */
+.voice-filter{margin:8px 0 4px}
+.option.voice-row{grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:auto auto auto;column-gap:14px;row-gap:2px;align-items:center;min-height:72px}
+.voice-row>.voice-mark{grid-column:1;grid-row:1/span 3;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r-m);background:var(--surface-3);color:var(--text);font-size:18px;font-weight:700}
+.voice-row>strong{grid-column:2;grid-row:1}
+.voice-row>.voice-count{grid-column:2;grid-row:2;margin:0}
+.voice-row>.voice-badges{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.voice-row>.voice-seeds{grid-column:3;grid-row:1/span 3;display:flex;align-items:center;gap:4px;margin:0;color:var(--text-2);font-size:13px}
+.voice-row>.voice-seeds .icon{width:16px;height:16px}
+.option.voice-row[aria-current=true]{padding-right:16px}
+.option.voice-row[aria-current=true]:after{display:none}
+.option.voice-row[aria-current=true] .voice-mark{background:var(--accent);color:var(--on-accent)}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent-text);font-size:11px;font-weight:600;letter-spacing:.02em}
+.badge.outline{background:none;color:var(--text-2);box-shadow:inset 0 0 0 1px var(--line-strong);text-transform:uppercase;font-size:10px}
+.option.voice-row span.badge{display:inline-flex;margin:0;color:var(--accent-text);font-size:11px}
+.option.voice-row span.badge.outline{color:var(--text-2);font-size:10px}
+.tv .option.voice-row span.badge{font-size:14px}.tv .option.voice-row span.badge.outline{font-size:12px}
+.voice-row:focus-visible :is(.voice-count,.voice-seeds,.badge),.tv .voice-row:focus :is(.voice-count,.voice-seeds,.badge){color:#333}
+.voice-row:focus-visible .voice-mark,.tv .voice-row:focus .voice-mark{background:#ddd;color:#111}
+.tv .voice-mark{width:52px;height:52px;font-size:22px}
+.tv .option.voice-row{grid-template-columns:52px minmax(0,1fr) auto}
+.tv .badge{height:24px;font-size:14px}.tv .badge.outline{font-size:12px}
+.tv .voice-row>.voice-seeds{font-size:16px}
+
+/* Phone: search filters in a bottom sheet over a dimmed page. */
+body:not(.tv) .search-filters:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:12;margin:0;max-height:82vh;max-height:82dvh;overflow:auto;
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:28px var(--space) calc(16px + env(safe-area-inset-bottom));
+    background:var(--surface);border-radius:var(--r-xl) var(--r-xl) 0 0;box-shadow:0 0 0 100vmax #000000a6;animation:sheet-in var(--enter) var(--ease) both}
+body:not(.tv) .search-filters:not([hidden]):before{content:"";position:absolute;top:8px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--surface-3)}
+.filters-title{grid-column:1/-1;font-size:20px;margin-bottom:4px}
+.filters-actions{grid-column:1/-1;position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px;background:var(--surface)}
+.search-filters .filter-field select,.search-filters .filter-field input{min-height:var(--control-l);border-radius:var(--r-m)}
+
+/* Release schedule: the next episode first, then the season's dates. */
+.schedule-next{display:grid;gap:3px;padding:14px 16px;margin-top:4px;border-radius:var(--r-l);background:var(--surface)}
+.schedule-next strong{font-size:17px;color:var(--text)}
+.schedule-next span{color:var(--text-2);font-size:14px}
+.schedule-next small{color:var(--text-3);font-size:13px}
+.schedule-fresh{color:var(--text)!important}
+.schedule-fresh b{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:5px;background:var(--accent);color:var(--on-accent);font-size:12px}
+.tv .schedule-next strong{font-size:22px}.tv .schedule-next span,.tv .schedule-next small{font-size:17px}
+.option.voice-row:focus-visible span.badge,.tv .option.voice-row:focus span.badge{color:#333}

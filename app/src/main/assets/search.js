@@ -350,6 +350,8 @@ function showSearch() {
         toggle.setAttribute('aria-expanded',String(filtersOpen));panel.hidden=!filtersOpen;
     }
     function buildFilterPanel(){
+        // Phone: the panel is a bottom sheet with its own title and a «Сбросить / Готово» pair at the bottom.
+        if(mode!=='tv')panel.append(el('h2','filters-title','Фильтры'));
         for(const {key,label,choices} of fields){
             const field=el('label','filter-field');
             const control=el(choices?'select':'input');control.dataset.filter=key;
@@ -369,10 +371,15 @@ function showSearch() {
             };
             field.append(el('span','',label),control);panel.append(field);
         }
-        panel.append(btn('Сбросить фильтры',()=>{
+        const reset=()=>{
             const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
             showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
-        },'subtle'));
+        };
+        if(mode==='tv'){panel.append(btn('Сбросить фильтры',reset,'subtle'));return;}
+        const actions=el('div','filters-actions');
+        actions.append(btn('Сбросить',()=>{filtersOpen=false;reset();},'secondary'),
+            btn('Готово',()=>{filtersOpen=false;updateToggle();focus(toggle);},'primary'));
+        panel.append(actions);
     }
     updateToggle();
     const out=el('section');out.id='search-results';
