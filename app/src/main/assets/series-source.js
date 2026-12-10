@@ -10,12 +10,8 @@ function seriesSource(item){
     return null;
 }
 function setSeriesSource(item,source){localStorage.setItem(storeKey('seriesSource:'+item.url),JSON.stringify(source));}
-// A catalogue page of a website is its own source until the viewer picks another.
-function effectiveSeriesSource(item){
-    const saved=seriesSource(item);
-    if(saved || !item || item.kind!=='Сериал' || tmdbTitle(item.url) || torrentOnly())return saved;
-    return {type:'site',url:item.url,label:sourceName(item.url),implicit:true};
-}
+// Nothing is shown until the viewer presses «Смотреть» and picks a source, even on a website's own page.
+function effectiveSeriesSource(item){return seriesSource(item);}
 function releaseLabel(release){
     const tags=parseReleaseTitle(release.title,release.tracker);
     return [tags.quality,tags.studios[0] || tags.voice[0] || (tags.audio.includes('EN') && !tags.audio.includes('RU')?'Оригинал':'')]
@@ -85,14 +81,14 @@ function chooseSiteSource(item,candidate){
 function reloadSeriesPage(item){
     if(currentItem!==item || !detail)return;
     const source=effectiveSeriesSource(item);
+    // The card's own website: load its seasons again, they were hidden until the choice.
+    if(source?.type==='site' && source.url===item.url){openItem(item,item.url,titleButton);return;}
     const origin=detail.seriesCatalogBase || (tmdbTitle(item.url)?'':item.url);
     if(source?.type!=='site' || source.url!==origin){
-        if(source?.type==='site' && source.url===item.url){openItem(item,item.url,titleButton);return;}
         seasons=[];episodes=[];sectionPage='';activeEpisode='';delete detail.seriesCatalogBase;
     }
     showDetail(true);
 }
-
 // The websites that have this series, each with the share of announced episodes it carries; complete ones first.
 function seriesSiteDialog(item,year){
     beginDialog('series-sites','Сайты');
