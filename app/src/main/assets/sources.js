@@ -323,7 +323,8 @@ function errorSummary({at,operation,type},now=new Date()){
         profileBackup:'Не удалось сохранить профиль',profileRestore:'Не удалось восстановить профиль'};
     const title=catalog.includes(operation)?'Каталог не ответил':
         Object.prototype.hasOwnProperty.call(messages,operation)?messages[operation]:'Ошибка приложения';
-    const reason=/Timeout/i.test(type)?'таймаут':type==='UnknownHostException'?'нет связи с сервером':
+    const reason=type==='UnavailableException'?'TorrServe не запущен':type==='NoPeersException'?'у раздачи нет участников':
+        /Timeout/i.test(type)?'таймаут':type==='UnknownHostException'?'нет связи с сервером':
         /^SSL/.test(type)?'ошибка сертификата':type==='HttpStatusException'?'ошибка сервера':'';
     const date=new Date(at);
     const time=Number.isNaN(date.getTime())?'':date.toDateString()===now.toDateString()?'сегодня '+date.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}):
@@ -972,7 +973,7 @@ async function openRanked(item,year,hint,rows,fallback,remembered=false){
         if(external && !r.episodes){rememberTorrent(item,r);closeDialog();Cinema.openDefaultTorrent(r.magnet);return;}
         if(!hint.episode){rememberTorrent(item,r);localTorrentDialog(item,r,back,hint);return;}
         try{
-            const torrent=r.episodes?groupedTorrent(r):await request('torrentFiles',{magnet:r.magnet});
+            const torrent=r.episodes?groupedTorrent(r):await request('torrentFiles',{magnet:r.magnet,waitMs:30000});
             if(!status.isConnected)return;
             const entries=torrentEpisodeEntries(torrent.files);
             const season=Number(hint.season) || 0, episode=Number(hint.episode);
@@ -1045,8 +1046,10 @@ async function launchGroupedEntry(item,torrent,entries,entry){
     beginDialog('torrent-episode','Сезон '+entry.season+' · серия '+entry.episode);
     const status=el('p','note','Подключаю серию через локальный TorrServe…');status.setAttribute('role','status');
     modal.append(status);
+    const slow=setTimeout(()=>{if(status.isConnected)status.textContent=slowTorrentPhrase;},8000);
     try{
         const single=await request('torrentFiles',{magnet:entry.file.magnet});
+        clearTimeout(slow);
         if(!status.isConnected)return;
         const files=single.files.slice().sort((a,b)=>(b.bytes || 0)-(a.bytes || 0));
         const video=files.find(file=>/\.(?:mkv|mp4|m4v|avi|ts|m2ts|webm|mov)$/i.test(file.path)) || files[0];
@@ -1058,7 +1061,8 @@ async function launchGroupedEntry(item,torrent,entries,entry){
             next?{item,torrent,entries,entry:next}:null,torrent.hash);
     }catch(e){
         if(!status.isConnected)return;
-        status.textContent=e.code==='torrserveUnavailable'?'TorrServe не отвечает. Запустите его и повторите.':errorPhrase(e);
+        clearTimeout(slow);
+        status.textContent=errorPhrase(e);
         const retry=btn('Повторить',()=>launchGroupedEntry(item,torrent,entries,entry),'primary');
         modal.append(retry);
         if(torrentPickerReturn?.hash===torrent.hash)modal.append(btn('К сериям',reopenTorrentFiles,'subtle'));
@@ -1076,6 +1080,8 @@ function launchTorrentEntry(item,torrent,entries,entry){
         next?{item,torrent,entries,entry:next}:null);
 }
 
+// Shown while TorrServe is still collecting a torrent's file list from its peers.
+const slowTorrentPhrase='TorrServe ищет участников раздачи. Если их мало, это займёт до полутора минут…';
 function localTorrentDialog(item,release,backToList,hint={}){
     beginDialog('torrent-files',release.title);
     const status=el('p','note','Получаю список файлов через локальный TorrServe…');
@@ -1092,8 +1098,10 @@ function localTorrentDialog(item,release,backToList,hint={}){
         status.textContent='Получаю список файлов через локальный TorrServe…';
         files.replaceChildren();
         if(mode==='tv' && !modal.contains(document.activeElement))focus(goBack);
+        const slow=setTimeout(()=>{if(status.isConnected && !files.childElementCount)status.textContent=slowTorrentPhrase;},8000);
         try{
             const torrent=release.episodes?groupedTorrent(release):await request('torrentFiles',{magnet:release.magnet});
+            clearTimeout(slow);
             if(!files.isConnected)return;
             if(!torrent.files.length){
                 status.textContent=errorPhrase({code:'empty'});
@@ -1148,10 +1156,11 @@ function localTorrentDialog(item,release,backToList,hint={}){
                 requestAnimationFrame(()=>{if(current.isConnected && modal.scrollTop===0)reveal(current);});
             }
         }catch(e){
+            clearTimeout(slow);
             if(!files.isConnected)return;
             if(e.code==='torrserveUnavailable'){
-                beginDialog('torrent-unavailable','TorrServe не отвечает');
-                modal.append(el('p','note','Запустите локальный сервер TorrServe и повторите попытку.'));
+                beginDialog('torrent-unavailable','TorrServe не запущен');
+                modal.append(el('p','note','«Сеанс» не достучался до TorrServe на этом устройстве. Откройте приложение TorrServe, нажмите «Запустить» и повторите.'));
                 if(Cinema.hasTorrServe())modal.append(btn('Открыть TorrServe',()=>Cinema.openTorrServeApp(),'secondary'));
                 modal.append(btn('Как установить',()=>Cinema.torrServeProject(),'secondary'));
                 const retry=btn('Повторить',()=>localTorrentDialog(item,release,backToList,hint),'primary');

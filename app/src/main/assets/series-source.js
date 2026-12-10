@@ -252,25 +252,30 @@ function appendTorrentParts(item,source,body,primary){
     const section=el('section','section torrent-parts');
     const status=el('p','note','Получаю серии из раздачи через TorrServe…');status.setAttribute('role','status');
     section.append(status);body.append(section);
+    const slow=setTimeout(()=>{if(status.isConnected)status.textContent=slowTorrentPhrase;},8000);
     const year=item.year || detail?.year || '';
     function failed(e){
+        clearTimeout(slow);
         if(!section.isConnected)return;
         section.replaceChildren();
         const retry=btn('Повторить',()=>{section.remove();appendTorrentParts(item,source,body,primary);},'secondary');
         if(e.code==='torrserveUnavailable'){
-            section.append(el('h3','','TorrServe не отвечает'),
-                el('p','note','Серии раздачи видны, когда на устройстве запущен TorrServe. Запустите его и нажмите «Повторить».'));
+            section.append(el('h3','','TorrServe не запущен'),
+                el('p','note','Серии раздачи видны, когда на устройстве запущен TorrServe. Откройте его, нажмите «Запустить» и затем «Повторить».'));
             const row=el('div','wrap');
             if(Cinema.hasTorrServe())row.append(btn('Открыть TorrServe',()=>Cinema.openTorrServeApp(),'secondary'));
             else row.append(btn('Как установить',()=>Cinema.torrServeProject(),'secondary'));
             row.append(retry,btn('Другой источник',seriesSourceDialog,'subtle'));
             section.append(row);
+        }else if(e.code==='torrentNoPeers'){
+            section.append(el('p','note',errorPhrase(e)),retry,btn('Выбрать другую раздачу',()=>seriesTorrentPicker(item,year,closeDialog),'secondary'));
         }else{
             section.append(el('p','note',errorPhrase(e)),retry);
         }
         setPrimary(primary,'Смотреть',()=>{section.scrollIntoView({block:'center'});focus(retry);});
     }
     Promise.all([torrentListing(release),episodeGuide(item,year).catch(()=>({}))]).then(([torrent,guide])=>{
+        clearTimeout(slow);
         if(!section.isConnected)return;
         const entries=torrentEpisodeEntries(torrent.files);
         const page=entry=>item.url+'#torrent-'+torrent.hash+'-'+entry.file.id;
