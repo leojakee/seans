@@ -1,5 +1,42 @@
 'use strict';
 
+// Every title opened keeps its choices (source, release, way of watching) in localStorage, which has a fixed quota.
+// When a write no longer fits, the choices of titles that are not in favourites, not in «Досмотреть» and not open now
+// are dropped and the write is tried once more, so picking a source keeps working after thousands of titles.
+const titleChoicePrefixes=['lastWay:','torrentChoice:','seriesSource:','series-alias:','series-source-v1:'];
+function saveLocal(key,value){
+    try{localStorage.setItem(key,value);}
+    catch(error){
+        if(error?.name!=='QuotaExceededError' || !forgetOldTitleChoices())throw error;
+        localStorage.setItem(key,value);
+    }
+}
+function forgetOldTitleChoices(){
+    const profileSuffix=/@p[a-z0-9]{1,23}$/;
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++)keys.push(localStorage.key(i));
+    const kept=new Set();
+    const keep=item=>{if(typeof item?.url==='string')kept.add(item.url);};
+    for(const key of keys){
+        if(key==='favorites' || key.startsWith('favorites@'))readJson(localStorage.getItem(key),'[]').forEach(keep);
+    }
+    if(Array.isArray(viewings))viewings.forEach(row=>keep(row?.item));
+    keep(currentItem);
+    const keptStores=new Set([...kept].map(url=>'series-source-v1:'+url));
+    for(const key of keys){
+        const base=key.replace(profileSuffix,'');
+        if(base.startsWith('series-alias:') && kept.has(base.slice(13)))keptStores.add(localStorage.getItem(key));
+    }
+    const stale=keys.filter(key=>{
+        const base=key.replace(profileSuffix,'');
+        const prefix=titleChoicePrefixes.find(p=>base.startsWith(p));
+        if(!prefix)return false;
+        return prefix==='series-source-v1:'?!keptStores.has(base):!kept.has(base.slice(prefix.length));
+    });
+    stale.forEach(key=>localStorage.removeItem(key));
+    return stale.length>0;
+}
+
 const navigation=[
     ['home','Главная','home'],['catalog','Каталог','catalog'],['movies','Фильмы','movie'],
     ['series','Сериалы','source'],['continue','Досмотреть','history'],['downloads','Загрузки','download'],

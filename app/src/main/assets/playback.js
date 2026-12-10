@@ -26,11 +26,11 @@ function linkSeries(items,knownId) {
     const target=id?seriesStorage(items[0],id):keys.find(k=>localStorage.getItem(k)) || keys[0];
     for(const key of keys){
         const old=localStorage.getItem(key);
-        if(key!==target && old && !localStorage.getItem(target))localStorage.setItem(target,old);
+        if(key!==target && old && !localStorage.getItem(target))saveLocal(target,old);
     }
     const profile=activeProfile();
     const alias=profile==='main'?target:target.slice(0,-profile.length-1);
-    items.forEach(item=>localStorage.setItem(storeKey('series-alias:'+item.url),alias));
+    items.forEach(item=>saveLocal(storeKey('series-alias:'+item.url),alias));
 }
 function seriesContext() {
     if(!currentItem || currentItem.kind!=='Сериал' || !detail)return null;
@@ -58,7 +58,7 @@ function rememberPlayer(ctx,route,explicit) {
     season.episodes[ctx.episodeKey]=route;
     if(explicit){season.choice=route;saved.last=route;}
     saved.seasons[ctx.seasonKey]=season;
-    localStorage.setItem(storage,JSON.stringify(saved));
+    saveLocal(storage,JSON.stringify(saved));
 }
 function isWebsite(p){return p.type==='site' || p.type==='kinonoxWeb' || p.type==='widgetMenu';}
 function editionNote(p) {
@@ -103,7 +103,7 @@ function lastWay(item){
     const saved=readJson(localStorage.getItem(storeKey('lastWay:'+item.url)),'null');
     return saved && (saved.way==='online' || saved.way==='torrent')?saved:null;
 }
-function rememberWay(item,way,label){localStorage.setItem(storeKey('lastWay:'+item.url),JSON.stringify({way,label}));}
+function rememberWay(item,way,label){saveLocal(storeKey('lastWay:'+item.url),JSON.stringify({way,label}));}
 function qualitySeason(ctx){return JSON.stringify([seriesStorage(ctx.item,ctx.id),ctx.seasonKey]);}
 function launchSeries(ctx,route,option,external,explicit) {
     rememberPlayer(ctx,route,explicit);

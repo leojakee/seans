@@ -8,6 +8,7 @@ const app = vm.createContext({
     URL,
     activeProfile:()=>'main', storeKey:key=>key,
     localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v)},
+    saveLocal: (k,v) => store.set(k,v),
     readJson: (v,fallback) => JSON.parse(v || fallback)
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../app/src/main/assets/playback.js'),'utf8'), app);

@@ -9,7 +9,7 @@ function seriesSource(item){
     if(saved?.type==='site' && /^https:\/\//.test(saved.url || ''))return saved;
     return null;
 }
-function setSeriesSource(item,source){localStorage.setItem(storeKey('seriesSource:'+item.url),JSON.stringify(source));}
+function setSeriesSource(item,source){saveLocal(storeKey('seriesSource:'+item.url),JSON.stringify(source));}
 // Nothing is shown until the viewer presses «Смотреть» and picks a source, even on a website's own page.
 function effectiveSeriesSource(item){return seriesSource(item);}
 function releaseLabel(release){
