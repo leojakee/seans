@@ -23,6 +23,8 @@ final class Updater {
     private static final long MAX_APK_BYTES = 256 * 1024 * 1024L;
     private static final java.util.regex.Pattern VERSION = java.util.regex.Pattern.compile(
             "\\d{1,9}(?:\\.\\d{1,9}){1,2}(?:-beta(?:[.-]\\d{1,9})?)?");
+    private static final java.util.regex.Pattern ABI_APK = java.util.regex.Pattern.compile(
+            "seans-(arm64-v8a|armeabi-v7a|x86_64)-.+\\.apk");
     private static final String TORRSERVE_APK = "https://github.com/YouROK/TorrServe/releases/download/"
             + "MatriX.145.Client/TorrServe_MatriX.145.Client.apk";
 
@@ -100,14 +102,25 @@ final class Updater {
         }
     }
 
+    /**
+     * The APK for this device. Since 2.2-beta.33 a release carries «seans-arm64-v8a-…apk» and «seans-armeabi-v7a-…apk»
+     * (about 10 MB each) next to the universal «seans-…apk» (about 27 MB, also what older versions download). The
+     * first ABI of the device that has its own APK wins, as the system installer would choose; otherwise the universal.
+     */
     private static String releaseApk(JSONObject release) throws Exception {
         JSONArray assets = release.optJSONArray("assets");
+        java.util.Map<String,String> perAbi = new java.util.HashMap<>();
+        String universal = "";
         for (int i = 0; assets != null && i < assets.length(); i++) {
             JSONObject a = assets.getJSONObject(i);
-            String url=a.optString("browser_download_url");
-            if(a.optString("name").endsWith(".apk") && url.startsWith(RELEASE_DOWNLOAD))return url;
+            String url=a.optString("browser_download_url"), name=a.optString("name");
+            if(!name.endsWith(".apk") || !url.startsWith(RELEASE_DOWNLOAD))continue;
+            java.util.regex.Matcher abi = ABI_APK.matcher(name);
+            if(abi.matches())perAbi.put(abi.group(1),url);
+            else if(universal.isEmpty())universal=url;
         }
-        return "";
+        for (String abi : android.os.Build.SUPPORTED_ABIS) if (perAbi.containsKey(abi)) return perAbi.get(abi);
+        return universal;
     }
 
     /** Downloads the APK into the app cache and hands it to the system installer. */

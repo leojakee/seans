@@ -67,6 +67,18 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // Release builds also make one APK per processor family: an ARM phone or TV box downloads about a third of the
+    // universal APK (FFmpeg and libtorrent are native code for each ABI). The universal APK stays in every release
+    // for x86 devices and for versions before 2.2-beta.33, which download the first APK of a release.
+    // Debug builds (CI, the emulator, tools/preview.ps1) keep a single app-debug.apk.
+    splits {
+        abi {
+            enable gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a'
+            universalApk true
+        }
+    }
 }
 
 dependencies {
