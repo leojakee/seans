@@ -967,7 +967,7 @@ function showDownloads(){
     root.replaceChildren(pageHeader('Загрузки',addLink));
     const storage=el('p','storage');
     const list=el('div','list download-list');
-    const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой со скрепкой вверху.');
+    const hint=el('p','note section','В плеере есть кнопка «Скачать», если сайт отдаёт видео одним MP4-файлом. Прямую ссылку на MP4 можно добавить кнопкой с плюсом вверху.');
     const notifications=ibtn('settings','Уведомления о загрузках',()=>Cinema.downloadNotificationSettings(),'subtle');
     root.append(storage,list,hint,notifications);
     const rows=new Map();
