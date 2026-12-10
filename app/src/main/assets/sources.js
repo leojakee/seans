@@ -97,50 +97,87 @@ function selectSite(data) {
     switchSite(data);results=null;query='';searchDraft='';detailCache.clear();
     searchFilters.site='';closeDialog();navigate('home');focus(entry());
 }
+// A mirror that timed out or failed rests for a while: 10 minutes after the first miss, doubling up to 2 hours.
+// Resting mirrors are asked last, so a blocked or slow site does not hold up the catalogue again and again.
+function siteHealth(){
+    const saved=readJson(localStorage.getItem('siteHealth'),'{}');
+    return saved && typeof saved==='object' && !Array.isArray(saved)?saved:{};
+}
+function markSite(site,ok){
+    const health=siteHealth();
+    if(ok){if(!health[site])return;delete health[site];}
+    else health[site]={fails:Math.min((health[site]?.fails || 0)+1,5),at:Date.now()};
+    try{localStorage.setItem('siteHealth',JSON.stringify(health));}catch(_){}
+}
+function siteResting(site,now=Date.now()){
+    const entry=siteHealth()[site];
+    if(!entry || !(entry.fails>0))return false;
+    return now-entry.at<Math.min(10*60000*2**(entry.fails-1),2*3600000);
+}
+function healthyFirst(sites){
+    return sites.filter(site=>!siteResting(site)).concat(sites.filter(site=>siteResting(site)));
+}
 const catalogPages=new Map();
 function catalogPage(mirror,page=''){
     const key=JSON.stringify([mirror,page]);
     if(!catalogPages.has(key)){
-        const loading=request('list',{mirror,page}).finally(()=>catalogPages.delete(key));
+        const loading=request('list',{mirror,page}).then(data=>{markSite(mirror,true);return data;},error=>{
+            if(error.code!=='offline')markSite(mirror,false);
+            throw error;
+        }).finally(()=>catalogPages.delete(key));
         catalogPages.set(key,loading);
     }
     return catalogPages.get(key);
 }
-function firstAvailableCatalog(sites,token,error){
+// Resolves with the first catalogue that answers. `running` are requests already under way (they count as lanes).
+// A null token keeps looking even after the viewer moves to another screen.
+function firstAvailableCatalog(sites,token,error,running=[]){
     return new Promise((resolve,reject)=>{
         let next=0, active=0, settled=false;
+        const stale=()=>token!==null && token!==version;
+        function watch(loading){
+            active++;
+            loading.then(data=>{
+                if(settled)return;
+                settled=true;
+                if(stale())reject(error);else resolve(data);
+            },()=>{active--;dispatch();});
+        }
         function dispatch(){
             if(settled)return;
-            if(token!==version || (next===sites.length && active===0)){
+            if(stale() || (next===sites.length && active===0)){
                 settled=true;reject(error);return;
             }
-            while(active<3 && next<sites.length){
-                active++;
-                catalogPage(sites[next++]).then(data=>{
-                    if(settled)return;
-                    settled=true;
-                    if(token===version)resolve(data);else reject(error);
-                },()=>{active--;dispatch();});
-            }
+            while(active<3 && next<sites.length)watch(catalogPage(sites[next++]));
         }
+        running.forEach(watch);
         dispatch();
     });
 }
-async function catalogWithFallback(token) {
+// How long the chosen mirror may think before backups are asked too. Whichever answers first becomes the mirror.
+const catalogPatience=6000;
+function catalogSlow(site){
+    return new Promise((_,reject)=>setTimeout(()=>reject(Object.assign(new Error(siteName(site)+' отвечает слишком долго.'),{code:'slow'})),siteResting(site)?0:catalogPatience));
+}
+async function catalogWithFallback(token,quiet=false) {
     const preferred=mirror;
+    const first=catalogPage(preferred);
+    let data;
     try {
-        const data=await catalogPage(preferred);
-        if(token===version)switchSite(data);
-        return data;
+        data=await Promise.race([first,catalogSlow(preferred)]);
     } catch(originalError) {
         if(token!==version)throw originalError;
-        const backups=knownSites().filter(s=>s!==preferred);
-        if(!backups.length)throw originalError;
-        root.replaceChildren(note('Ищу рабочее зеркало…',siteName(preferred)+' не ответил.'));
-        const data=await firstAvailableCatalog(backups,token,originalError);
-        if(token===version)switchSite(data);
-        return data;
+        const backups=healthyFirst(knownSites().filter(s=>s!==preferred));
+        if(!backups.length)data=await first;
+        else{
+            if(!quiet)root.replaceChildren(note('Ищу рабочее зеркало…',siteName(preferred)+(originalError.code==='slow'?' отвечает медленно.':' не ответил.')));
+            const failure=originalError.code==='slow'?first.then(()=>originalError,error=>error):Promise.resolve(originalError);
+            first.catch(()=>{});
+            data=await firstAvailableCatalog(backups,token,originalError,[first]).catch(async()=>{throw await failure;});
+        }
     }
+    if(token===version)switchSite(data);
+    return data;
 }
 function settings() {
     if(dialog)closeDialog();
