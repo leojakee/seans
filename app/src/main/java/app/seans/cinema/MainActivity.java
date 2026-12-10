@@ -437,6 +437,17 @@ public class MainActivity extends Activity {
             if (key.isEmpty() || key.matches("[A-Za-z0-9_-]{8,256}"))
                 getPreferences(0).edit().putString("poiskkinoKey",key).apply();
         }
+        /** Project pages from «Из чего собран «Сеанс»» in Settings. */
+        @JavascriptInterface public void openProject(String url) {
+            Uri uri=Uri.parse(url);
+            String host=uri.getHost();
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo()!=null || host==null ||
+                    !java.util.Arrays.asList("github.com","lucide.dev").contains(host)) return;
+            runOnUiThread(()->{
+                try { startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                catch (ActivityNotFoundException ignored) { }
+            });
+        }
         @JavascriptInterface public void openTrailer(String url) {
             Uri uri=Uri.parse(url);
             String host=uri.getHost();

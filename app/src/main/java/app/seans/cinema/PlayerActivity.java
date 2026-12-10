@@ -18,6 +18,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -65,8 +66,11 @@ public class PlayerActivity extends Activity {
     private WebView browser;
     private ExoPlayer player;
     private PlayerView playerView;
-    private View episodePrompt;
-    private Runnable nextEpisodeTick;
+    private WebView overlay;
+    private boolean overlayReady, savable, askResume, holdForResume;
+    private float userRate=1f;
+    private volatile String trackSnapshot="{\"quality\":{\"options\":[],\"current\":0},\"audio\":[],\"text\":[]}";
+    private final java.util.List<String[]> pendingEvents=new java.util.ArrayList<>();
     private VideoQuality quality;
     private WebQuality webQuality;
     private JSONObject item, detail;
@@ -110,7 +114,10 @@ public class PlayerActivity extends Activity {
         screen = new FrameLayout(this);
         screen.setBackgroundColor(PlayerDesign.BACKGROUND);
         setContentView(screen);
-        if(seek>0 && state==null && !"channel".equals(item.optString("kind"))){
+        boolean resumable=seek>0 && state==null && !"channel".equals(item.optString("kind"));
+        // The built-in player asks inside the picture (AnixApp «Продолжить с …»); external players still get the dialog.
+        if(resumable && !external){askResume=true;resolve();}
+        else if(resumable){
             PlayerDesign.Panel choice=design.beginDialog("Продолжить просмотр?");
             String time=android.text.format.DateUtils.formatElapsedTime(seek/1000);
             choice.options(Arrays.asList("Продолжить с "+time,"С начала"),0,index->{
@@ -379,17 +386,16 @@ public class PlayerActivity extends Activity {
         int key=event.getKeyCode();
         if(webQuality!=null && webQuality.blocking() && key!=KeyEvent.KEYCODE_BACK)return true;
         if(cursor!=null && handleCursor(event))return true;
-        if(tv && player!=null && episodePrompt==null && playerView.getUseController() && event.getAction()==KeyEvent.ACTION_DOWN
-                && key>=KeyEvent.KEYCODE_DPAD_UP && key<=KeyEvent.KEYCODE_DPAD_CENTER){
-            if(tools.hasFocus())playerView.showController();
-            View transport=playerView.findViewById(androidx.media3.ui.R.id.exo_center_controls);
-            if(key==KeyEvent.KEYCODE_DPAD_UP && (playerView.isFocused() || transport.hasFocus()
-                    || !playerView.isControllerFullyVisible())){
-                playerView.showController();
-                tools.setVisibility(View.VISIBLE);
-                focusToolbar();
-                return true;
+        if(overlay!=null && overlayReady && player!=null && event.getAction()==KeyEvent.ACTION_DOWN){
+            String action=null;
+            switch(event.getKeyCode()){
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: case KeyEvent.KEYCODE_HEADSETHOOK: action="toggle"; break;
+                case KeyEvent.KEYCODE_MEDIA_PLAY: if(!player.getPlayWhenReady())action="toggle"; else return true; break;
+                case KeyEvent.KEYCODE_MEDIA_PAUSE: if(player.getPlayWhenReady())action="toggle"; else return true; break;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: action="ff"; break;
+                case KeyEvent.KEYCODE_MEDIA_REWIND: action="rew"; break;
             }
+            if(action!=null){overlay.evaluateJavascript("window.SeansPlayer&&SeansPlayer.event('media','"+action+"')",null);return true;}
         }
         if(browser!=null && tools!=null){
             if(key==KeyEvent.KEYCODE_DPAD_UP && tools.getVisibility()!=View.VISIBLE){
@@ -529,90 +535,28 @@ public class PlayerActivity extends Activity {
             finish();
         }
     }
+    // «Сеанс Видео»: ExoPlayer рисует картинку, интерфейс плеера (перенос AnixApp) — прозрачный WebView поверх.
+    @SuppressLint({"SetJavaScriptEnabled","AddJavascriptInterface"})
     @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private void playNative() {
         if (player!=null) return;
         screen.removeAllViews();
+        if(!tv)setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         playerView=(PlayerView)getLayoutInflater().inflate(R.layout.player_view,screen,false);
+        playerView.setUseController(false);
+        playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER);
+        playerView.setKeepContentOnPlayerReset(true);
         screen.addView(playerView);
-        View progress = playerView.findViewById(androidx.media3.ui.R.id.exo_progress);
-        if (progress instanceof androidx.media3.ui.DefaultTimeBar) {
-            androidx.media3.ui.DefaultTimeBar timeBar = (androidx.media3.ui.DefaultTimeBar) progress;
-            timeBar.setPlayedColor(PlayerDesign.ACCENT);
-            timeBar.setScrubberColor(PlayerDesign.ACCENT);
-            timeBar.setBufferedColor(PlayerDesign.MUTED);
-            timeBar.setUnplayedColor(PlayerDesign.PRESSED);
-        }
-        View bottomBar=playerView.findViewById(androidx.media3.ui.R.id.exo_bottom_bar);
-        // Over the picture the bars are shades, not panels: the video stays visible behind the controls.
-        bottomBar.setBackgroundColor(0);
-        View shade=playerView.findViewById(androidx.media3.ui.R.id.exo_controls_background);
-        View center=playerView.findViewById(androidx.media3.ui.R.id.exo_center_controls);
-        if(center!=null)center.setBackground(null);
-        if(shade!=null)shade.setBackground(new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xb3000000,0x33000000,0x33000000,0xcc000000}));
-        if(tv){
-            bottomBar.setPadding(dp(40),0,dp(40),0);
-            if(progress!=null && progress.getLayoutParams() instanceof ViewGroup.MarginLayoutParams){
-                ViewGroup.MarginLayoutParams layout=(ViewGroup.MarginLayoutParams)progress.getLayoutParams();
-                layout.setMarginStart(dp(40));
-                layout.setMarginEnd(dp(40));
-                progress.setLayoutParams(layout);
-            }
-        }
-        design.styleTransportButton(playerView.findViewById(androidx.media3.ui.R.id.exo_play_pause),true);
-        int[] neutralControls={
-                androidx.media3.ui.R.id.exo_prev, androidx.media3.ui.R.id.exo_next,
-                androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_ffwd_with_amount,
-                androidx.media3.ui.R.id.exo_subtitle, androidx.media3.ui.R.id.exo_settings,
-                androidx.media3.ui.R.id.exo_overflow_show, androidx.media3.ui.R.id.exo_overflow_hide
-        };
-        for(int id:neutralControls)design.styleTransportButton(playerView.findViewById(id),false);
-        playerView.setShowSubtitleButton(false);
-        playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
-        toolbar(false);
-        tools.setBackgroundColor(0);
-        View resolution=addTool(R.drawable.player_quality,"Качество");
-        if(local)resolution.setVisibility(View.GONE);
-        resolution.setOnClickListener(v->nativeQuality(true));
-        View audio=addTool(R.drawable.player_voice,"Озвучка");
-        String trackSeries=trackSeries();
-        audio.setOnClickListener(v->AudioMenu.nativeTracks(this,player,design,trackSeries,C.TRACK_TYPE_AUDIO));
-        View subtitles=addTool(R.drawable.player_subtitles,"Субтитры");
-        subtitles.setVisibility(View.GONE);
-        subtitles.setOnClickListener(v->AudioMenu.nativeTracks(this,player,design,trackSeries,C.TRACK_TYPE_TEXT));
-        View skip=addTool(R.drawable.player_skip,showToolLabels ? "85 с" : "Вперёд на 85 секунд");
-        skip.setContentDescription("Вперёд на 85 секунд");
-        skip.setOnClickListener(v->{if(player!=null)player.seekTo(Math.min(player.getCurrentPosition()+85000,Math.max(0,player.getDuration()-1000)));});
-        // A plain MP4 over HTTPS can be kept for offline viewing; HLS/DASH and site players cannot be saved this way.
-        boolean savable=!local && stream.startsWith("https://") && MimeTypes.VIDEO_MP4.equals(mime);
+        savable=!local && stream.startsWith("https://") && MimeTypes.VIDEO_MP4.equals(mime);
         if(!savable && detail.optBoolean("saveOffline") && !local)
             android.widget.Toast.makeText(this,"Это видео нельзя сохранить: сайт отдаёт его не одним MP4-файлом.",android.widget.Toast.LENGTH_LONG).show();
-        if(savable){
-            View save=addTool(R.drawable.player_download,"Скачать");
-            save.setOnClickListener(v->{
-                save.setEnabled(false);
-                new Thread(()->{
-                    String message;
-                    try{
-                        JSONObject request=new JSONObject().put("action","start").put("url",stream)
-                                .put("title",detail.optString("title",item.optString("title"))).put("allowMetered",false)
-                                .put("item",item).put("page",detail.optString("page"));
-                        OfflineDownload.command(this,request);
-                        message="Добавлено в «Загрузки». Скачивание начнётся при подключении к Wi-Fi.";
-                    }catch(Exception e){message=e.getMessage()!=null?e.getMessage():"Не удалось добавить загрузку.";}
-                    String text=message;
-                    runOnUiThread(()->{save.setEnabled(true);android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show();});
-                }).start();
-            });
-            if(detail.optBoolean("saveOffline"))save.performClick();
-        }
-        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility-> tools.setVisibility(visibility));
         DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(headers.getOrDefault("User-Agent",Catalog.UA))
                 .setDefaultRequestProperties(headers).setConnectTimeoutMs(12000).setReadTimeoutMs(18000);
         // Torrents often carry AC3, E-AC3 (DDP), DTS or TrueHD audio that phones cannot decode: FFmpeg takes over then.
+        // If a hardware video decoder fails to start (HEVC 10-bit, Dolby Vision on some TV boxes), the next one is tried.
         DefaultRenderersFactory renderers=new DefaultRenderersFactory(this)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                .setEnableDecoderFallback(true);
         player=new ExoPlayer.Builder(this,renderers).setMediaSourceFactory(
                 new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this,http))).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT,true);
@@ -621,13 +565,14 @@ public class PlayerActivity extends Activity {
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if (!mime.isEmpty()) media.setMimeType(mime);
         player.setMediaItem(media.build(),seek);
+        holdForResume=askResume && seek>0;
         boolean gate=!local && quality.beforePlayback();
-        if(gate){playerView.setUseController(false);tools.setVisibility(View.GONE);}
+        String trackSeries=trackSeries();
         player.addListener(AudioMenu.restore(this,player,trackSeries));
         player.addListener(new Player.Listener() {
             private boolean qualityRequested, silentReported, videoReported;
             @Override public void onTracksChanged(androidx.media3.common.Tracks tracks) {
-                subtitles.setVisibility(tracks.isTypeSupported(C.TRACK_TYPE_TEXT)?View.VISIBLE:View.GONE);
+                updateTracks();
                 if(!videoReported && tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO)){
                     videoReported=true;
                     String codec="";
@@ -652,26 +597,24 @@ public class PlayerActivity extends Activity {
                     android.widget.Toast.makeText(PlayerActivity.this,"Устройство не воспроизводит звук этого видео"+codec+". Выберите другую раздачу или источник.",android.widget.Toast.LENGTH_LONG).show();
                 }
             }
-            @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition,
-                                                          int reason) {
-                if (completed && reason == Player.DISCONTINUITY_REASON_SEEK
-                        && newPosition.positionMs < oldPosition.positionMs) {
-                    completed=false;
-                    dismissNextEpisodePrompt();
-                }
-            }
+            @Override public void onRenderedFirstFrame() { overlayEvent("firstFrame",null); }
             @Override public void onPlaybackStateChanged(int state) {
                 if(state==Player.STATE_READY && gate && !qualityRequested){
-                    qualityRequested=true;nativeQuality(false);
+                    qualityRequested=true;nativeQuality();
                 }
                 if (state==Player.STATE_ENDED) {
                     completed=true; seek=0; record();
                     OfflineDownload.markWatched(PlayerActivity.this,getIntent().getData(),detail.optString("page"));
-                    if (detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext")) nextEpisodeCountdown(); else playerView.showController();
+                    overlayEvent("ended",null);
                 }
+                pushState();
             }
             @Override public void onIsPlayingChanged(boolean playing){
                 if(playing && !started){started=true;save.run();}
+                pushState();
+            }
+            @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) {
+                if (completed && reason==Player.DISCONTINUITY_REASON_SEEK && newPosition.positionMs<oldPosition.positionMs) completed=false;
             }
             @Override public void onPlayerError(PlaybackException e) {
                 ErrorJournal.add(PlayerActivity.this,"playback",e.getErrorCodeName());
@@ -679,90 +622,221 @@ public class PlayerActivity extends Activity {
                 if (!started && detail.optBoolean("reusedSource")) { otherSources(); return; }
                 JSONObject source = sources.optJSONObject(selected);
                 boolean torrent = source != null && "torrentLocal".equals(source.optString("type"));
-                PlayerDesign.Panel error=design.beginDialog("Не удалось воспроизвести видео");
-                error.note(local?"Файл недоступен или его формат не поддерживается.":
-                        torrent?"TorrServe не смог открыть файл.":"Видеосервер не отдал поток.");
                 boolean picker=detail.optBoolean("torrentPicker");
-                if(picker || (!local && !torrent)){
-                    error.addAction(picker ? R.drawable.player_folder : R.drawable.player_source,
-                            picker ? "Файлы раздачи" : "Другой источник",true,()->{
-                                error.dismiss();
-                                chooseSource();
-                            });
-                }
-                error.addAction(R.drawable.player_retry,"Повторить",!picker && (local || torrent),()->{
-                    error.dismiss();
-                    resolve();
-                });
-                error.setOnCancelListener(dialog -> finish());
-                error.show();
+                boolean decoding=e.errorCode==PlaybackException.ERROR_CODE_DECODING_FAILED
+                        || e.errorCode==PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+                        || e.errorCode==PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                        || e.errorCode==PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES;
+                try{
+                    JSONArray actions=new JSONArray();
+                    if(picker || (!local && !torrent))
+                        actions.put(new JSONObject().put("id","source").put("label",picker?"Файлы раздачи":"Другой источник").put("primary",picker || decoding));
+                    actions.put(new JSONObject().put("id","retry").put("label","Повторить").put("primary",!picker && !decoding && (local || torrent)));
+                    String text=decoding?"Устройство не смогло декодировать это видео. Выберите раздачу в H.264 (AVC) или другом качестве.":
+                            local?"Файл недоступен или его формат не поддерживается.":
+                            torrent?"TorrServe не смог открыть файл.":"Видеосервер не отдал поток.";
+                    overlayEvent("error",new JSONObject().put("title","Не удалось воспроизвести видео").put("text",text).put("actions",actions));
+                }catch(org.json.JSONException ignored){}
             }
         });
-        player.prepare(); if(!gate)player.play(); playerView.requestFocus();
+        ui.post(stateTicker);
+        overlay=new WebView(this);
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+        overlay.getSettings().setJavaScriptEnabled(true);
+        overlay.getSettings().setAllowFileAccess(false);
+        overlay.setVerticalScrollBarEnabled(false);
+        overlay.setHorizontalScrollBarEnabled(false);
+        overlay.setFocusable(true);
+        overlay.setFocusableInTouchMode(true);
+        overlay.addJavascriptInterface(new OverlayBridge(),"Native");
+        overlay.setWebViewClient(new androidx.webkit.WebViewClientCompat(){
+            private final androidx.webkit.WebViewAssetLoader assets=new androidx.webkit.WebViewAssetLoader.Builder()
+                    .addPathHandler("/assets/",new androidx.webkit.WebViewAssetLoader.AssetsPathHandler(PlayerActivity.this)).build();
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
+                return assets.shouldInterceptRequest(request.getUrl());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
+        });
+        screen.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
+        overlay.loadUrl("https://appassets.androidplatform.net/assets/player/index.html");
+        overlay.requestFocus();
+        if(detail.optBoolean("saveOffline") && savable)download();
+        player.prepare();
+        if(!gate && !holdForResume)player.play();
+    }
+    private final Runnable stateTicker=new Runnable(){public void run(){
+        if(player==null)return;
+        pushState();
+        ui.postDelayed(this,250);
+    }};
+    private void pushState(){
+        if(player==null || overlay==null || !overlayReady)return;
+        try{
+            JSONObject s=new JSONObject()
+                    .put("pos",player.getCurrentPosition()).put("dur",Math.max(0,player.getDuration()))
+                    .put("buf",player.getBufferedPosition())
+                    .put("playing",player.getPlayWhenReady() && player.getPlaybackState()!=Player.STATE_ENDED)
+                    .put("buffering",player.getPlaybackState()==Player.STATE_BUFFERING)
+                    .put("ready",player.getPlaybackState()==Player.STATE_READY || player.getPlaybackState()==Player.STATE_ENDED)
+                    .put("rate",(double)userRate);
+            overlay.evaluateJavascript("window.SeansPlayer&&SeansPlayer.state("+s+")",null);
+        }catch(org.json.JSONException ignored){}
+    }
+    private void overlayEvent(String type,JSONObject data){
+        if(overlay==null)return;
+        if(!overlayReady){pendingEvents.add(new String[]{type,data==null?"null":data.toString()});return;}
+        overlay.evaluateJavascript("window.SeansPlayer&&SeansPlayer.event("+JSONObject.quote(type)+","+(data==null?"null":data.toString())+")",null);
     }
     @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-    private void nativeQuality(boolean manual){
+    private void updateTracks(){
+        if(player==null)return;
+        try{
+            JSONObject result=new JSONObject();
+            JSONArray options=new JSONArray();
+            TreeMap<Integer,TrackSelectionOverride> heights=VideoQuality.tracks(player);
+            boolean fixed=player.getTrackSelectionParameters().overrides.values().stream().anyMatch(o->o.getType()==C.TRACK_TYPE_VIDEO);
+            Format current=player.getVideoFormat();
+            if(heights.size()>1 && !local){
+                options.put(new JSONObject().put("id",0).put("label","Авто"));
+                for(int h:heights.descendingKeySet())options.put(new JSONObject().put("id",h).put("label",h+"p"));
+            }
+            result.put("quality",new JSONObject().put("options",options).put("current",fixed && current!=null?current.height:0));
+            result.put("audio",AudioMenu.list(player,C.TRACK_TYPE_AUDIO));
+            result.put("text",AudioMenu.list(player,C.TRACK_TYPE_TEXT));
+            trackSnapshot=result.toString();
+        }catch(org.json.JSONException ignored){}
+        overlayEvent("tracks",null);
+    }
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    private void applyHeight(int height){
+        if(player==null)return;
+        TreeMap<Integer,TrackSelectionOverride> tracks=VideoQuality.tracks(player);
+        TrackSelectionParameters.Builder selection=player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO);
+        if(tracks.containsKey(height))selection.setOverrideForType(tracks.get(height));
+        player.setTrackSelectionParameters(selection.build());
+    }
+    // Quality saved for the season (or «always maximum») is asked before the first frame, as before.
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    private void nativeQuality(){
         if(player==null)return;
         ExoPlayer target=player;
         TreeMap<Integer,TrackSelectionOverride> tracks=VideoQuality.tracks(target);
-        Format current=target.getVideoFormat();
-        boolean fixed=target.getTrackSelectionParameters().overrides.values().stream().anyMatch(o->o.getType()==C.TRACK_TYPE_VIDEO);
-        int selectedHeight=fixed && current!=null?current.height:0;
-        quality.choose(new ArrayList<>(tracks.keySet()),selectedHeight,manual,"Авто",height->{
+        quality.choose(new ArrayList<>(tracks.keySet()),0,false,"Авто",height->{
             if(target!=player || isFinishing())return;
-            TrackSelectionParameters.Builder selection=target.getTrackSelectionParameters().buildUpon()
-                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO);
-            if(tracks.containsKey(height))selection.setOverrideForType(tracks.get(height));
-            target.setTrackSelectionParameters(selection.build());
-            if(!manual){
-                playerView.setUseController(true);
-                if(foreground)target.play();else resumePlay=true;
-            }
-        },()->{if(!manual)finish();});
+            applyHeight(height);
+            if(holdForResume)return;
+            if(foreground)target.play();else resumePlay=true;
+        },this::finish);
     }
-    // At the end of an episode: count down 10 seconds, then hand over to the catalogue to start the next one.
-    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-    private void nextEpisodeCountdown() {
-        playerView.hideController();
-        LinearLayout box=new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20),dp(16),dp(20),dp(16));
-        box.setBackground(design.surface(PlayerDesign.SURFACE,22));
-        TextView text=new TextView(this);
-        text.setTextColor(PlayerDesign.TEXT);
-        text.setTextSize(tv ? 22 : 18);
-        box.addView(text);
-        LinearLayout row=new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0,dp(12),0,0);
-        View now=design.action(R.drawable.player_play,"Смотреть",true,true);
-        View stop=design.action(R.drawable.player_close,"Отмена",false,false);
-        row.addView(now);
-        LinearLayout.LayoutParams stopLayout=new LinearLayout.LayoutParams(-2,-2);
-        stopLayout.setMarginStart(dp(8));
-        row.addView(stop,stopLayout);
-        box.addView(row);
-        int inset=dp(tv ? 40 : 16);
-        FrameLayout.LayoutParams placement=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
-        placement.setMargins(inset,0,inset,inset);
-        screen.addView(box,placement);
-        episodePrompt=box;
-        final int[] left={10};
-        Runnable go=()->{setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();};
-        nextEpisodeTick=()->{
-            if(isFinishing())return;
-            if(left[0]<=0){go.run();return;}
-            text.setText("Следующая серия через "+left[0]+" с");left[0]--;ui.postDelayed(nextEpisodeTick,1000);
-        };
-        now.setOnClickListener(v->{dismissNextEpisodePrompt();go.run();});
-        stop.setOnClickListener(v->{dismissNextEpisodePrompt();playerView.showController();});
-        nextEpisodeTick.run();now.requestFocus();
+    private void download(){
+        new Thread(()->{
+            String message;
+            try{
+                JSONObject request=new JSONObject().put("action","start").put("url",stream)
+                        .put("title",detail.optString("title",item.optString("title"))).put("allowMetered",false)
+                        .put("item",item).put("page",detail.optString("page"));
+                OfflineDownload.command(this,request);
+                message="Добавлено в «Загрузки». Скачивание начнётся при подключении к Wi-Fi.";
+            }catch(Exception e){message=e.getMessage()!=null?e.getMessage():"Не удалось добавить загрузку.";}
+            String text=message;
+            runOnUiThread(()->android.widget.Toast.makeText(this,text,android.widget.Toast.LENGTH_LONG).show());
+        }).start();
     }
-    private void dismissNextEpisodePrompt() {
-        if(nextEpisodeTick!=null)ui.removeCallbacks(nextEpisodeTick);
-        if(episodePrompt!=null)screen.removeView(episodePrompt);
-        episodePrompt=null;
-        nextEpisodeTick=null;
+    private String overlayConfig(){
+        try{
+            JSONObject source=sources.optJSONObject(selected);
+            String show=item.optString("title"), episode=detail.optString("title");
+            boolean picker=detail.optBoolean("torrentPicker");
+            String action=local?"":picker?"Раздача":detail.optBoolean("seriesChoice") || sources.length()>1?"Источник":"";
+            JSONObject c=new JSONObject()
+                    .put("mode",tv?"tv":"phone")
+                    .put("title",show.isEmpty()?episode:show)
+                    .put("subtitle",show.isEmpty() || episode.equals(show)?"":episode)
+                    .put("sourceLabel",local?"Загрузка":source==null?"":source.optString("label"))
+                    .put("sourceAction",action)
+                    .put("hasNext",detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext"))
+                    .put("savable",savable)
+                    .put("poster",item.optString("poster",item.optString("image")))
+                    .put("skip",85);
+            if(holdForResume)c.put("resume",new JSONObject().put("pos",seek/1000.0).put("dur",History.duration(this,detail.optString("page"))/1000.0));
+            return c.toString();
+        }catch(org.json.JSONException e){return "{}";}
+    }
+    /** Commands from the overlay page. Methods run on a WebView thread, so the player is touched on the main thread. */
+    private final class OverlayBridge {
+        @JavascriptInterface public String config(){return overlayConfig();}
+        @JavascriptInterface public String tracks(){return trackSnapshot;}
+        @JavascriptInterface public String levels(){
+            android.media.AudioManager audio=getSystemService(android.media.AudioManager.class);
+            float bright=getWindow().getAttributes().screenBrightness;
+            if(bright<0)try{bright=android.provider.Settings.System.getInt(getContentResolver(),android.provider.Settings.System.SCREEN_BRIGHTNESS)/255f;}catch(Exception e){bright=0.5f;}
+            try{
+                return new JSONObject().put("volume",audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC))
+                        .put("max",audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)).put("brightness",(double)bright).toString();
+            }catch(org.json.JSONException e){return "null";}
+        }
+        @JavascriptInterface public void command(String name,String arg){runOnUiThread(()->overlayCommand(name,arg));}
+    }
+    private void overlayCommand(String name,String arg){
+        if(isFinishing() || isDestroyed())return;
+        if("ready".equals(name)){
+            overlayReady=true;
+            for(String[] e:pendingEvents)overlay.evaluateJavascript("window.SeansPlayer&&SeansPlayer.event("+JSONObject.quote(e[0])+","+e[1]+")",null);
+            pendingEvents.clear();
+            pushState();
+            return;
+        }
+        if("back".equals(name)){finish();return;}
+        if("source".equals(name)){chooseSource();return;}
+        if("next".equals(name)){
+            setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();return;
+        }
+        if("retry".equals(name)){resolve();return;}
+        if("download".equals(name)){download();return;}
+        if("volume".equals(name)){
+            try{getSystemService(android.media.AudioManager.class).setStreamVolume(android.media.AudioManager.STREAM_MUSIC,Integer.parseInt(arg),0);}catch(Exception ignored){}
+            return;
+        }
+        if("brightness".equals(name)){
+            try{
+                WindowManager.LayoutParams attrs=getWindow().getAttributes();
+                attrs.screenBrightness=Math.max(0.02f,Math.min(1f,Float.parseFloat(arg)));
+                getWindow().setAttributes(attrs);
+            }catch(NumberFormatException ignored){}
+            return;
+        }
+        if(player==null)return;
+        switch(name){
+            case "play": if(player.getPlaybackState()==Player.STATE_ENDED)player.seekTo(0); player.play(); break;
+            case "pause": player.pause(); break;
+            case "seek": try{player.seekTo(Long.parseLong(arg));}catch(NumberFormatException ignored){} break;
+            case "rate":
+                try{
+                    float r=Float.parseFloat(arg);
+                    player.setPlaybackSpeed(r);
+                    // Удержание пальцем даёт временное 2×, выбранная скорость остаётся прежней.
+                    if(!"2".equals(arg) || userRate==2f)userRate=r;
+                }catch(NumberFormatException ignored){}
+                break;
+            case "quality": try{applyHeight(Integer.parseInt(arg));}catch(NumberFormatException ignored){} break;
+            case "audio": try{AudioMenu.pick(this,player,trackSeries(),C.TRACK_TYPE_AUDIO,Integer.parseInt(arg));}catch(NumberFormatException ignored){} break;
+            case "text": try{AudioMenu.pick(this,player,trackSeries(),C.TRACK_TYPE_TEXT,Integer.parseInt(arg));}catch(NumberFormatException ignored){} break;
+            case "resume":
+                holdForResume=false;
+                if("restart".equals(arg)){
+                    player.seekTo(0);seek=0;
+                    History.save(this,item,detail.optString("page"),detail.optString("title"),0,0,false);
+                }
+                player.play();
+                break;
+        }
+        pushState();
+    }
+    @Override public void onBackPressed() {
+        if(overlay==null || !overlayReady){super.onBackPressed();return;}
+        overlay.evaluateJavascript("window.SeansPlayer?SeansPlayer.back():false",value->{
+            if(!"true".equals(value) && !isFinishing())finish();
+        });
     }
     private void record() {
         if (player!=null && started) {
@@ -780,9 +854,13 @@ public class PlayerActivity extends Activity {
         v.stopLoading(); v.destroy();
     }
     private void releasePlayer() {
-        dismissNextEpisodePrompt();
-        ui.removeCallbacks(save); record();
+        ui.removeCallbacks(save); ui.removeCallbacks(stateTicker); record();
         if (player!=null) { playerView.setPlayer(null); player.release(); player=null; }
+        if (overlay!=null) {
+            WebView v=overlay; overlay=null; overlayReady=false; pendingEvents.clear();
+            if (v.getParent() instanceof ViewGroup) ((ViewGroup)v.getParent()).removeView(v);
+            v.destroy();
+        }
     }
     @Override protected void onPause() {
         foreground=false;

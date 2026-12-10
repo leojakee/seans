@@ -254,6 +254,7 @@ function showSettings() {
             try{await checkUpdate(true);}catch(_){}
             if(Cinema.betaUpdates()===value)caption.textContent=available();
         })));
+    page.append(componentCredits());
     root.replaceChildren(page);
     if(tmdbAvailable()){
         const credits=el('section','credits');
@@ -263,6 +264,26 @@ function showSettings() {
         page.append(credits);
     }
     if(mode==='tv')focus(page.querySelector('.settings-row'));
+}
+// Фирменные модули и то, из чего они собраны: лицензии требуют назвать авторов.
+const componentSources=[
+    ['Сеанс Видео','Интерфейс плеера: AnixApp, © Maks1mio, PolyForm Noncommercial 1.0.0','https://github.com/Anixapp-Community/anixapp'],
+    ['Сеанс Видео','Воспроизведение: AndroidX Media3 (ExoPlayer), Apache 2.0','https://github.com/androidx/media'],
+    ['Сеанс Видео','Звук AC3, E-AC3, DTS, TrueHD: FFmpeg через Jellyfin media3-ffmpeg-decoder, LGPL 2.1','https://github.com/jellyfin/jellyfin-androidx-media'],
+    ['Сеанс Видео','Иконки плеера: Lucide, ISC','https://lucide.dev'],
+];
+function componentCredits(){
+    const box=el('details','component-credits');
+    box.append(el('summary','','Из чего собран «Сеанс»'));
+    const list=el('ul','component-list');
+    for(const [module,text,url] of componentSources){
+        const row=el('li');
+        row.append(el('b','',module+'. '),document.createTextNode(text+' '),
+            btn('Открыть',()=>Cinema.openProject(url),'subtle'));
+        list.append(row);
+    }
+    box.append(list);
+    return box;
 }
 function errorReport(){
     beginDialog('error-report','Отправить отчёт');

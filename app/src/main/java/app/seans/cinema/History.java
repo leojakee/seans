@@ -43,6 +43,14 @@ final class History {
         }
         return 0;
     }
+    static long duration(Context context,String page) {
+        JSONArray history=all(context);
+        for (int i=0; i<history.length(); i++) {
+            JSONObject row=history.optJSONObject(i);
+            if (row != null && page.equals(row.optString("page"))) return row.optLong("duration");
+        }
+        return 0;
+    }
     static void opened(Context context,JSONObject item,String page,String title) {
         JSONArray history=all(context);
         for(int i=0;i<history.length();i++){

@@ -730,3 +730,4 @@ body .veil .modal-heading,.tv .veil[data-kind] .modal-heading{padding:var(--moda
 .pick-list{max-height:50vh;overflow:auto}
 .pick-list .option[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .pick-list .option[aria-pressed=true]:after{content:'✓';margin-left:auto}
+.component-credits{margin-top:28px}.component-credits summary{cursor:pointer;font-weight:600;padding:10px 0}.component-list{margin:0;padding:0 0 0 18px;display:grid;gap:10px;color:var(--text-2)}.component-list b{color:var(--text)}.component-list button{margin-left:6px}
