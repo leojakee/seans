@@ -1,6 +1,8 @@
 package app.seans.cinema;
 
+import android.content.Context;
 import android.net.Uri;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -8,8 +10,36 @@ import java.net.URL;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Client for a TorrServe instance already running on this device. */
+/**
+ * Torrent playback inside the app. By default it goes through the built-in engine «Сеанс Торрент»
+ * ({@link TorrentEngine}); in Settings it can be switched to a TorrServe app already running on this device.
+ */
 final class LocalTorrServe {
+    private static final String PREFERENCES = "torrentEngine";
+    private static Context app;
+
+    /** Called once from MainActivity and PlayerActivity: the built-in engine keeps its cache in this app's folders. */
+    static synchronized void init(Context context) { if (app == null) app = context.getApplicationContext(); }
+
+    /** true when the user chose an external TorrServe instead of the built-in engine. */
+    static boolean external() {
+        Context context = app;
+        return context != null && context.getSharedPreferences(PREFERENCES, 0).getBoolean("external", false);
+    }
+
+    static void setExternal(boolean external) {
+        Context context = app;
+        if (context != null) context.getSharedPreferences(PREFERENCES, 0).edit().putBoolean("external", external).apply();
+    }
+
+    private static TorrentEngine engine() throws IOException {
+        Context context = app;
+        if (context == null) throw new IOException("Торрент-движок ещё не готов.");
+        File cache = context.getExternalCacheDir();
+        if (cache == null || !(cache.isDirectory() || cache.mkdirs())) cache = context.getCacheDir();
+        return TorrentEngine.get(new File(cache, "torrents"));
+    }
+
     private static final String ROOT = "http://127.0.0.1:8090";
     private static final String BASE = ROOT + "/stream";
     /** TorrServer waits for torrent metadata up to a minute plus its disconnect timeout (30 s by default). */
@@ -23,7 +53,7 @@ final class LocalTorrServe {
 
     /** TorrServe is running, but found no peers that could send the torrent's file list. */
     static final class NoPeersException extends IOException {
-        NoPeersException() { super("Раздача не отвечает: TorrServe не нашёл участников. Выберите другую раздачу."); }
+        NoPeersException() { super("Раздача не отвечает: не нашлось участников. Выберите другую раздачу."); }
     }
 
     /** A quick request that answers at once whenever the server is up, whatever the torrents do. */
@@ -46,6 +76,7 @@ final class LocalTorrServe {
         if (magnet.length() > 8192 || !magnet.startsWith("magnet:?")
                 || !magnet.matches("(?is).*[:?&]xt=urn:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})(?:&[^\\s]*)?$"))
             throw new IOException("Не удалось прочитать ссылку на раздачу.");
+        if (!external()) return builtInFiles(magnet, waitMs);
         ping();
         String address = Uri.parse(BASE).buildUpon().appendQueryParameter("link", magnet)
                 .appendQueryParameter("stat", "").build().toString();
@@ -82,6 +113,21 @@ final class LocalTorrServe {
         }
     }
 
+    private static JSONObject builtInFiles(String magnet, int waitMs) throws Exception {
+        TorrentEngine engine = engine();
+        java.util.List<TorrentEngine.Entry> entries;
+        try {
+            entries = engine.files(magnet, Math.max(5000, Math.min(waitMs, METADATA_TIMEOUT)));
+        } catch (TorrentEngine.NoPeersException e) {
+            throw new NoPeersException();
+        }
+        JSONArray files = new JSONArray();
+        for (TorrentEngine.Entry entry : entries)
+            if (entry.path.matches(VIDEO))
+                files.put(new JSONObject().put("id", entry.index).put("path", entry.path).put("bytes", entry.length));
+        return new JSONObject().put("hash", engine.hashFor(magnet)).put("files", files);
+    }
+
     private static String errorBody(HttpURLConnection connection) {
         try (InputStream error = connection.getErrorStream()) {
             return error == null ? "" : StreamIo.readUtf8(error, 4096);
@@ -92,6 +138,13 @@ final class LocalTorrServe {
 
     static String stream(String hash, int index) {
         if (!validHash(hash) || index < 0) return "";
+        if (!external()) {
+            try {
+                return engine().streamUrl(hash, index);
+            } catch (IOException e) {
+                return "";
+            }
+        }
         return Uri.parse(BASE).buildUpon().appendPath("video").appendQueryParameter("link", hash)
                 .appendQueryParameter("index", Integer.toString(index)).appendQueryParameter("play", "").build().toString();
     }

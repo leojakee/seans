@@ -10,3 +10,6 @@
 -keep class io.github.anilbeesetti.nextlib.media3ext.ffdecoder.** { *; }
 # The error journal stores exception class names: keep them readable instead of "a".
 -keepnames class * extends java.lang.Throwable
+# «Сеанс Торрент»: jlibtorrent's SWIG classes are created and called from native code.
+-keep class com.frostwire.jlibtorrent.** { *; }
+-dontwarn com.frostwire.jlibtorrent.**

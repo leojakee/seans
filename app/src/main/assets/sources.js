@@ -186,9 +186,26 @@ function settings() {
 const playbackDefaults={
     video:{key:'defaultVideoPlayer',title:'Видеоплеер',builtIn:'Встроенный Media3',external:'Внешнее приложение',
         description:'Выбор применяется к прямым видеопотокам. Внешний плеер выбирает Android.'},
-    torrent:{key:'defaultTorrentPlayer',title:'Открытие торрентов',builtIn:'В «Сеансе» через TorrServe',external:'Внешнее приложение',
-        description:'Для просмотра в «Сеансе» нужен запущенный локальный сервер TorrServe. Внешнее приложение выбирает Android.'}
+    torrent:{key:'defaultTorrentPlayer',title:'Открытие торрентов',builtIn:'В «Сеансе»',external:'Внешнее приложение',
+        description:'В «Сеансе» раздачу скачивает встроенный движок «Сеанс Торрент» или ваш TorrServe, см. «Торрент-движок». Внешнее приложение выбирает Android.'}
 };
+// Which engine plays torrents inside «Сеанс»: the built-in one or a TorrServe app the user runs.
+function torrentEngineLabel(){return Cinema.externalTorrServe()?'TorrServe':'Сеанс Торрент';}
+function torrentEngineDialog(){
+    beginDialog('torrent-engine','Торрент-движок');
+    modal.append(el('p','note','«Сеанс Торрент» встроен в приложение: ничего ставить не нужно, скачиваются только части фильма рядом с местом просмотра, а кэш удаляется сам. TorrServe — отдельное приложение, его нужно установить и запустить.'));
+    const selected=Cinema.externalTorrServe();
+    for(const [external,label] of [[false,'Сеанс Торрент (встроенный)'],[true,'Внешний TorrServe']]){
+        const choice=btn(label,()=>{
+            Cinema.setExternalTorrServe(external);
+            settings();
+            focus([...root.querySelectorAll('.settings-row')].find(row=>row.firstElementChild?.textContent==='Торрент-движок'));
+        },'option');
+        choice.setAttribute('aria-pressed',String(selected===external));
+        modal.append(choice);
+    }
+    focus(modal.querySelector('[aria-pressed=true]'));
+}
 function prefersExternal(type){
     return localStorage.getItem(playbackDefaults[type].key)==='external';
 }
@@ -270,6 +287,7 @@ function showSettings() {
             setting('Плитки',()=>tilesDialog(),tileLabel()),
             setting('Видеоплеер',()=>playbackDefaultDialog('video'),playbackDefaultLabel('video')),
             setting('Открытие торрентов',()=>playbackDefaultDialog('torrent'),playbackDefaultLabel('torrent')),
+            setting('Торрент-движок',torrentEngineDialog,torrentEngineLabel()),
             settingSwitch('Смотреть только через торрент',torrentOnly(),value=>setTorrentOnly(value)),
             settingSwitch('Всегда максимальное качество',Cinema.maximumQuality(),value=>Cinema.setMaximumQuality(value)),
             settingSwitch('Уведомления о новых сериях',Cinema.episodeAlerts(),value=>Cinema.setEpisodeAlerts(value)),
@@ -308,6 +326,8 @@ const componentSources=[
     ['Сеанс Видео','Воспроизведение: AndroidX Media3 (ExoPlayer), Apache 2.0','https://github.com/androidx/media'],
     ['Сеанс Видео','Программные декодеры звука и видео (AC3, E-AC3, TrueHD, H.264, HEVC): FFmpeg через NextLib, GPL-3.0','https://github.com/anilbeesetti/nextlib'],
     ['Сеанс Видео','Иконки плеера: Lucide, ISC','https://lucide.dev'],
+    ['Сеанс Торрент','Торрент-движок: libtorrent (Arvid Norberg), BSD-3-Clause','https://github.com/arvidn/libtorrent'],
+    ['Сеанс Торрент','Связка libtorrent для Java и Android: FrostWire jlibtorrent, MIT','https://github.com/frostwire/frostwire-jlibtorrent'],
 ];
 function componentCredits(){
     const box=el('details','component-credits');
@@ -1127,7 +1147,7 @@ function groupedTorrent(release){
 }
 async function launchGroupedEntry(item,torrent,entries,entry){
     beginDialog('torrent-episode','Сезон '+entry.season+' · серия '+entry.episode);
-    const status=el('p','note','Подключаю серию через локальный TorrServe…');status.setAttribute('role','status');
+    const status=el('p','note','Подключаю серию…');status.setAttribute('role','status');
     modal.append(status);
     const slow=setTimeout(()=>{if(status.isConnected)status.textContent=slowTorrentPhrase;},8000);
     try{
@@ -1163,22 +1183,22 @@ function launchTorrentEntry(item,torrent,entries,entry){
         next?{item,torrent,entries,entry:next}:null);
 }
 
-// Shown while TorrServe is still collecting a torrent's file list from its peers.
-const slowTorrentPhrase='TorrServe ищет участников раздачи. Если их мало, это займёт до полутора минут…';
+// Shown while the torrent engine is still collecting a torrent's file list from its peers.
+const slowTorrentPhrase='Ищу участников раздачи. Если их мало, это займёт до полутора минут…';
 function localTorrentDialog(item,release,backToList,hint={}){
     beginDialog('torrent-files',release.title);
-    const status=el('p','note','Получаю список файлов через локальный TorrServe…');
+    const status=el('p','note','Получаю список файлов раздачи…');
     status.setAttribute('role','status');
     const seasons=el('div','torrent-seasons section');
     const files=el('div','source-options');
     const actions=el('div','wrap source-extras');
-    const external=ibtn('external','Открыть в TorrServe',()=>Cinema.openTorrent(release.magnet),'secondary');
+    const external=ibtn('external','Открыть в другом приложении',()=>Cinema.openTorrent(release.magnet),'secondary');
     const goBack=ibtn('back','К раздачам',backToList,'subtle');
     actions.append(external,goBack);
     modal.append(status,seasons,files,actions);
     if(mode==='tv')focus(goBack);
     async function load(){
-        status.textContent='Получаю список файлов через локальный TorrServe…';
+        status.textContent='Получаю список файлов раздачи…';
         files.replaceChildren();
         if(mode==='tv' && !modal.contains(document.activeElement))focus(goBack);
         const slow=setTimeout(()=>{if(status.isConnected && !files.childElementCount)status.textContent=slowTorrentPhrase;},8000);
@@ -1246,6 +1266,7 @@ function localTorrentDialog(item,release,backToList,hint={}){
                 modal.append(el('p','note','«Сеанс» не достучался до TorrServe на этом устройстве. Откройте приложение TorrServe, нажмите «Запустить» и повторите.'));
                 if(Cinema.hasTorrServe())modal.append(btn('Открыть TorrServe',()=>Cinema.openTorrServeApp(),'secondary'));
                 modal.append(btn('Как установить',()=>Cinema.torrServeProject(),'secondary'));
+                modal.append(btn('Смотреть через «Сеанс Торрент»',()=>{Cinema.setExternalTorrServe(false);localTorrentDialog(item,release,backToList,hint);},'secondary'));
                 const retry=btn('Повторить',()=>localTorrentDialog(item,release,backToList,hint),'primary');
                 modal.append(retry);focus(retry);return;
             }
@@ -1258,7 +1279,7 @@ function localTorrentDialog(item,release,backToList,hint={}){
 
 function playLocalTorrent(item,page,title,hash,index,next=null,pickerHash=hash){
     torrentContinuation=next;
-    const source={type:'torrentLocal',label:'TorrServe',hash,index};
+    const source={type:'torrentLocal',label:torrentEngineLabel(),hash,index};
     const canReopen=torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===pickerHash;
     Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source],
         torrentNext:!!next,torrentPicker:canReopen}),0,false);

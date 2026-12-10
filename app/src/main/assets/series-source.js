@@ -246,7 +246,7 @@ const torrentSeasonChoice=new Map();
 function appendTorrentParts(item,source,body,primary){
     const release=source.release;
     const section=el('section','section torrent-parts');
-    const status=el('p','note','Получаю серии из раздачи через TorrServe…');status.setAttribute('role','status');
+    const status=el('p','note','Получаю серии из раздачи…');status.setAttribute('role','status');
     section.append(status);body.append(section);
     const slow=setTimeout(()=>{if(status.isConnected)status.textContent=slowTorrentPhrase;},8000);
     const year=item.year || detail?.year || '';

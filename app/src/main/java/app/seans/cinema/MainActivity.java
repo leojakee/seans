@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        LocalTorrServe.init(this);
         readLaunch(getIntent());
         PackageInfo provider = WebViewCompat.getCurrentWebViewPackage(this);
         if (provider == null || webViewMajor(provider) < MIN_WEBVIEW) {
@@ -584,6 +585,9 @@ public class MainActivity extends Activity {
             return intent!=null?intent:getPackageManager().getLeanbackLaunchIntentForPackage("ru.yourok.torrserve");
         }
         @JavascriptInterface public boolean hasTorrServe(){return torrServeIntent()!=null;}
+        /** true: torrents play through an external TorrServe; false: through the built-in «Сеанс Торрент». */
+        @JavascriptInterface public boolean externalTorrServe(){return LocalTorrServe.external();}
+        @JavascriptInterface public void setExternalTorrServe(boolean external){LocalTorrServe.setExternal(external);}
         /** Video formats any decoder of this device takes: releases in other formats are marked in the list. */
         @JavascriptInterface public String videoSupport(){return VideoSupport.json(MainActivity.this);}
         @JavascriptInterface public void openTorrServeApp(){runOnUiThread(()->{

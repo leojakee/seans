@@ -1451,7 +1451,7 @@ function watchWay(online=()=>otherSites(),external=false,again=false){
     // A series asks for the voice-over and quality and picks the release itself; a film lists the releases.
     // «Продолжить» on the card reuses the remembered release; here a series always chooses anew.
     row('torrent','Через торрент',seriesLike?(choice.voice?'Прошлый выбор: '+torrentChoiceLabel(choice):'Озвучка и качество, раздача подберётся сама'):
-        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров, видео через TorrServe',
+        saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров прямо в «Сеансе»',
         ()=>seriesLike?torrentEpisode(item,year,hint,true):torrentDialog(item,year,hint));
     focus(modal.querySelector('.option'));
 }
