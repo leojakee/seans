@@ -32,9 +32,11 @@ android {
         resValue 'string', 'feedback_token', feedbackToken
         testInstrumentationRunner 'app.seans.cinema.UpgradeProbe'
         minSdk 26
+        // FFmpeg is shipped for phones and TV boxes (ARM) and for the x86_64 emulator only.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
         targetSdk 35
-        versionCode 45
-        versionName '2.2-beta.23'
+        versionCode 46
+        versionName '2.2-beta.24'
         def journal = rootProject.file('CHANGELOG.md').readLines('UTF-8')
         def section = journal.indexOf('## ' + versionName)
         if (section < 0) throw new GradleException("Missing changelog for " + versionName)
@@ -71,10 +73,11 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.work:work-runtime:2.9.1'
     implementation 'org.jsoup:jsoup:1.18.3'
-    implementation 'androidx.media3:media3-exoplayer:1.5.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
-    implementation 'androidx.media3:media3-ui:1.5.1'
-    // AC3, E-AC3, DTS, TrueHD and Opus audio of torrent releases; Jellyfin's build of the Media3 FFmpeg extension.
-    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1'
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-dash:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+    // FFmpeg software decoders (NextLib, GPL-3): AC3, E-AC3, DTS, TrueHD audio and H.264/HEVC video of torrent
+    // releases when the device's own decoders cannot play them.
+    implementation 'io.github.anilbeesetti:nextlib-media3ext:1.8.0-0.9.0'
 }

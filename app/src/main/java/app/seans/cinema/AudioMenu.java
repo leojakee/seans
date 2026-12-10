@@ -93,6 +93,28 @@ final class AudioMenu {
         dialog.show();
     }
 
+    /** Tracks for the player overlay: [{name,on}], in the order {@link #pick} takes. */
+    static JSONArray list(Player player,int type) {
+        JSONArray rows=new JSONArray();
+        if(player==null)return rows;
+        boolean disabled=player.getTrackSelectionParameters().disabledTrackTypes.contains(type);
+        for(Choice choice:options(player.getCurrentTracks(),type)){
+            try{rows.put(new JSONObject().put("name",choice.name).put("on",choice.selected && !disabled));}
+            catch(org.json.JSONException ignored){}
+        }
+        return rows;
+    }
+
+    /** index -1 turns subtitles off. The choice is remembered for the series, as in the old menu. */
+    static void pick(Activity activity,Player player,String series,int type,int index) {
+        if(player==null)return;
+        ArrayList<Choice> choices=options(player.getCurrentTracks(),type);
+        Choice choice=index>=0 && index<choices.size()?choices.get(index):null;
+        if(choice==null && type!=C.TRACK_TYPE_TEXT)return;
+        select(player,type,choice);
+        save(activity,series,type,choice==null?OFF:choice.key);
+    }
+
     static Player.Listener restore(Activity activity,Player player,String series) {
         JSONObject saved=series.isEmpty()?null:preferences(activity).optJSONObject(series);
         return new Player.Listener(){
