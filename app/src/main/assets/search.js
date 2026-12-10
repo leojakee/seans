@@ -68,7 +68,7 @@ function searchGroups(session) {
             group.items.push(item);group.rank=Math.min(group.rank,rank);
         });
     }
-    return Array.from(groups.values()).sort((a,b)=>{
+    const sorted=Array.from(groups.values()).sort((a,b)=>{
         const x=a.items[0],y=b.items[0];
         let diff=0;
         if(searchFilters.order==='score')diff=(+y.score || 0)-(+x.score || 0);
@@ -76,6 +76,13 @@ function searchGroups(session) {
         if(searchFilters.order==='old')diff=(+x.year || Infinity)-(+y.year || Infinity);
         return diff || a.relevance-b.relevance || a.rank-b.rank || a.index-b.index;
     });
+    // Results already on screen keep their place while other sites answer; new ones go to the end.
+    // A different order or filter starts a fresh layout.
+    const layout=JSON.stringify([searchFilters.order,searchFilters.kind,searchFilters.from,searchFilters.to,searchFilters.rating,searchFilters.genre,searchFilters.site]);
+    if(session.layout!==layout){session.layout=layout;session.positions=new Map();}
+    const positions=session.positions;
+    for(const group of sorted)if(!positions.has(group.key))positions.set(group.key,positions.size);
+    return sorted.sort((a,b)=>positions.get(a.key)-positions.get(b.key));
 }
 function openGroup(group,cardButton) {
     if(group.items.length>1 && group.items[0].kind==='Сериал')linkSeries(group.items);

@@ -66,7 +66,6 @@ main{padding-top:4px;padding-bottom:40px;min-height:70vh}
     border-radius:var(--r-m);font-size:15px;font-weight:600;line-height:1.2;text-align:center;
     transition:transform var(--fast) var(--ease)}
 .primary{background:var(--accent);color:var(--on-accent)}
-.primary:active{transform:scale(.98)}
 .secondary{background:var(--surface-2);color:var(--text);border:0}
 .subtle{background:none;color:var(--text-2);padding-inline:12px}
 .subtle:active,.secondary:active{background:var(--surface-3)}
@@ -313,7 +312,7 @@ main.detail-page{position:relative;isolation:isolate}
 .option[aria-pressed=true]:not(.site-toggle),.option[aria-current=true]{background:var(--accent-soft)}
 /* The page's CSP allows no data: images, so the check is drawn with borders. */
 /* Absolute, so the check never adds grid rows that would push the text up. */
-.option[aria-pressed=true]:not(.site-toggle),.option[aria-current=true]{position:relative;padding-right:44px}
+.option{position:relative;padding-right:44px}
 .option[aria-pressed=true]:not(.site-toggle):after,.option[aria-current=true]:after{content:"";position:absolute;right:20px;top:50%;margin-top:-9px;width:7px;height:14px;
     border:solid var(--accent);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 .option:active{background:var(--surface-3)}
@@ -517,7 +516,6 @@ body:not(.tv) main.enter>.page-head,body:not(.tv) main.enter .home-feature-copy,
 body:not(.tv) main.enter .title-info h1{animation:rise .2s var(--ease) both}
 body:not(.tv) .veil:not([hidden]){animation:fade-in .2s ease-out both}
 body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
-:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.97)}
 .tv .veil:not([hidden]) #modal{animation:none}
 .tv .grid .card .art{transition:transform .2s var(--ease)}
 @media(prefers-reduced-motion:reduce){
@@ -814,7 +812,7 @@ body:not(.tv) :is(.home-categories,.library-sections) .chip:focus-visible{border
 .voice-row>.voice-badges{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .voice-row>.voice-seeds{grid-column:3;grid-row:1/span 3;display:flex;align-items:center;gap:4px;margin:0;color:var(--text-2);font-size:13px}
 .voice-row>.voice-seeds .icon{width:16px;height:16px}
-.option.voice-row[aria-current=true]{padding-right:16px}
+.option.voice-row{padding-right:16px}
 .option.voice-row[aria-current=true]:after{display:none}
 .option.voice-row[aria-current=true] .voice-mark{background:var(--accent);color:var(--on-accent)}
 .badge{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent-text);font-size:11px;font-weight:600;letter-spacing:.02em}
@@ -847,6 +845,60 @@ body:not(.tv) .search-filters:not([hidden]):before{content:"";position:absolute;
 .schedule-fresh b{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:5px;background:var(--accent);color:var(--on-accent);font-size:12px}
 .tv .schedule-next strong{font-size:22px}.tv .schedule-next span,.tv .schedule-next small{font-size:17px}
 .option.voice-row:focus-visible span.badge,.tv .option.voice-row:focus span.badge{color:#333}
+
+/* ---------- 2.2-beta.27: interface debug — nothing moves when pressed or selected ---------- */
+/* Selected = tinted fill and a 1.5px inset ring; inset rings never change a button's size. */
+.compact>.option,.segment-options>.option{padding-right:10px}
+.segment-options>.option[aria-pressed=true],.compact>.option:is([aria-pressed=true],[aria-current=true]),
+.part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true],
+.release-controls .chip[aria-pressed=true],.search-quick .chip[aria-pressed=true],.voice-filter .chip[aria-pressed=true]{
+    outline:none;background:var(--accent-soft);color:var(--accent-text);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.option[aria-pressed=true]:not(.site-toggle),.option[aria-current=true]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.option.voice-row[aria-current=true]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pick-list .option{border:0}
+.pick-list .option[aria-pressed=true]:after{content:"";margin:0}
+.chip,.option,.primary,.secondary,.subtle,.danger{border:0}
+/* Pressing shows a fill instead of shrinking. */
+.chip:active,.icon-button:active{background:var(--surface-3)}
+.primary:active{background:var(--accent-hover)}
+/* Labels sit in the middle of their buttons, one line where possible. */
+.primary,.secondary,.danger,.chip{text-align:center;white-space:nowrap}
+.compact>.option strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* Release filters: two labelled rows. */
+.release-filter{flex-wrap:nowrap;align-items:center;overflow-x:auto;scrollbar-width:none}
+.release-filter::-webkit-scrollbar{display:none}
+.release-filter .chip{flex:none}
+.release-filter-title{flex:none;width:76px;color:var(--text-2);font-size:13px}
+.tv .release-filter-title{width:110px;font-size:16px}
+
+/* Phone bottom bar: the capsule takes only the room its items need and sits in the middle; the current item
+   shows its label in a tinted pill, the others are icons with equal spacing. */
+body:not(.tv) #tabs{justify-content:center}
+body:not(.tv) .nav-capsule{flex:none;display:flex;justify-content:center;gap:4px;width:auto;max-width:none;padding:6px}
+body:not(.tv) #tabs .nav-capsule .nav-tab.icon-button{flex:none;flex-direction:row;justify-content:center;gap:8px;width:auto;min-width:52px;height:44px;padding:0 14px;
+    transition:background var(--enter) var(--ease),color var(--enter)}
+body:not(.tv) #tabs .nav-capsule .nav-tab[aria-current=page]{padding:0 18px 0 14px}
+body:not(.tv) #tabs .nav-tab .tab-icon{width:24px;height:24px}
+body:not(.tv) #tabs .nav-tab .tab-label{font-size:14px;font-weight:600;line-height:1}
+body:not(.tv) #tabs .nav-tab:not([aria-current=page]) .tab-label{display:none}
+
+/* Phone title page: «Назад» scrolls with the page instead of floating over the buttons. */
+@media(max-width:760px){
+    body:not(.tv) .detail-page .back{position:absolute;top:8px;left:12px}
+    body:not(.tv) .detail-page .action-bar>button{align-content:center}
+    body:not(.tv) .home-feature{min-height:clamp(240px,56vw,380px)}
+}
+/* Phone sheets: no strip above the heading where the list could show through. */
+body:not(.tv) .veil .modal{padding-top:0}
+/* Release schedule folded under its heading. */
+details.schedule>summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:var(--control);padding:4px 0;cursor:pointer;list-style:none}
+details.schedule>summary::-webkit-details-marker{display:none}
+details.schedule>summary h3{margin:0}
+details.schedule>summary .note{flex:1}
+details.schedule>summary:after{content:"";width:8px;height:8px;margin:0 6px 4px auto;border:solid var(--text-2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform var(--fast)}
+details.schedule[open]>summary:after{transform:rotate(-135deg);margin-bottom:-4px}
+details.schedule>summary:focus-visible,.tv details.schedule>summary:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
+details.schedule[open]>summary{margin-bottom:8px}
 
 /* Series card: the grey «Выбрать новый источник» under the orange play button, the same size. */
 body:not(.tv) .detail-page .series-actions .secondary{flex:none;background:var(--surface-2);color:var(--text);min-height:var(--control);padding:0 18px}

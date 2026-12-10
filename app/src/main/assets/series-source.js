@@ -255,6 +255,37 @@ function appendTorrentParts(item,source,body,primary){
         if(!section.isConnected)return;
         section.replaceChildren();
         const retry=btn('Повторить',()=>{section.remove();appendTorrentParts(item,source,body,primary);},'secondary');
+        if(e.code==='torrserveUnavailable' && !e.guideTried){
+            // Without TorrServe the card still lists the season's episodes from the episode guide;
+            // TorrServe is only needed once an episode is played, and that step explains how to start it.
+            episodeGuide(item,year).catch(()=>({})).then(guide=>{
+                if(!section.isConnected)return;
+                const known=Object.keys(guide).map(Number).filter(n=>n>0 && guide[n].aired>0).sort((a,b)=>a-b);
+                if(!known.length){failed({...e,guideTried:true});return;}
+                section.replaceChildren();
+                const play=(n,ep)=>{rememberTorrent(item,release);torrentEpisode(item,year,{season:n,episode:ep});};
+                let season=torrentSeasonChoice.get(item.url);
+                if(!known.includes(season))season=known[known.length-1];
+                const seasonsBox=el('div'),episodesBox=el('div');section.append(seasonsBox,episodesBox);
+                const render=()=>{
+                    const parts=[];for(let ep=1;ep<=guide[season].aired;ep++)parts.push({url:item.url+'#guide-'+season+'-'+ep,label:'Серия '+ep,season,episode:ep});
+                    const heading=el('div','shelf-head section episodes-head');
+                    heading.append(el('h3','',known.length>1?'Серии · сезон '+season:'Серии'));
+                    episodesBox.replaceChildren(heading,partList(parts,'',false,part=>play(season,part.episode)));
+                };
+                if(known.length>1){
+                    const seasonParts=known.map(n=>({url:'guide-season:'+n,label:'Сезон '+n}));
+                    const draw=()=>seasonsBox.replaceChildren(el('h3','section','Сезоны'),partList(seasonParts,'guide-season:'+season,true,part=>{
+                        season=partNumber(part);torrentSeasonChoice.set(item.url,season);draw();render();
+                        focus(episodesBox.querySelector('[data-episode]'));
+                    }));
+                    draw();
+                }
+                render();
+                setPrimary(primary,'Смотреть · '+(known.length>1?'Сезон '+season+', серия 1':'Серия 1'),()=>play(season,1));
+            });
+            return;
+        }
         if(e.code==='torrserveUnavailable'){
             section.append(el('h3','','TorrServe не запущен'),
                 el('p','note','Серии раздачи видны, когда на устройстве запущен TorrServe. Откройте его, нажмите «Запустить» и затем «Повторить».'));
