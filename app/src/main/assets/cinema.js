@@ -24,7 +24,7 @@ function profiles(){const list=readJson(localStorage.getItem('profiles'),'[]');r
 let favorites=readJson(localStorage.getItem(storeKey('favorites')),'[]'), viewings=[];
 let initialProfile, catalogEnabled;
 function tmdbAvailable(){if(catalogEnabled===undefined)catalogEnabled=Cinema.tmdbEnabled();return catalogEnabled;}
-function saveFavorites(){localStorage.setItem(storeKey('favorites'),JSON.stringify(favorites));Cinema.syncFavorites(JSON.stringify(favorites));}
+function saveFavorites(){saveLocal(storeKey('favorites'),JSON.stringify(favorites));Cinema.syncFavorites(JSON.stringify(favorites));}
 async function loadInitialProfile(){
     const profile=activeProfile();
     try{
@@ -572,7 +572,7 @@ function detailSkeleton(){
     return box;
 }
 function cacheHome(data){
-    try{localStorage.setItem('homeCache',JSON.stringify({root:data.root,items:data.items.slice(0,40),categories:data.categories||{},next:data.next||''}));}catch(_){}
+    try{saveLocal('homeCache',JSON.stringify({root:data.root,items:data.items.slice(0,40),categories:data.categories||{},next:data.next||''}));}catch(_){}
 }
 let cacheGeneration=0;
 async function refreshHome(){
@@ -615,7 +615,7 @@ function continueGrid(list,compact=false,staged=false) {
     return region;
 }
 // Local profiles: everything below lives on this device only (localStorage and the app's own preferences).
-function saveProfiles(list){localStorage.setItem('profiles',JSON.stringify(list));}
+function saveProfiles(list){saveLocal('profiles',JSON.stringify(list));}
 function profileName(){const p=profiles().find(x=>x.id===activeProfile());return p?p.name:'Зритель';}
 function profileStats(){
     const watched=viewings.length, finished=viewings.filter(v=>v.finished).length;
@@ -650,7 +650,7 @@ function renameProfile(){
     modal.append(el('p','note','Имя хранится только на этом устройстве.'),input,save,btn('Отмена',closeDialog,'subtle'));focus(input);
 }
 function switchProfile(id){
-    localStorage.setItem('activeProfile',id);Cinema.setProfile(id);
+    saveLocal('activeProfile',id);Cinema.setProfile(id);
     favorites=readJson(localStorage.getItem(storeKey('favorites')),'[]');viewings=readJson(Cinema.history(),'[]');
     Cinema.syncFavorites(JSON.stringify(favorites));results=null;query='';searchDraft='';
     closeDialog();navigate('library');
@@ -734,7 +734,7 @@ async function checkUpdate(force=false){
     const info=await request('update',{beta});
     if(Cinema.betaUpdates()===beta){
         updateInfo=info;
-        localStorage.setItem('updateCheckedAt',String(Date.now()));
+        saveLocal('updateCheckedAt',String(Date.now()));
     }
     return info;
 }
@@ -1432,7 +1432,7 @@ function backButton(){return ibtn('back','',back,'back','Назад');}
 // «Смотреть» asks how: online through the sites' players, or through a torrent. Both are first-class ways.
 // online: what «Онлайн» does on this page (the voice-over list for a series, the player list for a film).
 function torrentOnly(){try{return localStorage.getItem('torrentOnly')==='true';}catch(_){return false;}}
-function setTorrentOnly(value){try{localStorage.setItem('torrentOnly',String(value));}catch(_){}}
+function setTorrentOnly(value){try{saveLocal('torrentOnly',String(value));}catch(_){}}
 // Back from the torrent steps: the «Как смотреть» choice, or nothing to go back to in torrent-only mode.
 function wayBack(){if(torrentOnly())closeDialog();else watchWay();}
 function watchWay(online=()=>otherSites(),external=false,again=false){
@@ -1986,7 +1986,7 @@ function tvSizeDialog(){
     modal.append(el('p','note','Чем компактнее, тем больше помещается на экране без прокрутки.'));
     for(const [width,label] of tvSizes){
         const row=btn(label,()=>{
-            try{localStorage.setItem('tvWidth',String(width));}catch(_){}
+            try{saveLocal('tvWidth',String(width));}catch(_){}
             applyViewport(mode==='tv');closeDialog();settings();
             focus([...root.querySelectorAll('.settings-row')].find(button=>button.firstChild.textContent==='Размер интерфейса'));
         },'option');
@@ -1995,7 +1995,7 @@ function tvSizeDialog(){
     focus(modal.querySelector('[aria-pressed=true]'));
 }
 function applyMode(value) {
-    mode=value;localStorage.setItem('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');
+    mode=value;saveLocal('mode',value);document.body.classList.toggle('tv',value==='tv');Cinema.layout(value==='tv');
     applyViewport(value==='tv');applyTiles();
 }
 // Tile layout chosen in the settings: posters per row (0 = automatic) and size of the captions.
@@ -2011,7 +2011,7 @@ function applyTiles(){
 function tilesDialog(focusKey=''){
     beginDialog('tiles','Плитки');
     const t=tileSettings();
-    function choose(change){localStorage.setItem('tiles',JSON.stringify({...tileSettings(),...change}));applyTiles();}
+    function choose(change){saveLocal('tiles',JSON.stringify({...tileSettings(),...change}));applyTiles();}
     modal.append(el('h3','section','Сколько в ряду'));
     const counts=el('div','segment-options');
     counts.setAttribute('role','group');counts.setAttribute('aria-label','Сколько в ряду');

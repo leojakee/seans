@@ -140,7 +140,7 @@ function startSearch(raw,forceExact=false) {
     const kinopoisk=kinopoiskPath(query), direct=catalogLink(query);
     if(query && !kinopoisk && !direct){
         const recent=recentQueries();
-        localStorage.setItem(storeKey('recentSearches'),JSON.stringify([query,...recent.filter(q=>q!==query)].slice(0,5)));
+        saveLocal(storeKey('recentSearches'),JSON.stringify([query,...recent.filter(q=>q!==query)].slice(0,5)));
     }
     let sites=kinopoisk && forceExact ? ['https://rukino.ru'] : searchFilters.site ? [searchFilters.site] : searchSites();
     if(kinopoisk)sites=sites.filter(site=>site==='https://rukino.ru');
@@ -263,7 +263,7 @@ function searchSuggestions(panel,input){
             const use=btn(term,()=>{input.value=term;startSearch(term);},'option');
             use.dataset.suggestion='term:'+term;
             const remove=ibtn('close','',()=>{
-                localStorage.setItem(storeKey('recentSearches'),JSON.stringify(recentQueries().filter(q=>q!==term)));
+                saveLocal(storeKey('recentSearches'),JSON.stringify(recentQueries().filter(q=>q!==term)));
                 draw(rows,true);renderSearchResults();
             },'plain','Удалить запрос «'+term+'»');
             remove.dataset.suggestion='remove:'+term;

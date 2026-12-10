@@ -21,7 +21,7 @@ function manageSearchSites() {
             const on=!disabled.has(site);
             const b=btn('',()=>{
                 if(on)disabled.add(site);else disabled.delete(site);
-                localStorage.setItem('disabledSites',JSON.stringify([...disabled]));
+                saveLocal('disabledSites',JSON.stringify([...disabled]));
                 if(results){refreshSearchOnReturn=true;results=null;}
                 if(disabled.has(searchFilters.site))searchFilters.site='';
                 render(site);
@@ -46,7 +46,7 @@ function editSearchSite(site=''){
     const save=btn(site?'Сохранить':'Проверить и добавить',async()=>{
         const value=input.value.trim();
         if(!value){focus(input);return;}
-        if(site){names[site]=value;localStorage.setItem('siteNames',JSON.stringify(names));manageSearchSites();return;}
+        if(site){names[site]=value;saveLocal('siteNames',JSON.stringify(names));manageSearchSites();return;}
         save.disabled=true;status.textContent='Проверяю каталог и поиск…';
         try{
             const url=new URL(value.includes('://')?value:'https://'+value);
@@ -66,11 +66,11 @@ function editSearchSite(site=''){
     if(site)modal.append(btn('Удалить',()=>{
         if(site===mirror){mirror=bundledSites[0];Cinema.setMirror(mirror);home=null;}
         const saved=readJson(localStorage.getItem('sites'),'[]').filter(s=>s!==site);
-        localStorage.setItem('sites',JSON.stringify(saved));
+        saveLocal('sites',JSON.stringify(saved));
         const disabled=readJson(localStorage.getItem('disabledSites'),'[]').filter(s=>s!==site);
-        localStorage.setItem('disabledSites',JSON.stringify(disabled));
-        if(!searchSites().length)localStorage.setItem('disabledSites',JSON.stringify(disabled.filter(s=>s!==mirror)));
-        delete names[site];localStorage.setItem('siteNames',JSON.stringify(names));
+        saveLocal('disabledSites',JSON.stringify(disabled));
+        if(!searchSites().length)saveLocal('disabledSites',JSON.stringify(disabled.filter(s=>s!==mirror)));
+        delete names[site];saveLocal('siteNames',JSON.stringify(names));
         if(searchFilters.site===site)searchFilters.site='';
         if(results){refreshSearchOnReturn=true;results=null;}
         manageSearchSites();
@@ -83,7 +83,7 @@ function finishSiteSettings() {
 function rememberSite(site) {
     const saved=knownSites().filter(s=>!bundledSites.includes(s) && s!==site);
     if(!bundledSites.includes(site))saved.unshift(site);
-    localStorage.setItem('sites',JSON.stringify(saved));
+    saveLocal('sites',JSON.stringify(saved));
 }
 function acceptCatalog(data) {
     rememberSite(data.root);
@@ -107,7 +107,7 @@ function markSite(site,ok){
     const health=siteHealth();
     if(ok){if(!health[site])return;delete health[site];}
     else health[site]={fails:Math.min((health[site]?.fails || 0)+1,5),at:Date.now()};
-    try{localStorage.setItem('siteHealth',JSON.stringify(health));}catch(_){}
+    try{saveLocal('siteHealth',JSON.stringify(health));}catch(_){}
 }
 function siteResting(site,now=Date.now()){
     const entry=siteHealth()[site];
@@ -204,7 +204,7 @@ function playbackDefaultDialog(type){
     modal.append(el('p','note',config.description));
     for(const key of ['builtIn','external']){
         const choice=btn(config[key],()=>{
-            localStorage.setItem(config.key,key);
+            saveLocal(config.key,key);
             settings();
             focus([...root.querySelectorAll('.settings-row')].find(row=>row.firstElementChild?.textContent===config.title));
         },'option');
@@ -275,7 +275,7 @@ function showSettings() {
             settingSwitch('Всегда максимальное качество',Cinema.maximumQuality(),value=>Cinema.setMaximumQuality(value)),
             settingSwitch('Уведомления о новых сериях',Cinema.episodeAlerts(),value=>Cinema.setEpisodeAlerts(value)),
             ...(tmdbAvailable()?[settingSwitch('Жанры на главной',genreShelvesEnabled(),
-                value=>localStorage.setItem('genreShelves',String(value)))]:[])),
+                value=>saveLocal('genreShelves',String(value)))]:[])),
         settingGroup('Источники',
             setting('Источники поиска',manageSearchSites,searchSites().length),
             setting('Основной каталог',catalogSettings),
@@ -664,7 +664,7 @@ function otherSites(external,reason=''){
         const site=new URL(candidate.url).origin;
         const button=btn('',()=>{
             closeDialog();if(chosen)return;
-            localStorage.setItem('preferredSite',site);openItem(candidate,candidate.url,titleButton,releaseYear && releaseYear===candidate.year?hint:null);
+            saveLocal('preferredSite',site);openItem(candidate,candidate.url,titleButton,releaseYear && releaseYear===candidate.year?hint:null);
         },'option');
         button.dataset.site=site;
         button.append(el('strong','',sourceName(site)),el('span','',[chosen?'Открыт сейчас':'',site==='https://antenna-tv.com'?'Плеер сайта':meta(candidate)].filter(Boolean).join(' · ')));
@@ -736,7 +736,7 @@ function rememberTorrent(item,release){
     const previous=readJson(localStorage.getItem(key),'[]');
     const current={url:item.url,title:release.title,magnet:release.magnet,
         ...(release.episodes?{episodes:release.episodes,tracker:release.tracker,uploader:release.uploader}:{})};
-    localStorage.setItem(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
+    saveLocal(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
     rememberWay(item,'torrent',torrentChoice(item).label || 'торрент');
 }
 const englishTitles=new Map();
@@ -813,7 +813,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
             const studio='',subtitles='';
             let order=choosing?'coverage':'seeds',visible=[];
             let language=rows.some(r=>matchesLanguage(r.tags,savedFilters.language))?savedFilters.language || '':'';
-            function persist(){localStorage.setItem(key || storeKey('releaseFilters'),JSON.stringify({quality,language}));}
+            function persist(){saveLocal(key || storeKey('releaseFilters'),JSON.stringify({quality,language}));}
             const sort={};
             // values: [value,label] pairs; the first chip ('') shows everything.
             function filters(title,any,values,selected,change){
@@ -911,7 +911,7 @@ function torrentRows(item,year,season){
     return torrentSearches.get(key);
 }
 function torrentChoice(item){return readJson(localStorage.getItem(storeKey('torrentChoice:'+item.url)),'{}');}
-function rememberTorrentChoice(item,choice){localStorage.setItem(storeKey('torrentChoice:'+item.url),JSON.stringify(choice));}
+function rememberTorrentChoice(item,choice){saveLocal(storeKey('torrentChoice:'+item.url),JSON.stringify(choice));}
 function torrentChoiceLabel(choice){
     return [choice.label,choice.quality===undefined?'':choice.quality || 'качество не указано'].filter(Boolean).join(' · ');
 }

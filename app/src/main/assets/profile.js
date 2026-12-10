@@ -82,7 +82,7 @@ async function restoreProfile(backup,status,confirm){
     const changed=[];
     function set(key,value){
         changed.push([key,localStorage.getItem(key)]);
-        if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);
+        if(value===null)localStorage.removeItem(key);else saveLocal(key,value);
     }
     confirm.disabled=true;status.textContent='Восстанавливаю профиль…';
     try{
@@ -96,7 +96,7 @@ async function restoreProfile(backup,status,confirm){
         await request('profileRestore',{...backup.native,id});
     }catch(error){
         for(const [key,old] of changed.reverse()){
-            try {if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);}catch(_){}
+            try {if(old===null)localStorage.removeItem(key);else saveLocal(key,old);}catch(_){}
         }
         if(status.isConnected){status.textContent='Не удалось восстановить профиль.';confirm.disabled=false;focus(confirm);}
         return;

@@ -223,6 +223,7 @@ test('a mirror that keeps failing rests longer, and a success clears it', () => 
     const storage = new Map();
     const context = {
         localStorage:{getItem:key=>storage.get(key) ?? null,setItem:(key,value)=>storage.set(key,value)},
+        saveLocal:(key,value)=>storage.set(key,value),
         readJson:(raw,fallback)=>JSON.parse(raw || fallback)
     };
     const markSite = load('sources.js','markSite','siteResting',context);
