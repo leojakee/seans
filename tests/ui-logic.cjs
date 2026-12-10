@@ -6,7 +6,8 @@ const { test } = require('node:test');
 
 function load(file, name, next, context = {}) {
     const source = readFileSync(join(__dirname, '../app/src/main/assets', file), 'utf8');
-    const start = source.indexOf('function ' + name + '(');
+    let start = source.indexOf('function ' + name + '(');
+    if (source.slice(start - 6, start) === 'async ') start -= 6;
     const boundary = source.indexOf('function ' + next + '(', start + 1);
     const end = boundary < 0 ? -1 : source.lastIndexOf('\n', boundary);
     assert.ok(start >= 0 && end > start, name);
@@ -180,7 +181,7 @@ test('a launch target stays pending until the first-run mode has been selected',
 test('catalogue views share requests in flight and allow a retry after failure', async () => {
     const waits = [];
     const loadPage = load('sources.js','catalogPage','firstAvailableCatalog',{
-        catalogPages:new Map(),
+        catalogPages:new Map(), markSite:()=>{},
         request:(method,args)=>new Promise((resolve,reject)=>waits.push({method,args,resolve,reject}))
     });
     const site = 'https://fixture.invalid';
@@ -216,6 +217,68 @@ test('catalogue fallback keeps three requests in flight and stops after a winner
     waits[2].resolve('older result');
     await new Promise(setImmediate);
     assert.equal(waits.length,4);
+});
+
+test('a mirror that keeps failing rests longer, and a success clears it', () => {
+    const storage = new Map();
+    const context = {
+        localStorage:{getItem:key=>storage.get(key) ?? null,setItem:(key,value)=>storage.set(key,value)},
+        readJson:(raw,fallback)=>JSON.parse(raw || fallback)
+    };
+    const markSite = load('sources.js','markSite','siteResting',context);
+    context.siteHealth = load('sources.js','siteHealth','markSite',context);
+    const resting = load('sources.js','siteResting','healthyFirst',context);
+    context.siteResting = resting;
+    const healthyFirst = load('sources.js','healthyFirst','catalogPage',context);
+    const now = Date.now();
+    markSite('a',false);
+    assert.equal(resting('a',now+9*60000),true);
+    assert.equal(resting('a',now+11*60000),false);
+    markSite('a',false);
+    assert.equal(resting('a',now+19*60000),true);
+    assert.deepEqual(healthyFirst(['a','b']),['b','a']);
+    markSite('a',true);
+    assert.equal(resting('a'),false);
+    for(let i=0;i<9;i++)markSite('a',false);
+    assert.equal(resting('a',now+2*3600000+1000),false);
+});
+
+test('a slow mirror is not waited for: backups start and the first answer becomes the mirror', async () => {
+    const waits = [], switched = [];
+    const context = {
+        version:3, mirror:'slow', root:{replaceChildren:()=>{}}, note:()=>null, siteName:site=>site,
+        knownSites:()=>['slow','dead','good'], catalogPatience:6000, healthyFirst:sites=>sites, siteResting:()=>false,
+        switchSite:data=>switched.push(data.root), setTimeout:(fn)=>setTimeout(fn,0),
+        catalogPage:site=>new Promise((resolve,reject)=>waits.push({site,resolve,reject}))
+    };
+    context.firstAvailableCatalog = load('sources.js','firstAvailableCatalog','catalogSlow',context);
+    context.catalogSlow = load('sources.js','catalogSlow','catalogWithFallback',context);
+    const fallback = load('sources.js','catalogWithFallback','settings',context);
+    const result = fallback(3);
+    await new Promise(resolve=>setTimeout(resolve,5));
+    assert.deepEqual(waits.map(row=>row.site),['slow','dead','good']);
+    waits[1].reject(new Error('timeout'));
+    waits[2].resolve({root:'good'});
+    assert.deepEqual(await result,{root:'good'});
+    assert.deepEqual(switched,['good']);
+});
+
+test('when every mirror fails the original error is reported', async () => {
+    const waits = [];
+    const context = {
+        version:1, mirror:'a', root:{replaceChildren:()=>{}}, note:()=>null, siteName:site=>site,
+        knownSites:()=>['a','b'], catalogPatience:6000, healthyFirst:sites=>sites, siteResting:()=>false, switchSite:()=>{},
+        setTimeout:()=>{}, catalogPage:site=>new Promise((resolve,reject)=>waits.push({site,resolve,reject}))
+    };
+    context.firstAvailableCatalog = load('sources.js','firstAvailableCatalog','catalogSlow',context);
+    context.catalogSlow = load('sources.js','catalogSlow','catalogWithFallback',context);
+    const fallback = load('sources.js','catalogWithFallback','settings',context);
+    const original = new Error('a is down');
+    const result = fallback(1);
+    waits[0].reject(original);
+    await new Promise(setImmediate);
+    waits[1].reject(new Error('b is down'));
+    await assert.rejects(result,original);
 });
 
 test('JacRed accepts only HTTPS service origins',()=>{
