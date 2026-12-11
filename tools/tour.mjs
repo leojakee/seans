@@ -105,7 +105,8 @@ try {
     home={root:mirror,items:titles,categories:{}};
     feeds.clear();
   }));
-  await run("applyMode("+JSON.stringify(mode)+");navigate('home')");
+  // The tour walks the screens like a keyboard or a remote would; on a phone, focus follows the code only then.
+  await run("if(typeof keyboardNavigation!=='undefined')keyboardNavigation=true;applyMode("+JSON.stringify(mode)+");navigate('home')");
   await shot('home', "document.querySelectorAll('.card').length>3");
   if(await run("typeof renderSection==='function'")){
     for(const [section,fn] of [['library','showLibrary'],['downloads','showDownloads'],['search','showSearch']]){
