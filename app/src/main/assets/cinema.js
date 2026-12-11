@@ -2189,7 +2189,7 @@ function moveFocus(key){
     const r=current.getBoundingClientRect(),sign=(key==='ArrowRight'||key==='ArrowDown')?1:-1;
     const pos=(b,axis)=>axis?(b.top+b.bottom)/2:(b.left+b.right)/2;
     const origin=pos(r,vertical), lateral=pos(r,!vertical);
-    let target=null,best=Infinity;
+    let target=null,best=Infinity,targetAligned=false;
     for(const node of nodes){
         if(node===current)continue;
         const b=node.getBoundingClientRect();
@@ -2199,8 +2199,10 @@ function moveFocus(key){
         const side=Math.abs(pos(b,!vertical)-lateral);
         const overlap=vertical?(b.right>r.left && b.left<r.right):(b.bottom>r.top && b.top<r.bottom);
         const score=dist+side*(overlap?0.45:4)+(overlap?0:100);
-        if(score<best){best=score;target=node;}
+        if(score<best){best=score;target=node;targetAligned=overlap;}
     }
+    // Sideways to the left with nothing in this row (settings rows, wide buttons): that is the way to the menu.
+    if(target && key==='ArrowLeft' && !targetAligned && mode==='tv' && !dialog){target=null;}
     if(target){target.focus({preventScroll:true});reveal(target);}
     else if(vertical && !dialog && !menuOpen)window.scrollBy({top:sign*Math.round(window.innerHeight*0.45),behavior:'smooth'});
     else if(key==='ArrowLeft' && !dialog)openMenu();
