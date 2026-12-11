@@ -39,7 +39,7 @@ function forgetOldTitleChoices(){
 
 const navigation=[
     ['home','Главная','home'],['catalog','Каталог','catalog'],['movies','Фильмы','movie'],
-    ['series','Сериалы','source'],['continue','Досмотреть','history'],['downloads','Загрузки','download'],
+    ['series','Сериалы','source'],['anime','Аниме','anime'],['continue','Досмотреть','history'],['downloads','Загрузки','download'],
     ['search','Поиск','search'],['library','Избранное','bookmark'],['settings','Настройки','settings']
 ];
 let chromeMode;
