@@ -137,10 +137,24 @@ function reveal(n) {
     if(r.top<top || r.bottom>window.innerHeight-16)n.scrollIntoView({block:'center',inline:'nearest'});
     else n.scrollIntoView({block:'nearest',inline:'nearest'});
 }
+// A phone is driven by the finger: moving focus there only leaves a white frame on a card or a button
+// (after «Назад», after a dialog closes). Focus follows the code on TV, and on a phone only while
+// a keyboard or a remote is in use.
+let keyboardNavigation=false;
+document.addEventListener('keydown',event=>{
+    if(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))keyboardNavigation=true;
+},true);
+document.addEventListener('pointerdown',()=>{keyboardNavigation=false;},{capture:true,passive:true});
 function focus(n) {
     if(!n)return;
     requestAnimationFrame(()=>{
         if(!n.isConnected || (dialog && !modal.contains(n)) || n.closest('[inert]'))return;
+        if(mode!=='tv' && !keyboardNavigation && !(modal.contains(n) && n.matches('input,textarea'))){
+            // Without a frame anywhere: a dialog still takes focus as a whole, so a screen reader starts in it.
+            if(modal.contains(n) && !modal.contains(document.activeElement))modal.focus({preventScroll:true});
+            else if(!modal.contains(n) && root.contains(document.activeElement))document.activeElement.blur();
+            return;
+        }
         n.focus({preventScroll:true});reveal(n);
     });
 }
@@ -186,13 +200,13 @@ function currentSection(){return tab==='home'?categorySections[category]:tab;}
 let enterTimer=0, enterBack=false;
 function animateEnter(){
     const backward=enterBack;
-    root.classList.remove('enter','back');
+    root.classList.remove('enter','returning');
     clearTimeout(enterTimer);
     if(mode==='tv')return;
     requestAnimationFrame(()=>{
-        root.classList.add('enter');root.classList.toggle('back',backward);
+        root.classList.add('enter');root.classList.toggle('returning',backward);
         // Long enough for the staggered blocks of the page to settle.
-        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter','back'),900);
+        clearTimeout(enterTimer);enterTimer=setTimeout(()=>root.classList.remove('enter','returning'),900);
     });
 }
 function setTab(value,animate=true) {
@@ -245,8 +259,9 @@ function openSection(id){
     if(id==='search' || id==='library' || id==='continue' || id==='downloads'){navigate(id);}
     else{
         const next=Object.keys(categorySections).find(c=>categorySections[c]===id) || 'Все';
-        if(tab!=='home' || currentItem){category='Все';navigate('home');}
-        if(next!=='Все')selectCategory(next);else if(category!=='Все'){category='Все';showHome();drawChrome();}
+        const fresh=tab!=='home' || !!currentItem;
+        if(fresh){category='Все';navigate('home');}
+        if(next!=='Все')selectCategory(next,!fresh);else if(category!=='Все'){category='Все';showHome();drawChrome();}
     }
     if(mode==='tv')setTimeout(()=>focus(entry()),60);
 }
@@ -391,7 +406,7 @@ async function showHome() {
     const token=++version;
     root.replaceChildren();
     if(category!=='Все'){
-        if(mode!=='tv')root.append(homeCategories());
+        if(mode!=='tv'){root.append(homeCategories());slidePill(root.querySelector('.home-categories'),'home');}
         if(category==='Аниме')showAnime(token);else showFeed(category,token);
         return;
     }
@@ -403,7 +418,7 @@ async function showHome() {
             initialProfile.then(afterFrame).then(refreshHome);
         }
         else{
-            root.append(skeleton());
+            root.append(skeleton(2,{home:true}));
             try {const data=await catalogWithFallback(token);if(token!==version)return;home=data;cacheHome(data);}
             catch(e){
                 if(token===version){
@@ -451,7 +466,7 @@ async function appendGenreShelves(token){
 async function showShelves(token){
     const opening=firstHome;
     firstHome=false;
-    if(mode!=='tv')root.append(homeCategories());
+    if(mode!=='tv'){root.append(homeCategories());slidePill(root.querySelector('.home-categories'),'home');}
     const banner=updateBanner();if(banner)root.append(banner);
     const recent=recentTitles(home?.items || []);
     const featured=recent.find(item=>item.backdrop || item.poster);
@@ -516,9 +531,6 @@ async function showShelves(token){
         if(token!==version)return;
         root.append(feedShelf(name,name,alreadyShown));
     }
-    await afterFrame();
-    if(token!==version)return;
-    root.append(animeShelf());
     if(favorites.length){
         await afterFrame();
         if(token!==version)return;
@@ -560,30 +572,56 @@ function recentTitles(items,year=new Date().getFullYear(),limit=20){
 function tmdbTitle(url){
     return /^https:\/\/www\.themoviedb\.org\/(movie|tv)\/([1-9]\d{0,8})$/.exec(url);
 }
-function skeleton(rows=2){
+// Loading placeholders repeat the shapes of the screen they stand for, so nothing jumps when it arrives.
+// skeleton(): poster shelves with their headings; {home:true} adds the phone's category capsule and the big
+// cover; {list:true} draws the phone's search rows instead of posters.
+function skeleton(rows=2,{home=false,list=false}={}){
     const box=el('div','skeleton');
     box.setAttribute('aria-hidden','true');
+    const phone=mode!=='tv';
+    if(home && phone){
+        const tabs=el('div','sk-tabs');
+        for(let i=0;i<5;i++)tabs.append(el('div','sk-pill'));
+        const hero=el('div','sk-hero'), copy=el('div','sk-hero-copy');
+        copy.append(el('div','sk-title sk-name'),el('div','sk-line short'),el('div','sk-button wide'));
+        hero.append(copy);box.append(tabs,hero);
+    }
+    if(list && phone){
+        for(let i=0;i<6;i++){
+            const row=el('div','sk-list-row'), text=el('div','sk-list-text');
+            text.append(el('div','sk-line'),el('div','sk-line short'));
+            row.append(el('div','sk-art'),text);box.append(row);
+        }
+        return box;
+    }
     for(let s=0;s<rows;s++){
-        if(rows>1)box.append(el('div','sk-title'));
+        if(rows>1 || home)box.append(el('div','sk-title'));
         const row=el('div','sk-row');
         for(let i=0;i<8;i++){const c=el('div','sk-card');c.append(el('div','sk-art'),el('div','sk-line'),el('div','sk-line short'));row.append(c);}
         box.append(row);
     }
     return box;
 }
-// Mirrors the title page: poster, title and meta, the play buttons, the action bar, then the episode list.
+// Mirrors the title page: on a phone the centred poster, name, facts and genres, the wide «Смотреть» and the
+// square tiles under it, then the description; on a TV the poster beside the facts with the buttons under them.
 function detailSkeleton(){
     const box=el('div','skeleton detail-skeleton');
     const head=el('div','title-head');
     const info=el('div','title-info');
+    const facts=el('div','sk-facts'), genres=el('div','sk-genres');
+    for(let i=0;i<3;i++)facts.append(el('div','sk-fact'));
+    for(let i=0;i<3;i++)genres.append(el('div','sk-pill'));
     const buttons=el('div','sk-buttons'), bar=el('div','sk-bar');
-    buttons.append(el('div','sk-button wide'),el('div','sk-button'));
+    buttons.append(el('div','sk-button wide'));
     for(let i=0;i<3;i++)bar.append(el('div','sk-action'));
-    info.append(el('div','sk-line short'),el('div','sk-title sk-name'),el('div','sk-line short'),buttons,bar);
+    info.append(el('div','sk-title sk-name'),facts,genres);
     head.append(el('div','title-poster sk-art'),info);
-    const parts=el('div','sk-parts');
-    for(let i=0;i<3;i++)parts.append(el('div','sk-part'));
-    box.append(head,el('div','sk-title'),parts);
+    box.append(head);
+    if(mode==='tv')info.append(buttons,bar);else box.append(buttons,bar);
+    const about=el('div','sk-about');
+    about.append(el('div','sk-title'));
+    for(let i=0;i<4;i++)about.append(el('div','sk-line'+(i===3?' short':'')));
+    box.append(about);
     return box;
 }
 function cacheHome(data){
@@ -606,8 +644,10 @@ async function refreshHome(){
         }catch(_){} // Every mirror is down; the next start tries again.
     }
 }
-function selectCategory(value) {
+function selectCategory(value,slide=true) {
     if(value===category)return;
+    const names=Object.keys(categorySections);
+    if(slide && tab==='home' && !currentItem)slideContent(names.indexOf(value)>names.indexOf(category));
     category=value;drawChrome();window.scrollTo(0,0);
     showHome();
 }
@@ -1102,13 +1142,11 @@ function showLibrary() {
         const controls=el('div','chips library-sections');
         controls.setAttribute('aria-label','Разделы медиатеки');
         for(const [id,label] of [['saved','Избранное'],['offline','Скачанное'],['history','История']]){
-            const toggle=btn(label,()=>{
-                librarySection=id;showLibrary();focus(root.querySelector('.library-sections [aria-pressed=true]'));
-            },'chip');
+            const toggle=btn(label,()=>switchLibrary(id),'chip');
             toggle.setAttribute('aria-pressed',String(librarySection===id));
             controls.append(toggle);
         }
-        root.append(controls);
+        root.append(controls);slidePill(controls,'library');
     }
     if(mode==='tv' || librarySection==='offline'){
         const offline=el('section','');
@@ -1135,6 +1173,12 @@ function showLibrary() {
     }
     const local=ibtn('folder','Открыть видео с устройства',()=>Cinema.pickLocalVideo(),'subtle section');
     root.append(local);
+}
+const librarySections=['saved','offline','history'];
+function switchLibrary(id){
+    if(id===librarySection || !librarySections.includes(id))return;
+    slideContent(librarySections.indexOf(id)>librarySections.indexOf(librarySection));
+    librarySection=id;showLibrary();focus(root.querySelector('.library-sections [aria-pressed=true]'));
 }
 function clock(ms) {const m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60;return m+':'+String(s).padStart(2,'0');}
 function refreshHistory(){
@@ -1735,9 +1779,9 @@ function showDetail(moveFocus=false) {
     about.hidden=!d.description;
     about.append(aboutTitle,synopsis);
     updateSynopsis(synopsis,d.description);
-    if(d.cast?.length){about.hidden=false;appendCast(about,d.cast);}
     if(d.trailer){about.hidden=false;about.append(ibtn('trailer','Трейлер',()=>Cinema.openTrailer(d.trailer),'secondary section'));}
     body.append(about);
+    if(d.cast?.length)appendCast(about,d.cast);
     if(!tmdb && !anime)appendTmdbExtras(item,body,about);
     enrichDetail(item,d,poster,about,synopsis);
     if(moveFocus && mode==='tv')focus(primary || body.querySelector('[data-episode]') || star);
@@ -1854,9 +1898,16 @@ function actorFilms(name){
         list.append(btn('Повторить',()=>actorFilms(name),'secondary'));focus(list.querySelector('button'));
     });
 }
+// The cast has its own section under the description: «Актёры», a row of photos with the roles.
+function castSection(about){
+    const section=about.parentElement?.querySelector(':scope>.cast-section');
+    if(section)return section;
+    const created=el('section','section cast-section');created.hidden=true;
+    about.after(created);
+    return created;
+}
 function appendCast(about,people){
     const cast=el('ul','cast-list');
-    const section=el('section','cast');section.append(el('h3','section','В ролях'),cast);
     for(const raw of people){
         const person=typeof raw==='string'?{name:raw}:raw;
         if(!person?.name)continue;
@@ -1872,14 +1923,13 @@ function appendCast(about,people){
         cast.append(row);
     }
     if(!cast.children.length)return;
-    about.hidden=false;
-    const previous=about.querySelector('.cast');
-    if(previous){
-        const active=document.activeElement;
-        const focusedIndex=[...previous.querySelectorAll('li')].indexOf(active);
-        previous.replaceWith(section);
-        if(focusedIndex>=0)focus([...cast.children].find(row=>row.textContent===active.textContent) || cast.children[0]);
-    }else about.append(section);
+    const section=castSection(about);
+    const previous=section.querySelector('.cast-list');
+    const active=document.activeElement;
+    const focusedIndex=previous?[...previous.children].indexOf(active):-1;
+    section.replaceChildren(el('h3','','Актёры'),cast);
+    section.hidden=false;
+    if(focusedIndex>=0)focus([...cast.children].find(row=>row.textContent===active.textContent) || cast.children[0]);
 }
 function appendSimilar(body,items){
     if(body.querySelector('.similar'))return;
@@ -1906,7 +1956,8 @@ function appendTmdbExtras(item,body,about){
         const lookup=request('tmdbSearch',{query:item.title}).then(data=>{
             const found=data.items.filter(entry=>entry.kind===item.kind && String(entry.year)===String(item.year) &&
                 (searchText(entry.title)===searchText(item.title) || searchText(entry.originalTitle || '')===searchText(item.title)));
-            const match=found.length===1 && tmdbTitle(found[0].url);
+            // Several namesakes of the same year: the catalogue lists the best match first.
+            const match=found.length>0 && tmdbTitle(found[0].url);
             return match?request('tmdbTitle',{type:match[1],id:match[2]}):null;
         });
         tmdbExtras.set(key,lookup);
@@ -1953,7 +2004,7 @@ function enrichDetail(item,d,poster,about,synopsis){
                 photo:typeof person.photo==='string' && person.photo.startsWith('https://')?person.photo:''});
             if(cast.length===12)break;
         }
-        const current=about.querySelector('.cast');
+        const current=about.parentElement?.querySelector(':scope>.cast-section:not([hidden])');
         if(cast.length && (!current || !current.querySelector('small')))appendCast(about,cast);
         const trailers=(data.videos?.trailers || []).filter(video=>typeof video.url==='string' &&
             /^https:\/\/(?:rutube\.ru|www\.rutube\.ru|vk\.com|vkvideo\.ru|www\.youtube\.com|youtube\.com|youtu\.be)\//.test(video.url));
@@ -2244,15 +2295,15 @@ setTimeout(()=>checkUpdate().then(info=>{
         const banner=updateBanner();if(banner)root.prepend(banner);
     }
 }).catch(()=>{}),4000);
-// Phone: a sideways swipe on the home screen switches to the next or previous category,
+// Phone: a sideways swipe on the home screen switches to the next or previous category, in «Моё» to the next section,
 // unless it starts on something that scrolls sideways by itself (poster rows, the tab strip).
 (function(){
     let start=null;
     document.addEventListener('touchstart',event=>{
         start=null;
-        if(mode==='tv' || tab!=='home' || currentItem || dialog || menuOpen || event.touches.length!==1)return;
+        if(mode==='tv' || (tab!=='home' && tab!=='library') || currentItem || dialog || menuOpen || event.touches.length!==1)return;
         const target=event.target;
-        if(target.closest && target.closest('.grid.row,.home-tabs,input,select,textarea,.veil,#tabs,#sidemenu'))return;
+        if(target.closest && target.closest('.grid.row,.home-tabs,.library-sections,.cast-list,input,select,textarea,.veil,#tabs,#sidemenu'))return;
         const t=event.touches[0];start={x:t.clientX,y:t.clientY,time:Date.now()};
     },{passive:true});
     document.addEventListener('touchend',event=>{
@@ -2260,6 +2311,11 @@ setTimeout(()=>checkUpdate().then(info=>{
         const t=event.changedTouches[0], dx=t.clientX-start.x, dy=t.clientY-start.y;
         const quick=Date.now()-start.time<600;start=null;
         if(!quick || Math.abs(dx)<70 || Math.abs(dx)<Math.abs(dy)*2)return;
+        if(tab==='library'){
+            const next=librarySections[librarySections.indexOf(librarySection)+(dx<0?1:-1)];
+            if(next)switchLibrary(next);
+            return;
+        }
         const names=Object.keys(categorySections), index=names.indexOf(category);
         const next=names[index+(dx<0?1:-1)];
         if(next)selectCategory(next);

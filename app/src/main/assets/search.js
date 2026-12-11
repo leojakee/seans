@@ -214,7 +214,7 @@ function renderSearchResults() {
             return {item,meta:meta(item)+' · '+siteLabel,focusId:group.key,open:button=>openGroup(group,button)};
         })));
     }else if(waiting || session.genreBusy){
-        out.append(skeleton(1));
+        out.append(skeleton(1,{list:true}));
     }else if(candidates.length || session.sites.some(s=>!s.error && nextPage(s))){
         out.append(el('p','note','На загруженных страницах совпадений нет.'));
     }else{
