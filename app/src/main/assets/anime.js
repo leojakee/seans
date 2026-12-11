@@ -61,27 +61,6 @@ function showAnime(token){
     if(!feed.items.length)load();
     autoLoad(marker,()=>feed.error || !feed.next?Promise.resolve():load());
 }
-// Home screen row: the freshest episodes, «Ещё» opens the section.
-function animeShelf(){
-    const feed=animeFeed('FRESH_AT_DESC');
-    const host=posterGrid([],feed.items.length?0:8,true);
-    const block=shelf('Аниме · новые серии',host,'Аниме');
-    const fill=()=>{
-        if(!host.isConnected)return;
-        updatePosterGrid(host,animeEntries(feed.items.slice(0,24)));
-        block.hidden=!feed.items.length;
-        settleFocus();
-    };
-    if(feed.items.length)fill();
-    else if('IntersectionObserver' in window){
-        const observer=new IntersectionObserver(entries=>{
-            if(!block.isConnected){observer.disconnect();return;}
-            if(entries.some(entry=>entry.isIntersecting)){observer.disconnect();animeMore(feed).then(fill);}
-        },{rootMargin:'0px 0px 96px 0px'});
-        observer.observe(block);
-    }else animeMore(feed).then(fill);
-    return block;
-}
 // Search: AniLibria titles for the query, shown in their own group above the catalogue results.
 function searchAnime(session){
     if(!session.term || session.kinopoisk || session.direct)return;

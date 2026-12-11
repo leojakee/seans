@@ -916,24 +916,24 @@ details.schedule[open]>summary{margin-bottom:8px}
 @keyframes shimmer{to{transform:translate3d(100%,0,0)}}
 
 /* A screen opens: its blocks rise one after another. Going back just fades the screen in. */
-body:not(.tv) main.enter:not(.back)>:not(.title-bg):not(.back){animation:rise-in .42s var(--ease-out) both}
-body:not(.tv) main.enter:not(.back)>:nth-child(2){animation-delay:.03s}
-body:not(.tv) main.enter:not(.back)>:nth-child(3){animation-delay:.07s}
-body:not(.tv) main.enter:not(.back)>:nth-child(4){animation-delay:.11s}
-body:not(.tv) main.enter:not(.back)>:nth-child(5){animation-delay:.15s}
-body:not(.tv) main.enter:not(.back)>:nth-child(n+6){animation-delay:.19s}
-body:not(.tv) main.enter.back>:not(.back){animation:appear .24s ease-out both}
+body:not(.tv) main.enter:not(.returning)>:not(.title-bg):not(.back){animation:rise-in .42s var(--ease-out) both}
+body:not(.tv) main.enter:not(.returning)>:nth-child(2){animation-delay:.03s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(3){animation-delay:.07s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(4){animation-delay:.11s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(5){animation-delay:.15s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(n+6){animation-delay:.19s}
+body:not(.tv) main.enter.returning>:not(.back){animation:appear .24s ease-out both}
 body:not(.tv) main.enter>.title-bg{animation:appear .6s ease-out both}
 /* Posters in the first rows arrive in a short wave. */
-body:not(.tv) main.enter:not(.back) .grid .card{animation:rise-in .46s var(--ease-out) both;animation-delay:.32s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(1){animation-delay:.08s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(2){animation-delay:.11s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(3){animation-delay:.14s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(4){animation-delay:.17s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(5){animation-delay:.2s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(6){animation-delay:.23s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(7){animation-delay:.26s}
-body:not(.tv) main.enter:not(.back) .grid .card:nth-child(8){animation-delay:.29s}
+body:not(.tv) main.enter:not(.returning) .grid .card{animation:rise-in .46s var(--ease-out) both;animation-delay:.32s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(1){animation-delay:.08s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(2){animation-delay:.11s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(3){animation-delay:.14s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(4){animation-delay:.17s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(5){animation-delay:.2s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(6){animation-delay:.23s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(7){animation-delay:.26s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(8){animation-delay:.29s}
 /* Title page: the poster comes up first, then the name, facts and actions under it. */
 body:not(.tv) main.enter.detail-page>.title-head{animation:none}
 body:not(.tv) main.enter.detail-page .title-poster{animation:poster-in .5s var(--ease-out) both}
@@ -997,3 +997,84 @@ body:not(.tv) .home-categories,body:not(.tv) .library-sections{width:max-content
 body:not(.tv) .home-categories .chip{padding:6px 12px}
 .anime-sorts{margin:4px 0 16px}
 .anime-note{margin-bottom:0}
+
+/* ---------- 2.2-beta.46: phone polish ---------- */
+/* Tabs: one tinted pill slides under the tabs instead of each tab lighting up on its own (motion.js). */
+.tab-pill{display:none}
+body:not(.tv) :is(.home-categories,.library-sections){position:relative}
+body:not(.tv) .tab-pill{display:block;position:absolute;z-index:0;left:0;top:4px;bottom:4px;border-radius:999px;background:var(--accent-soft);pointer-events:none;will-change:transform}
+body:not(.tv) :is(.home-categories,.library-sections) .chip{position:relative;z-index:1;transition:color .25s ease-out}
+body:not(.tv) :is(.home-categories,.library-sections) .chip[aria-pressed=true]{background:none}
+body:not(.tv) :is(.home-categories,.library-sections) .chip:active{background:none}
+/* The content of the next tab comes in from the side it was picked on. */
+@keyframes slide-from-right{from{opacity:0;transform:translate3d(28px,0,0)}to{opacity:1;transform:none}}
+@keyframes slide-from-left{from{opacity:0;transform:translate3d(-28px,0,0)}to{opacity:1;transform:none}}
+body:not(.tv) main.slide-next>:not(.home-tabs):not(.page-head):not(.profile-row):not(.library-sections){animation:slide-from-right .34s var(--ease-out) both}
+body:not(.tv) main.slide-prev>:not(.home-tabs):not(.page-head):not(.profile-row):not(.library-sections){animation:slide-from-left .34s var(--ease-out) both}
+
+/* Bottom bar: the label of the current section unfolds and the capsule changes its width smoothly,
+   also when search takes over and the capsule is left with icons only. */
+body:not(.tv) #tabs .nav-capsule .nav-tab.icon-button{gap:0;padding:0 14px;
+    transition:background .32s var(--ease-out),color .32s var(--ease-out),padding .36s var(--ease-out),gap .36s var(--ease-out)}
+body:not(.tv) #tabs .nav-capsule .nav-tab[aria-current=page]{gap:8px;padding:0 18px 0 14px}
+body:not(.tv) #tabs .nav-tab .tab-label,body:not(.tv) #tabs .nav-tab:not([aria-current=page]) .tab-label{display:block;max-width:0;opacity:0;overflow:hidden;
+    transition:max-width .36s var(--ease-out),opacity .22s ease-out}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-label{max-width:110px;opacity:1;animation:none;transition:max-width .36s var(--ease-out),opacity .3s ease-out .08s}
+body:not(.tv) #tabs .nav-search.icon-button{transition:background .32s var(--ease-out),color .32s var(--ease-out),transform .36s var(--ease-out)}
+body:not(.tv) #tabs .nav-search[aria-current=page]{background:var(--accent-soft)}
+body:not(.tv) #tabs .tab-icon .icon{transition:transform .36s var(--ease-out)}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-icon .icon{transform:scale(1.06)}
+body:not(.tv) #sidemenu .nav-entry{transition:background .25s ease-out,color .25s ease-out}
+
+/* Fingers leave no focus frame: a dialog takes focus as a whole, without an outline. */
+#modal:focus,#modal:focus-visible{outline:none}
+
+/* Actors: a section of their own under the description, a row of photos that runs to the screen edges. */
+.cast-section h3{margin-bottom:10px}
+.cast-list{margin:0;scrollbar-width:none}
+.cast-list::-webkit-scrollbar{display:none}
+body:not(.tv) .cast-list{grid-auto-columns:96px;gap:12px;margin:0 calc(-1 * var(--space));padding:4px var(--space);scroll-padding-inline:var(--space)}
+body:not(.tv) .cast-list strong{font-size:13px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body:not(.tv) .cast-list small{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body:not(.tv) .cast-photo{border-radius:var(--r-m);margin-bottom:4px}
+
+/* Skeletons in the shapes of the 2.2 screens. */
+:is(.sk-fact,.sk-pill,.sk-hero){background:#ffffff12}
+body:not(.tv) :is(.sk-fact,.sk-pill,.sk-button,.sk-action){position:relative;overflow:hidden}
+body:not(.tv) :is(.sk-fact,.sk-pill,.sk-button,.sk-action):after{content:"";position:absolute;inset:0;transform:translate3d(-100%,0,0);
+    background:linear-gradient(90deg,#ffffff00,#ffffff12,#ffffff00);animation:shimmer 1.3s ease-in-out infinite}
+.sk-title{height:18px}
+.sk-tabs{display:flex;gap:2px;width:max-content;max-width:100%;margin:calc(8px + env(safe-area-inset-top)) 0 12px;padding:4px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.sk-tabs .sk-pill{width:68px;height:36px;border-radius:999px;background:linear-gradient(#ffffff12,#ffffff12) center/60% 10px no-repeat}
+.sk-tabs .sk-pill:first-child{width:52px;background:var(--accent-soft) linear-gradient(#ffad6633,#ffad6633) center/50% 10px no-repeat}
+.sk-tabs .sk-pill:after{display:none}
+.sk-hero{display:flex;align-items:flex-end;min-height:clamp(240px,56vw,380px);margin:0 calc(-1 * var(--space)) 24px;background:linear-gradient(0deg,var(--bg) 0%,#ffffff0a 60%,#ffffff12 100%)}
+.sk-hero-copy{display:grid;gap:10px;width:100%;padding:0 var(--space) 4px}
+.sk-hero .sk-name{width:70%;height:30px;margin:0}
+.sk-hero .sk-line.short{width:40%;margin:0}
+.sk-hero .sk-button.wide{width:150px;height:var(--control);border-radius:999px;margin-top:6px}
+@media(min-width:761px){.sk-hero{margin-inline:0;border-radius:var(--r-l);min-height:380px}}
+.sk-list-row{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;column-gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sk-list-row .sk-art{width:52px;border-radius:6px}
+.sk-list-text .sk-line{width:60%;margin:0 0 8px}.sk-list-text .sk-line.short{width:35%;margin:0}
+.sk-facts{display:flex;gap:28px;margin-top:14px}
+.sk-fact{width:56px;height:36px;border-radius:var(--r-s)}
+.sk-genres{display:flex;gap:6px;margin-top:12px}
+.sk-genres .sk-pill{width:72px;height:28px;border-radius:999px}
+.detail-skeleton .sk-button.wide{border-radius:999px}
+.sk-about{margin-top:28px}
+.sk-about .sk-title{width:120px;margin:0 0 12px}
+.detail-skeleton .sk-about .sk-line{width:100%;margin-top:10px}.detail-skeleton .sk-about .sk-line.short{width:60%}
+body:not(.tv) .detail-skeleton .title-head{flex-direction:column;align-items:center;gap:20px;margin:44px 0 4px;text-align:center}
+body:not(.tv) .detail-skeleton .title-poster{display:block;width:min(48vw,190px);border-radius:var(--r-l)}
+body:not(.tv) .detail-skeleton .title-info{display:grid;justify-items:center;width:100%;align-self:auto}
+body:not(.tv) .detail-skeleton .sk-name{width:62%;height:30px;margin:0}
+body:not(.tv) .detail-skeleton .sk-facts{margin-top:18px}
+body:not(.tv) .detail-skeleton .sk-genres{margin-top:16px}
+body:not(.tv) .detail-skeleton .sk-buttons{margin:20px 0 0}
+body:not(.tv) .detail-skeleton .sk-button.wide{width:100%;height:var(--control-l)}
+body:not(.tv) .detail-skeleton .sk-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+body:not(.tv) .detail-skeleton .sk-action{width:auto;height:68px;border-radius:var(--r-l)}
+@media(prefers-reduced-motion:reduce){
+    body:not(.tv) #tabs :is(.nav-tab,.nav-search,.tab-label,.icon){transition:none!important}
+}
