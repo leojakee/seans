@@ -79,7 +79,14 @@ export function catalogServer({ token, fetcher = fetch, now = () => new Date() }
             cast: (row.credits?.cast || []).filter(person => person.name).slice(0, 12)
                 .map(person => ({name: person.name, role: person.character || '', photo: image(person.profile_path, 'w185')})),
             similar: items(type, row.recommendations?.results).filter(item => item.url !== itemUrl).slice(0, 16),
-            trailer: trailer ? 'https://www.youtube.com/watch?v=' + trailer.key : '' };
+            trailer: trailer ? 'https://www.youtube.com/watch?v=' + trailer.key : '',
+            // Announced episodes per season: the app compares releases and sites against them.
+            ...(type === 'tv' ? {episodeSchedule: {
+                status: row.status,
+                episodes: [row.last_episode_to_air, row.next_episode_to_air].filter(ep => ep?.air_date)
+                    .map(ep => ({season: ep.season_number, episode: ep.episode_number, airdate: ep.air_date}))
+            }, seasonCounts: (row.seasons || []).filter(season => season.season_number > 0 && season.episode_count > 0)
+                .map(season => ({season: season.season_number, episodes: season.episode_count}))} : {}) };
     }
     function items(type, rows = []) {
         return rows.filter(row => !row.adult && Number.isInteger(row.id) && row.id > 0)

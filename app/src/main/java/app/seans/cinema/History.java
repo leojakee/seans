@@ -39,7 +39,15 @@ final class History {
         JSONArray history=all(context);
         for (int i=0; i<history.length(); i++) {
             JSONObject row=history.optJSONObject(i);
-            if (row != null && page.equals(row.optString("page"))) return row.optLong("position");
+            if (row != null && page.equals(row.optString("page"))) return row.optBoolean("finished")?0:row.optLong("position");
+        }
+        return 0;
+    }
+    static long duration(Context context,String page) {
+        JSONArray history=all(context);
+        for (int i=0; i<history.length(); i++) {
+            JSONObject row=history.optJSONObject(i);
+            if (row != null && page.equals(row.optString("page"))) return row.optLong("duration");
         }
         return 0;
     }

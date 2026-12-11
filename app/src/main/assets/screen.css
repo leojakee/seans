@@ -11,7 +11,7 @@
     --fast:.12s;--enter:.2s;--ease:cubic-bezier(.2,.7,.2,1);
 }
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;overflow-x:hidden}
 body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.45 Roboto,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -66,7 +66,6 @@ main{padding-top:4px;padding-bottom:40px;min-height:70vh}
     border-radius:var(--r-m);font-size:15px;font-weight:600;line-height:1.2;text-align:center;
     transition:transform var(--fast) var(--ease)}
 .primary{background:var(--accent);color:var(--on-accent)}
-.primary:active{transform:scale(.98)}
 .secondary{background:var(--surface-2);color:var(--text);border:0}
 .subtle{background:none;color:var(--text-2);padding-inline:12px}
 .subtle:active,.secondary:active{background:var(--surface-3)}
@@ -103,6 +102,8 @@ main{padding-top:4px;padding-bottom:40px;min-height:70vh}
 .form input{flex:1}
 :is(.form input,input.address,textarea.address,.download-field input):focus{border-color:var(--accent);outline:none}
 ::placeholder{color:var(--text-3)}
+.feedback-text{min-height:96px;margin:10px 0;resize:vertical}
+.feedback-kinds+.feedback-text{margin-top:12px}
 .import-text{min-height:110px;margin:10px 0;resize:vertical;font:13px/1.4 monospace}
 input[type=checkbox]{accent-color:var(--accent);width:20px;height:20px}
 
@@ -276,8 +277,8 @@ main.detail-page{position:relative;isolation:isolate}
 .switch-track{display:block;flex:none;width:38px;height:22px;padding:3px;border-radius:11px;background:var(--surface-3);pointer-events:none}
 .switch-track:after{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--text-2);transition:transform var(--enter) var(--ease)}
 .tv .switch-track:after{transition:none}
-.settings-switch input:checked+.switch-track{background:var(--text-2)}
-.settings-switch input:checked+.switch-track:after{transform:translateX(16px);background:var(--bg)}
+.settings-switch input:checked+.switch-track{background:var(--accent)}
+.settings-switch input:checked+.switch-track:after{transform:translateX(16px);background:#fff}
 .credits{margin-top:28px;display:grid;gap:8px;justify-items:start}
 
 /* ---------- Dialogs: bottom sheets on the phone, centred panels on TV and tablets ---------- */
@@ -310,7 +311,9 @@ main.detail-page{position:relative;isolation:isolate}
 .option .edition-note{color:var(--accent-text)}
 .option[aria-pressed=true]:not(.site-toggle),.option[aria-current=true]{background:var(--accent-soft)}
 /* The page's CSP allows no data: images, so the check is drawn with borders. */
-.option[aria-pressed=true]:not(.site-toggle):after,.option[aria-current=true]:after{content:"";grid-column:2;grid-row:1/span 4;width:7px;height:14px;margin:0 6px 4px 0;
+/* Absolute, so the check never adds grid rows that would push the text up. */
+.option{position:relative;padding-right:44px}
+.option[aria-pressed=true]:not(.site-toggle):after,.option[aria-current=true]:after{content:"";position:absolute;right:20px;top:50%;margin-top:-9px;width:7px;height:14px;
     border:solid var(--accent);border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
 .option:active{background:var(--surface-3)}
 .option:focus-visible,.tv .option:focus{background:var(--focus);color:#111;outline:none}
@@ -344,7 +347,7 @@ main.detail-page{position:relative;isolation:isolate}
 .download-form>button{width:100%}
 
 /* ---------- TV: 10-foot sizes, a rail on the left, focus that is impossible to miss ---------- */
-.tv{--space:40px;--rail-width:64px;--control:52px;--control-l:56px;font-size:19px;padding-left:var(--rail-width)}
+.tv{--space:24px;--rail-width:64px;--control:52px;--control-l:56px;font-size:19px;padding-left:var(--rail-width)}
 .tv :focus{scroll-margin:56px}
 .tv h1{font-size:34px}.tv h2{font-size:24px}.tv h3{font-size:20px}
 .tv .note,.tv .meta{font-size:17px}
@@ -366,7 +369,7 @@ main.detail-page{position:relative;isolation:isolate}
 .tv .resume-compact .card:focus{outline:3px solid var(--focus);outline-offset:2px}
 .tv .resume-compact .card:focus .art{box-shadow:none;transform:none}
 .tv .back{display:none}
-.tv .title-head{margin-top:16px;gap:40px}
+.tv .title-head{margin-top:16px;gap:40px;align-items:flex-start}
 .tv .title-info h1{font-size:52px}
 .tv .facts,.tv .genres,.tv .eyeline{font-size:19px}
 .tv .synopsis{font-size:20px;max-width:64ch}
@@ -509,11 +512,8 @@ body.tv.tiles-l .grid .card small{font-size:17px}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 @keyframes pop{from{transform:scale(.93)}to{transform:scale(1)}}
-body:not(.tv) main.enter>.page-head,body:not(.tv) main.enter .home-feature-copy,
-body:not(.tv) main.enter .title-info h1{animation:rise .2s var(--ease) both}
 body:not(.tv) .veil:not([hidden]){animation:fade-in .2s ease-out both}
 body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
-:is(.primary,.secondary,.subtle,.danger,.chip,.icon-button,.option,.bar-action,.profile-row,.more-link,.modal-dismiss,.back):active{transform:scale(.97)}
 .tv .veil:not([hidden]) #modal{animation:none}
 .tv .grid .card .art{transition:transform .2s var(--ease)}
 @media(prefers-reduced-motion:reduce){
@@ -534,7 +534,7 @@ body:not(.tv) .bar-action.popped .icon{animation:pop .2s var(--ease)}
 .art img[hidden]{display:none}
 
 .option.way{grid-template-columns:auto minmax(0,1fr) auto}
-.option.way[aria-pressed=true]:after{grid-column:3}
+
 .tv #sidemenu:not(.open) .nav-entry:focus>.icon{outline:2px solid var(--focus);outline-offset:-4px;border-radius:var(--r-s);color:var(--focus)}
 
 .part-seasons,.torrent-seasons{display:grid;gap:2px}
@@ -595,7 +595,9 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 .compact>.option:after{display:none}
 .compact>.option.finished:not([aria-current=true]){color:var(--text-3)}
 .compact .episode-finished,.compact>.option>span{display:none}
-.compact .episode-progress{position:absolute;left:0;right:0;bottom:0;width:100%;height:3px;margin:0;border-radius:0}
+.compact .episode-progress{position:absolute;grid-column:auto;left:0;right:0;bottom:0;width:100%;height:3px;margin:0;border-radius:0}
+/* The selected episode's orange ring is drawn above the watched bar, so the bar never cuts it. */
+.compact>.option:is([aria-pressed=true],[aria-current=true]):before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inset 0 0 0 1.5px var(--accent);pointer-events:none}
 .tv .part-seasons.compact,.tv .episode-list.compact{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
 .part-seasons.compact>.option,.episode-list.compact>.option{background:var(--surface-2);border:0;border-radius:var(--r-s)}
 .part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true]{background:var(--surface-3)}
@@ -615,3 +617,464 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 
 .release-row:focus-visible .release-tag,.tv .release-row:focus .release-tag {background:#e5e5e5;color:#111}
 .release-row:focus-visible .release-title,.tv .release-row:focus .release-title {color:#444}
+
+.tv .release-controls .chip:focus,.tv .search-quick .chip:focus,.tv .release-controls select:focus,.tv .filter-field select:focus {background:var(--focus);color:#111;outline:2px solid var(--focus);outline-offset:2px}
+.release-tags .release-tag {background:var(--surface-3)}
+
+.tv .address:focus {outline:2px solid var(--focus);outline-offset:2px}
+.release-tags .release-tag.unsupported {background:#5a1f1f;color:#ffd7d7}
+
+/* Torrent dialogs on TV: a wider, denser panel so a screen holds 6-7 releases instead of 2-3. */
+.tv .veil[data-kind^=torrent] .modal{max-width:min(1080px,88vw);max-height:94vh;padding:4px 26px 16px}
+.tv .veil[data-kind^=torrent] .modal-heading{padding:8px 0 4px}
+.tv .veil[data-kind^=torrent] .modal-heading h2{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv .veil[data-kind^=torrent] .modal>p{margin:2px 0;font-size:16px}
+.tv .veil[data-kind^=torrent] .option{min-height:48px;padding:8px 16px}
+.tv .veil[data-kind^=torrent] .option strong{font-size:17px}
+.tv .veil[data-kind^=torrent] .option span{font-size:15px}
+.tv .veil[data-kind^=torrent] .source-options{gap:6px}
+.tv .veil[data-kind^=torrent] .source-extras{margin-top:10px}
+.tv .release-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:6px}
+.tv .release-controls select{width:auto;min-height:40px;padding:4px 10px;font-size:15px}
+.tv .release-controls .chip,.tv .release-controls .subtle{min-height:40px;padding:4px 12px;font-size:15px}
+.tv .veil[data-kind^=torrent] .option.release-row{gap:3px}
+.tv .veil[data-kind^=torrent] .release-row .release-tags{gap:3px}
+.tv .veil[data-kind^=torrent] .release-tags .release-tag{font-size:13px;padding:1px 6px}
+.tv .veil[data-kind^=torrent] .release-row .release-stats{font-size:14px}
+.tv .veil[data-kind^=torrent] .release-row .release-title{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv .veil[data-kind^=torrent] .release-row:focus .release-title{white-space:normal}
+
+/* «Продолжить» with «Смотреть через другой источник» right under it. */
+.play-actions.stacked{display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex-basis:100%}
+body:not(.tv) .detail-page .play-actions.stacked{align-items:stretch}
+
+/* Air dates of the newest season. */
+.schedule-list{list-style:none;padding:0;margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.schedule-list li{display:grid;gap:0;padding:6px 10px;border-radius:var(--r-s);background:var(--surface-2);white-space:nowrap}
+.schedule-list li span{color:var(--text-2);font-size:13px}
+.schedule-list li.aired{opacity:.6}
+.schedule-list li.next{box-shadow:inset 0 0 0 2px var(--accent)}
+.tv .schedule-list li:focus{background:var(--focus);color:#111;outline:none}
+.tv .schedule-list li:focus span{color:#444}
+
+.cast-list li[role=button]{cursor:pointer}
+
+/* ---------- TV review: denser, everything at hand without long scrolling ---------- */
+/* Secondary actions under a dialog sit in one row instead of full-width stacked buttons. */
+.tv .modal .source-extras{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
+.tv .modal .source-extras>button{width:auto;flex:0 0 auto;margin:0;padding:8px 18px;min-height:44px;font-size:16px}
+/* Named episodes as a grid of cards: four or five on a row instead of one tall list. */
+.tv .episode-list:not(.compact){display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.tv .episode-list:not(.compact)>.option{border:0;border-radius:var(--r-s);background:var(--surface-2);min-height:0;padding:10px 14px;gap:2px;align-content:start;justify-content:stretch}
+.tv .episode-list:not(.compact)>.option[aria-current=true]{background:var(--surface-3)}
+.tv .episode-list:not(.compact)>.option:focus{background:var(--focus)}
+.tv .episode-list .episode-progress{margin-top:4px}
+.tv .episode-finished{font-size:14px}
+/* Action bar labels on one line; long ones shrink instead of wrapping. */
+.tv .action-bar>button{max-width:170px}
+.tv .action-bar>button>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* Seasons and the cast take less height. */
+.tv .part-seasons:not(.compact)>.option{min-height:48px;padding:8px 18px}
+.tv .cast-list{grid-template-columns:repeat(auto-fill,minmax(130px,150px))}
+.tv .cast-photo{aspect-ratio:1}
+.tv .detailbody h3{font-size:20px}
+
+/* First launch: a welcome with the logo, then the mode and the default way to watch. */
+.veil[data-kind=first] .modal{text-align:left}
+/* No heading row on the welcome (no close button), so the title needs its own top space. */
+.veil[data-kind=first] #modalTitle{padding-top:14px}
+.tv .veil[data-kind=first] #modalTitle{padding-top:22px;font-size:28px}
+.welcome-title{display:flex;align-items:center;gap:12px}
+.welcome-logo{width:40px;height:40px;color:var(--accent)}
+.welcome-logo svg{width:100%;height:100%;fill:currentColor}
+.welcome-note{margin:4px 0 14px}
+.veil[data-kind=first]{background:var(--bg)}
+.welcome-switch{margin-top:12px;border-radius:var(--r-m);background:var(--surface-2)}
+/* TV: use the screen width instead of phone-sized columns. */
+.tv .detailbody{max-width:none}
+.tv .settings-page{max-width:1100px}
+/* TV rows: fixed poster width, so a more compact interface size fits more posters; room above for the focus frame. */
+body.tv:not(.cols-fixed) .grid.row{grid-auto-columns:200px}
+.tv .grid.row{padding-top:14px;margin-top:-6px}
+/* «Скачать сезон»: a small icon right after the «Серии» heading. */
+.episodes-head{justify-content:flex-start;gap:10px}
+.episodes-head .icon-button{width:36px;height:36px}
+/* Title page skeleton: the same blocks as the loaded page. */
+.detail-skeleton .sk-name{height:40px;width:420px;max-width:80%;margin:12px 0}
+.sk-buttons{display:flex;gap:10px;margin:18px 0 14px}
+.sk-button{width:150px;height:var(--control-l);border-radius:var(--r-m)}.sk-button.wide{width:240px}
+.sk-bar{display:flex;gap:28px}.sk-action{width:72px;height:48px;border-radius:var(--r-s)}
+.sk-parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.sk-part{height:96px;border-radius:var(--r-m)}
+:is(.sk-button,.sk-action,.sk-part){background:#ffffff12}
+.detail-skeleton .title-info{align-self:start}
+.detail-skeleton .sk-line{width:240px}.detail-skeleton .sk-line.short{width:150px}
+.detail-skeleton>.sk-title{margin-top:28px}
+/* TV: the focused poster keeps its top edge in line with the row and grows down; the caption moves down with it. */
+.tv .grid.row .card .art{transform-origin:50% 0}
+.tv .grid.row .card>:not(.art){transition:transform .18s}
+.tv .grid.row .card:focus>:not(.art){transform:translateY(18px)}
+/* Room on the left for the grown poster and its frame; the extra padding sits under the rail, so posters keep their place. */
+.tv .grid.row{padding-left:calc(var(--space) + 16px);margin-left:calc(-1 * var(--space) - 16px);scroll-padding-left:calc(var(--space) + 16px)}
+/* One spacing system for every dialog: the same inset on all four sides, the heading included. */
+:root{--modal-pad:22px}
+.tv{--modal-pad:28px}
+@media(max-height:480px){:root{--modal-pad:18px}}
+body .veil .modal,.tv .veil .modal,.tv .veil[data-kind] .modal{padding:0 var(--modal-pad) var(--modal-pad)}
+body .veil .modal-heading,.tv .veil[data-kind] .modal-heading{padding:var(--modal-pad) 0 12px;margin:0 0 4px}
+.veil[data-kind=first] .modal{padding-top:var(--modal-pad)}
+.modal>:last-child{margin-bottom:0}
+.tv .shelf-head{margin-bottom:6px}
+.episodes-head .download-pick{margin-left:auto;padding-inline:10px}
+.pick-list{max-height:50vh;overflow:auto}
+.pick-list .option[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.pick-list .option[aria-pressed=true]:after{content:'✓';margin-left:auto}
+
+/* Series sources: how much of the announced season a release or site holds. */
+.option>.release-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;color:var(--text-2)}
+.release-tags .release-tag.coverage{background:var(--surface-3);color:var(--text);font-weight:600}
+.release-tags .release-tag.coverage.complete{background:var(--accent-soft);color:var(--accent-text)}
+:is(.release-row,.option):focus-visible .release-tag.coverage.complete,.tv :is(.release-row,.option):focus .release-tag.coverage.complete{background:var(--accent);color:var(--on-accent)}
+.tv .option:focus>.release-tags,.option:focus-visible>.release-tags{color:#333}
+.series-source-hint{color:var(--text-2)}
+.component-credits{margin-top:28px}.component-credits summary{cursor:pointer;font-weight:600;padding:10px 0}.component-list{margin:0;padding:0 0 0 18px;display:grid;gap:10px;color:var(--text-2)}.component-list b{color:var(--text)}.component-list button{margin-left:6px}
+
+/* ---------- 2.2-beta.25: layout patterns borrowed from anime catalog apps (structure only, our own look) ---------- */
+/* Pill buttons everywhere: the main action reads as one shape. */
+.primary,.secondary,.danger{border-radius:999px}
+/* Facts on the title page: equal columns, a value over its label, thin dividers between. */
+.facts{display:flex;flex-wrap:nowrap;align-items:stretch;gap:0;margin-top:14px}
+.fact{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0 18px;border-left:1px solid var(--line-strong)}
+.fact:first-child{padding-left:0;border-left:0}
+.fact b{display:inline-flex;align-items:center;gap:4px;color:var(--text);font-size:17px;font-weight:600;line-height:1.2}
+.fact small{color:var(--text-2);font-size:13px;line-height:1.2}
+.fact.rating b .icon{width:17px;height:17px;color:var(--accent)}
+.tv .fact b{font-size:22px}.tv .fact small{font-size:16px}
+/* Genres as quiet outlined chips. */
+.genres{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.genre{display:inline-flex;align-items:center;min-height:28px;padding:3px 12px;border:1px solid var(--line-strong);border-radius:999px;color:var(--text-2);font-size:13px}
+.tv .genre{font-size:16px;min-height:34px}
+
+/* Phone: a floating capsule for the sections and a round search button beside it. */
+body:not(.tv){--bottom-bar:84px}
+body:not(.tv) #chrome{position:static}
+body:not(.tv) #tabs{position:fixed;inset:auto 16px calc(12px + env(safe-area-inset-bottom)) 16px;z-index:10;display:flex;align-items:center;justify-content:center;gap:10px;
+    height:56px;margin:0;padding:0;background:none;border:0;pointer-events:none}
+body:not(.tv) #tabs>*{pointer-events:auto}
+body:not(.tv) .nav-capsule{flex:1;max-width:320px;display:flex;align-items:center;justify-content:space-between;gap:2px;height:56px;padding:6px;border-radius:28px;
+    background:var(--surface-2);box-shadow:0 10px 28px #000000b0,inset 0 0 0 1px var(--line)}
+body:not(.tv) #tabs .nav-capsule .nav-tab.icon-button{flex:0 0 auto;flex-direction:row;gap:6px;width:auto;max-width:none;height:44px;padding:0 13px;border-radius:22px;
+    background:none;color:var(--text-2);transition:background var(--enter) var(--ease),color var(--enter)}
+body:not(.tv) #tabs .nav-capsule .nav-tab[aria-current=page]{background:var(--accent-soft);color:var(--accent-text);padding-right:16px}
+body:not(.tv) #tabs .nav-tab .tab-icon,body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-icon{width:auto;height:24px;background:none}
+body:not(.tv) #tabs .nav-tab .tab-label{font-size:14px;font-weight:600}
+body:not(.tv) #tabs .nav-tab:not([aria-current=page]) .tab-label{display:none}
+body:not(.tv) #tabs .nav-search.icon-button{flex:none;width:56px;max-width:none;height:56px;border-radius:50%;background:var(--surface-2);color:var(--text);
+    box-shadow:0 10px 28px #000000b0,inset 0 0 0 1px var(--line)}
+body:not(.tv) #tabs .nav-search[aria-current=page]{color:var(--accent-text)}
+body:not(.tv) #sidemenu{bottom:calc(var(--bottom-bar) + env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce){body:not(.tv) #tabs .nav-tab{transition:none}}
+
+/* Phone: home categories in a capsule that sticks to the top; «Моё» sections use the same capsule. */
+body:not(.tv) .home-tabs{position:sticky;top:0;z-index:5;margin:0 calc(-1 * var(--space)) 12px;padding:8px var(--space);background:var(--bg)}
+body:not(.tv) :is(.home-categories,.library-sections){gap:2px;margin:0;padding:4px;border:0;border-radius:999px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+body:not(.tv) .library-sections{margin:0 0 16px}
+body:not(.tv) :is(.home-categories,.library-sections) .chip{min-height:36px;padding:6px 14px;border-radius:999px;box-shadow:none;font-size:14px}
+body:not(.tv) :is(.home-categories,.library-sections) .chip[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-text);box-shadow:none}
+body:not(.tv) :is(.home-categories,.library-sections) .chip:focus-visible{border-radius:999px}
+
+@media(max-width:760px){
+    /* Title page: a blurred backdrop, the poster centred over it, the name and facts centred below. */
+    body:not(.tv) .detail-page .title-bg{height:460px}
+    body:not(.tv) .detail-page .title-bg img{opacity:.7;filter:blur(24px) saturate(1.15);transform:scale(1.15)}
+    body:not(.tv) .detail-page .title-bg:after{background:linear-gradient(0deg,var(--bg) 0%,#0f1012e6 35%,#0f101299 70%,#0f101266 100%)}
+    body:not(.tv) .detail-page .back{position:fixed;top:10px;left:12px;z-index:6;margin:0;width:40px;height:40px;border-radius:12px;background:#0f1012b3}
+    body:not(.tv) .detail-page .title-head{flex-direction:column;align-items:center;gap:20px;min-height:0;margin:44px 0 4px;text-align:center}
+    body:not(.tv) .detail-page .title-poster{display:block;width:min(48vw,190px);border-radius:var(--r-l);box-shadow:0 18px 44px #000000b0}
+    body:not(.tv) .detail-page .title-info{width:100%}
+    body:not(.tv) .detail-page .title-info h1{font-size:clamp(24px,6.6vw,30px)}
+    body:not(.tv) .detail-page .eyeline{display:none}
+    body:not(.tv) .detail-page .facts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-top:18px}
+    body:not(.tv) .detail-page .fact{align-items:center;padding:0 8px}
+    body:not(.tv) .detail-page .genres{justify-content:center;margin-top:16px}
+    /* Secondary actions as square tiles under the main button. */
+    body:not(.tv) .detail-page .action-bar{gap:8px;margin-top:12px}
+    body:not(.tv) .detail-page .action-bar>button{flex:1 1 0;min-width:72px;max-width:none;min-height:68px;padding:12px 4px 10px;border-radius:var(--r-l);background:var(--surface)}
+    body:not(.tv) .detail-page .action-bar>button:active{background:var(--surface-2)}
+}
+
+/* ---------- 2.2-beta.26: voice-over rows, the filter sheet, the release schedule ---------- */
+/* Voice-overs: a letter mark, the name and count, quality badges, how many share it on the right. */
+.voice-filter{margin:8px 0 4px}
+.option.voice-row{grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:auto auto auto;column-gap:14px;row-gap:2px;align-items:center;min-height:72px}
+.voice-row>.voice-mark{grid-column:1;grid-row:1/span 3;display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r-m);background:var(--surface-3);color:var(--text);font-size:18px;font-weight:700}
+.voice-row>strong{grid-column:2;grid-row:1}
+.voice-row>.voice-count{grid-column:2;grid-row:2;margin:0}
+.voice-row>.voice-badges{grid-column:2;grid-row:3;display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.voice-row>.voice-seeds{grid-column:3;grid-row:1/span 3;display:flex;align-items:center;gap:4px;margin:0;color:var(--text-2);font-size:13px}
+.voice-row>.voice-seeds .icon{width:16px;height:16px}
+.option.voice-row{padding-right:16px}
+.option.voice-row[aria-current=true]:after{display:none}
+.option.voice-row[aria-current=true] .voice-mark{background:var(--accent);color:var(--on-accent)}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent-text);font-size:11px;font-weight:600;letter-spacing:.02em}
+.badge.outline{background:none;color:var(--text-2);box-shadow:inset 0 0 0 1px var(--line-strong);text-transform:uppercase;font-size:10px}
+.option.voice-row span.badge{display:inline-flex;margin:0;color:var(--accent-text);font-size:11px}
+.option.voice-row span.badge.outline{color:var(--text-2);font-size:10px}
+.tv .option.voice-row span.badge{font-size:14px}.tv .option.voice-row span.badge.outline{font-size:12px}
+.voice-row:focus-visible :is(.voice-count,.voice-seeds,.badge),.tv .voice-row:focus :is(.voice-count,.voice-seeds,.badge){color:#333}
+.voice-row:focus-visible .voice-mark,.tv .voice-row:focus .voice-mark{background:#ddd;color:#111}
+.tv .voice-mark{width:52px;height:52px;font-size:22px}
+.tv .option.voice-row{grid-template-columns:52px minmax(0,1fr) auto}
+.tv .badge{height:24px;font-size:14px}.tv .badge.outline{font-size:12px}
+.tv .voice-row>.voice-seeds{font-size:16px}
+
+/* Phone: search filters in a bottom sheet over a dimmed page. */
+body:not(.tv) .search-filters:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:12;margin:0;max-height:82vh;max-height:82dvh;overflow:auto;
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:28px var(--space) calc(16px + env(safe-area-inset-bottom));
+    background:var(--surface);border-radius:var(--r-xl) var(--r-xl) 0 0;box-shadow:0 0 0 100vmax #000000a6;animation:sheet-in var(--enter) var(--ease) both}
+body:not(.tv) .search-filters:not([hidden]):before{content:"";position:absolute;top:8px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--surface-3)}
+.filters-title{grid-column:1/-1;font-size:20px;margin-bottom:4px}
+.filters-actions{grid-column:1/-1;position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px;background:var(--surface)}
+.search-filters .filter-field select,.search-filters .filter-field input{min-height:var(--control-l);border-radius:var(--r-m)}
+
+/* Release schedule: the next episode first, then the season's dates. */
+.schedule-next{display:grid;gap:3px;padding:14px 16px;margin-top:4px;border-radius:var(--r-l);background:var(--surface)}
+.schedule-next strong{font-size:17px;color:var(--text)}
+.schedule-next span{color:var(--text-2);font-size:14px}
+.schedule-next small{color:var(--text-3);font-size:13px}
+.schedule-fresh{color:var(--text)!important}
+.schedule-fresh b{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:5px;background:var(--accent);color:var(--on-accent);font-size:12px}
+.tv .schedule-next strong{font-size:22px}.tv .schedule-next span,.tv .schedule-next small{font-size:17px}
+.option.voice-row:focus-visible span.badge,.tv .option.voice-row:focus span.badge{color:#333}
+
+/* ---------- 2.2-beta.27: interface debug — nothing moves when pressed or selected ---------- */
+/* Selected = tinted fill and a 1.5px inset ring; inset rings never change a button's size. */
+.compact>.option,.segment-options>.option{padding-right:10px}
+.segment-options>.option[aria-pressed=true],.compact>.option:is([aria-pressed=true],[aria-current=true]),
+.part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true],
+.release-controls .chip[aria-pressed=true],.search-quick .chip[aria-pressed=true],.voice-filter .chip[aria-pressed=true]{
+    outline:none;background:var(--accent-soft);color:var(--accent-text);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.option[aria-pressed=true]:not(.site-toggle),.option[aria-current=true]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.option.voice-row[aria-current=true]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.pick-list .option{border:0}
+.pick-list .option[aria-pressed=true]:after{content:"";margin:0}
+.chip,.option,.primary,.secondary,.subtle,.danger{border:0}
+/* Pressing shows a fill instead of shrinking. */
+.chip:active,.icon-button:active{background:var(--surface-3)}
+.primary:active{background:var(--accent-hover)}
+/* Labels sit in the middle of their buttons, one line where possible. */
+.primary,.secondary,.danger,.chip{text-align:center;white-space:nowrap}
+.compact>.option strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* Release filters: two labelled rows. */
+.release-filter{flex-wrap:nowrap;align-items:center;overflow-x:auto;scrollbar-width:none}
+.release-filter::-webkit-scrollbar{display:none}
+.release-filter .chip{flex:none}
+.release-filter-title{flex:none;width:76px;color:var(--text-2);font-size:13px}
+.tv .release-filter-title{width:110px;font-size:16px}
+
+/* Phone bottom bar: the capsule takes only the room its items need and sits in the middle; the current item
+   shows its label in a tinted pill, the others are icons with equal spacing. */
+body:not(.tv) #tabs{justify-content:center}
+body:not(.tv) .nav-capsule{flex:none;display:flex;justify-content:center;gap:4px;width:auto;max-width:none;padding:6px}
+body:not(.tv) #tabs .nav-capsule .nav-tab.icon-button{flex:none;flex-direction:row;justify-content:center;gap:8px;width:auto;min-width:52px;height:44px;padding:0 14px;
+    transition:background var(--enter) var(--ease),color var(--enter)}
+body:not(.tv) #tabs .nav-capsule .nav-tab[aria-current=page]{padding:0 18px 0 14px}
+body:not(.tv) #tabs .nav-tab .tab-icon{width:24px;height:24px}
+body:not(.tv) #tabs .nav-tab .tab-label{font-size:14px;font-weight:600;line-height:1}
+body:not(.tv) #tabs .nav-tab:not([aria-current=page]) .tab-label{display:none}
+
+/* Phone title page: «Назад» scrolls with the page instead of floating over the buttons. */
+@media(max-width:760px){
+    body:not(.tv) .detail-page .back{position:absolute;top:8px;left:12px}
+    body:not(.tv) .detail-page .action-bar>button{align-content:center}
+    body:not(.tv) .home-feature{min-height:clamp(240px,56vw,380px)}
+}
+/* Phone sheets: no strip above the heading where the list could show through. */
+body:not(.tv) .veil .modal{padding-top:0}
+/* Release schedule folded under its heading. */
+details.schedule>summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;min-height:var(--control);padding:4px 0;cursor:pointer;list-style:none}
+details.schedule>summary::-webkit-details-marker{display:none}
+details.schedule>summary h3{margin:0}
+details.schedule>summary .note{flex:1}
+details.schedule>summary:after{content:"";width:8px;height:8px;margin:0 6px 4px auto;border:solid var(--text-2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform var(--fast)}
+details.schedule[open]>summary:after{transform:rotate(-135deg);margin-bottom:-4px}
+details.schedule>summary:focus-visible,.tv details.schedule>summary:focus{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--r-s)}
+details.schedule[open]>summary{margin-bottom:8px}
+
+/* ---------- 2.2-beta.33: motion ---------- */
+/* Only transform and opacity move, so nothing around an animation shifts. Phones get the full set;
+   the TV keeps short fades, weak TV boxes cannot afford more. Details are in motion.js. */
+:root{--ease-out:cubic-bezier(.16,1,.3,1);--ease-in:cubic-bezier(.5,0,.75,0)}
+@keyframes appear{from{opacity:0}}
+@keyframes rise-in{from{opacity:0;transform:translate3d(0,16px,0)}to{opacity:1;transform:none}}
+@keyframes poster-in{from{opacity:0;transform:translate3d(0,24px,0)}to{opacity:1;transform:none}}
+@keyframes sheet-up{from{transform:translate3d(0,100%,0)}to{transform:none}}
+@keyframes vanish{to{opacity:0}}
+@keyframes sheet-down{to{transform:translate3d(0,100%,0)}}
+@keyframes panel-out{to{opacity:0;transform:translate3d(0,12px,0)}}
+@keyframes ripple{from{transform:scale(0);opacity:.6}to{transform:scale(1);opacity:1}}
+@keyframes shimmer{to{transform:translate3d(100%,0,0)}}
+
+/* A screen opens: its blocks rise one after another. Going back just fades the screen in. */
+body:not(.tv) main.enter:not(.returning)>:not(.title-bg):not(.back){animation:rise-in .42s var(--ease-out) both}
+body:not(.tv) main.enter:not(.returning)>:nth-child(2){animation-delay:.03s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(3){animation-delay:.07s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(4){animation-delay:.11s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(5){animation-delay:.15s}
+body:not(.tv) main.enter:not(.returning)>:nth-child(n+6){animation-delay:.19s}
+body:not(.tv) main.enter.returning>:not(.back){animation:appear .24s ease-out both}
+body:not(.tv) main.enter>.title-bg{animation:appear .6s ease-out both}
+/* Posters in the first rows arrive in a short wave. */
+body:not(.tv) main.enter:not(.returning) .grid .card{animation:rise-in .46s var(--ease-out) both;animation-delay:.32s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(1){animation-delay:.08s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(2){animation-delay:.11s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(3){animation-delay:.14s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(4){animation-delay:.17s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(5){animation-delay:.2s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(6){animation-delay:.23s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(7){animation-delay:.26s}
+body:not(.tv) main.enter:not(.returning) .grid .card:nth-child(8){animation-delay:.29s}
+/* Title page: the poster comes up first, then the name, facts and actions under it. */
+body:not(.tv) main.enter.detail-page>.title-head{animation:none}
+body:not(.tv) main.enter.detail-page .title-poster{animation:poster-in .5s var(--ease-out) both}
+body:not(.tv) main.enter.detail-page .title-info>*{animation:rise-in .42s var(--ease-out) both;animation-delay:.12s}
+body:not(.tv) main.enter.detail-page .title-info>:nth-child(2){animation-delay:.16s}
+body:not(.tv) main.enter.detail-page .title-info>:nth-child(3){animation-delay:.2s}
+body:not(.tv) main.enter.detail-page .title-info>:nth-child(n+4){animation-delay:.24s}
+
+/* Pictures fade in as they load; the blurred backdrop keeps its own dimmed opacity. */
+img.arriving{opacity:0!important}
+img.arrived{animation:appear .4s ease-out}
+.tv img.arrived{animation-duration:.18s}
+
+/* Loading placeholders breathe with a soft sweep instead of standing still. */
+body:not(.tv) :is(.sk-art,.sk-line,.sk-title){position:relative;overflow:hidden}
+body:not(.tv) :is(.sk-art,.sk-line,.sk-title):after{content:"";position:absolute;inset:0;transform:translate3d(-100%,0,0);
+    background:linear-gradient(90deg,#ffffff00,#ffffff12,#ffffff00);animation:shimmer 1.3s ease-in-out infinite}
+
+/* Press: a wash spreads from the finger on its own layer; the button keeps its size. */
+.press-layer{position:absolute;z-index:40;pointer-events:none;overflow:hidden;contain:strict}
+.press-layer.fixed{position:fixed}
+.press-layer>span{position:absolute;border-radius:50%;background:#ffffff24;animation:ripple .45s var(--ease-out) both}
+.press-layer.dark>span{background:#00000024}
+.press-layer.release{animation:vanish .26s ease-out both}
+
+/* Sheets slide all the way up from the edge and back down when closed; panels on tablets fade. */
+body:not(.tv) .veil:not([hidden]) #modal{animation:sheet-up .34s var(--ease-out) both}
+@media(min-width:761px){body:not(.tv) .veil:not([hidden]) #modal{animation:rise-in .26s var(--ease-out) both}}
+body:not(.tv) .search-filters:not([hidden]){animation:sheet-up .34s var(--ease-out) both}
+body:not(.tv) .veil.veil-ghost:not([hidden]){pointer-events:none;animation:vanish .24s ease-in both}
+body:not(.tv) .veil-ghost>.modal{animation:sheet-down .24s var(--ease-in) both}
+@media(min-width:761px){body:not(.tv) .veil-ghost>.modal{animation:panel-out .2s var(--ease-in) both}}
+
+/* Phone menu: entries follow the sheet in. The capsule label fades in on the section it names. */
+body:not(.tv) #sidemenu.open .nav-entry{animation:rise-in .32s var(--ease-out) both;animation-delay:.04s}
+body:not(.tv) #sidemenu.open .nav-entry:nth-of-type(n+3){animation-delay:.07s}
+body:not(.tv) #sidemenu.open .nav-entry:nth-of-type(n+5){animation-delay:.1s}
+body:not(.tv) #sidemenu.open .nav-entry:nth-of-type(n+7){animation-delay:.13s}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-label{animation:appear .28s ease-out}
+
+/* Opened details (release list, schedule) unfold their content. */
+body:not(.tv) details[open]>:not(summary){animation:rise-in .3s var(--ease-out) both}
+
+@media(prefers-reduced-motion:reduce){
+    .press-layer{display:none}
+    img.arriving{opacity:1!important}
+}
+
+/* Series card: the grey «Выбрать новый источник» under the orange play button, the same size. */
+body:not(.tv) .detail-page .series-actions .secondary{flex:none;background:var(--surface-2);color:var(--text);min-height:var(--control);padding:0 18px}
+
+/* ---------- 2.2-beta.34: phone home without the logo bar ---------- */
+/* Categories start the screen; settings live in the menu and in «Моё». */
+body:not(.tv) .topbar{display:none!important}
+body:not(.tv) .home-tabs{padding-top:calc(8px + env(safe-area-inset-top))}
+/* The category capsule is as wide as its tabs, no empty tail. */
+body:not(.tv) .home-categories,body:not(.tv) .library-sections{width:max-content;max-width:100%}
+/* ---------- 2.2-beta.40: «Аниме» (AniLibria) ---------- */
+/* Five sections in the category capsule: one row that scrolls sideways instead of a second line. */
+.home-categories{flex-wrap:nowrap}
+body:not(.tv) .home-categories .chip{padding:6px 12px}
+.anime-sorts{margin:4px 0 16px}
+.anime-note{margin-bottom:0}
+
+/* ---------- 2.2-beta.46: phone polish ---------- */
+/* Tabs: one tinted pill slides under the tabs instead of each tab lighting up on its own (motion.js). */
+.tab-pill{display:none}
+body:not(.tv) :is(.home-categories,.library-sections){position:relative}
+body:not(.tv) .tab-pill{display:block;position:absolute;z-index:0;left:0;top:4px;bottom:4px;border-radius:999px;background:var(--accent-soft);pointer-events:none;will-change:transform}
+body:not(.tv) :is(.home-categories,.library-sections) .chip{position:relative;z-index:1;transition:color .25s ease-out}
+body:not(.tv) :is(.home-categories,.library-sections) .chip[aria-pressed=true]{background:none}
+body:not(.tv) :is(.home-categories,.library-sections) .chip:active{background:none}
+/* The content of the next tab comes in from the side it was picked on. */
+@keyframes slide-from-right{from{opacity:0;transform:translate3d(28px,0,0)}to{opacity:1;transform:none}}
+@keyframes slide-from-left{from{opacity:0;transform:translate3d(-28px,0,0)}to{opacity:1;transform:none}}
+body:not(.tv) main.slide-next>:not(.home-tabs):not(.page-head):not(.profile-row):not(.library-sections){animation:slide-from-right .34s var(--ease-out) both}
+body:not(.tv) main.slide-prev>:not(.home-tabs):not(.page-head):not(.profile-row):not(.library-sections){animation:slide-from-left .34s var(--ease-out) both}
+
+/* Bottom bar: the label of the current section unfolds and the capsule changes its width smoothly,
+   also when search takes over and the capsule is left with icons only. */
+body:not(.tv) #tabs .nav-capsule .nav-tab.icon-button{gap:0;padding:0 14px;
+    transition:background .32s var(--ease-out),color .32s var(--ease-out),padding .36s var(--ease-out),gap .36s var(--ease-out)}
+body:not(.tv) #tabs .nav-capsule .nav-tab[aria-current=page]{gap:8px;padding:0 18px 0 14px}
+body:not(.tv) #tabs .nav-tab .tab-label,body:not(.tv) #tabs .nav-tab:not([aria-current=page]) .tab-label{display:block;max-width:0;opacity:0;overflow:hidden;
+    transition:max-width .36s var(--ease-out),opacity .22s ease-out}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-label{max-width:110px;opacity:1;animation:none;transition:max-width .36s var(--ease-out),opacity .3s ease-out .08s}
+body:not(.tv) #tabs .nav-search.icon-button{transition:background .32s var(--ease-out),color .32s var(--ease-out),transform .36s var(--ease-out)}
+body:not(.tv) #tabs .nav-search[aria-current=page]{background:var(--accent-soft)}
+body:not(.tv) #tabs .tab-icon .icon{transition:transform .36s var(--ease-out)}
+body:not(.tv) #tabs .nav-tab[aria-current=page] .tab-icon .icon{transform:scale(1.06)}
+body:not(.tv) #sidemenu .nav-entry{transition:background .25s ease-out,color .25s ease-out}
+
+/* Fingers leave no focus frame: a dialog takes focus as a whole, without an outline. */
+#modal:focus,#modal:focus-visible{outline:none}
+
+/* Actors: a section of their own under the description, a row of photos that runs to the screen edges. */
+.cast-section h3{margin-bottom:10px}
+.cast-list{margin:0;scrollbar-width:none}
+.cast-list::-webkit-scrollbar{display:none}
+body:not(.tv) .cast-list{grid-auto-columns:96px;gap:12px;margin:0 calc(-1 * var(--space));padding:4px var(--space);scroll-padding-inline:var(--space)}
+body:not(.tv) .cast-list strong{font-size:13px;font-weight:500;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body:not(.tv) .cast-list small{font-size:12px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+body:not(.tv) .cast-photo{border-radius:var(--r-m);margin-bottom:4px}
+
+/* Skeletons in the shapes of the 2.2 screens. */
+:is(.sk-fact,.sk-pill,.sk-hero){background:#ffffff12}
+body:not(.tv) :is(.sk-fact,.sk-pill,.sk-button,.sk-action){position:relative;overflow:hidden}
+body:not(.tv) :is(.sk-fact,.sk-pill,.sk-button,.sk-action):after{content:"";position:absolute;inset:0;transform:translate3d(-100%,0,0);
+    background:linear-gradient(90deg,#ffffff00,#ffffff12,#ffffff00);animation:shimmer 1.3s ease-in-out infinite}
+.sk-title{height:18px}
+.sk-tabs{display:flex;gap:2px;width:max-content;max-width:100%;margin:calc(8px + env(safe-area-inset-top)) 0 12px;padding:4px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.sk-tabs .sk-pill{width:68px;height:36px;border-radius:999px;background:linear-gradient(#ffffff12,#ffffff12) center/60% 10px no-repeat}
+.sk-tabs .sk-pill:first-child{width:52px;background:var(--accent-soft) linear-gradient(#ffad6633,#ffad6633) center/50% 10px no-repeat}
+.sk-tabs .sk-pill:after{display:none}
+.sk-hero{display:flex;align-items:flex-end;min-height:clamp(240px,56vw,380px);margin:0 calc(-1 * var(--space)) 24px;background:linear-gradient(0deg,var(--bg) 0%,#ffffff0a 60%,#ffffff12 100%)}
+.sk-hero-copy{display:grid;gap:10px;width:100%;padding:0 var(--space) 4px}
+.sk-hero .sk-name{width:70%;height:30px;margin:0}
+.sk-hero .sk-line.short{width:40%;margin:0}
+.sk-hero .sk-button.wide{width:150px;height:var(--control);border-radius:999px;margin-top:6px}
+@media(min-width:761px){.sk-hero{margin-inline:0;border-radius:var(--r-l);min-height:380px}}
+.sk-list-row{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;column-gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sk-list-row .sk-art{width:52px;border-radius:6px}
+.sk-list-text .sk-line{width:60%;margin:0 0 8px}.sk-list-text .sk-line.short{width:35%;margin:0}
+.sk-facts{display:flex;gap:28px;margin-top:14px}
+.sk-fact{width:56px;height:36px;border-radius:var(--r-s)}
+.sk-genres{display:flex;gap:6px;margin-top:12px}
+.sk-genres .sk-pill{width:72px;height:28px;border-radius:999px}
+.detail-skeleton .sk-button.wide{border-radius:999px}
+.sk-about{margin-top:28px}
+.sk-about .sk-title{width:120px;margin:0 0 12px}
+.detail-skeleton .sk-about .sk-line{width:100%;margin-top:10px}.detail-skeleton .sk-about .sk-line.short{width:60%}
+body:not(.tv) .detail-skeleton .title-head{flex-direction:column;align-items:center;gap:20px;margin:44px 0 4px;text-align:center}
+body:not(.tv) .detail-skeleton .title-poster{display:block;width:min(48vw,190px);border-radius:var(--r-l)}
+body:not(.tv) .detail-skeleton .title-info{display:grid;justify-items:center;width:100%;align-self:auto}
+body:not(.tv) .detail-skeleton .sk-name{width:62%;height:30px;margin:0}
+body:not(.tv) .detail-skeleton .sk-facts{margin-top:18px}
+body:not(.tv) .detail-skeleton .sk-genres{margin-top:16px}
+body:not(.tv) .detail-skeleton .sk-buttons{margin:20px 0 0}
+body:not(.tv) .detail-skeleton .sk-button.wide{width:100%;height:var(--control-l)}
+body:not(.tv) .detail-skeleton .sk-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+body:not(.tv) .detail-skeleton .sk-action{width:auto;height:68px;border-radius:var(--r-l)}
+@media(prefers-reduced-motion:reduce){
+    body:not(.tv) #tabs :is(.nav-tab,.nav-search,.tab-label,.icon){transition:none!important}
+}

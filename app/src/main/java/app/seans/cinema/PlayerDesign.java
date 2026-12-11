@@ -124,7 +124,8 @@ final class PlayerDesign {
         Panel(String title) {
             super(context);
             requestWindowFeature(Window.FEATURE_NO_TITLE);
-            sheet=!tv && context.getResources().getConfiguration().smallestScreenWidthDp<600;
+            sheet=!tv && context.getResources().getConfiguration().smallestScreenWidthDp<600
+                    && context.getResources().getConfiguration().orientation!=android.content.res.Configuration.ORIENTATION_LANDSCAPE;
             body=new LinearLayout(context);
             body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(16),dp(sheet ? 8 : 16),dp(16),dp(16));
@@ -197,7 +198,8 @@ final class PlayerDesign {
                 list.addView(row,new LinearLayout.LayoutParams(-1,height));
             }
             scroll.addView(list,new ScrollView.LayoutParams(-1,-2));
-            int maxHeight=Math.round(context.getResources().getDisplayMetrics().heightPixels*0.40f);
+            boolean landscape=context.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            int maxHeight=Math.round(context.getResources().getDisplayMetrics().heightPixels*(landscape && !tv ? 0.34f : 0.40f));
             body.addView(scroll,new LinearLayout.LayoutParams(-1,
                     Math.min(labels.size()*(height+dp(1)),maxHeight)));
         }
@@ -216,7 +218,8 @@ final class PlayerDesign {
             Window window=getWindow();
             window.setGravity(sheet ? Gravity.BOTTOM : Gravity.CENTER);
             int width=context.getResources().getDisplayMetrics().widthPixels;
-            window.setLayout(sheet ? -1 : Math.min(width-dp(48),dp(tv ? 560 : 480)),-2);
+            boolean landscape=!tv && context.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            window.setLayout(sheet ? -1 : Math.min(width-dp(48),dp(tv ? 560 : landscape ? 360 : 480)),-2);
             if(tv && initialFocus!=null)initialFocus.requestFocus();
         }
 
@@ -229,6 +232,21 @@ final class PlayerDesign {
             }
             row.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,check,null);
         }
+    }
+
+    /** A plain text button in the player's colours: accent for the main choice, grey for the rest. */
+    android.widget.Button textButton(String label, boolean primary) {
+        android.widget.Button button=new android.widget.Button(context);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(tv ? 20 : 16);
+        button.setTextColor(colors(primary));
+        button.setBackground(background(primary,dp(14)));
+        button.setMinHeight(dp(tv ? 56 : 48));
+        button.setPadding(dp(20),0,dp(20),0);
+        button.setFocusable(true);
+        button.setStateListAnimator(null);
+        return button;
     }
 
     private ColorStateList colors(boolean primary) {

@@ -26,11 +26,11 @@ function linkSeries(items,knownId) {
     const target=id?seriesStorage(items[0],id):keys.find(k=>localStorage.getItem(k)) || keys[0];
     for(const key of keys){
         const old=localStorage.getItem(key);
-        if(key!==target && old && !localStorage.getItem(target))localStorage.setItem(target,old);
+        if(key!==target && old && !localStorage.getItem(target))saveLocal(target,old);
     }
     const profile=activeProfile();
     const alias=profile==='main'?target:target.slice(0,-profile.length-1);
-    items.forEach(item=>localStorage.setItem(storeKey('series-alias:'+item.url),alias));
+    items.forEach(item=>saveLocal(storeKey('series-alias:'+item.url),alias));
 }
 function seriesContext() {
     if(!currentItem || currentItem.kind!=='Сериал' || !detail)return null;
@@ -58,7 +58,7 @@ function rememberPlayer(ctx,route,explicit) {
     season.episodes[ctx.episodeKey]=route;
     if(explicit){season.choice=route;saved.last=route;}
     saved.seasons[ctx.seasonKey]=season;
-    localStorage.setItem(storage,JSON.stringify(saved));
+    saveLocal(storage,JSON.stringify(saved));
 }
 function isWebsite(p){return p.type==='site' || p.type==='kinonoxWeb' || p.type==='widgetMenu';}
 function editionNote(p) {
@@ -98,12 +98,22 @@ async function resolveRoute(ctx,route) {
     const p=await request(route.method,Object.assign(args,{season:ctx.season,episode:ctx.episode}));
     return p.url ? {p,page:ctx.detail.page} : null;
 }
+// The way the last episode of a series was watched: online through a site, or through a torrent.
+function lastWay(item){
+    const saved=readJson(localStorage.getItem(storeKey('lastWay:'+item.url)),'null');
+    return saved && (saved.way==='online' || saved.way==='torrent')?saved:null;
+}
+function rememberWay(item,way,label){saveLocal(storeKey('lastWay:'+item.url),JSON.stringify({way,label}));}
 function qualitySeason(ctx){return JSON.stringify([seriesStorage(ctx.item,ctx.id),ctx.seasonKey]);}
 function launchSeries(ctx,route,option,external,explicit) {
     rememberPlayer(ctx,route,explicit);
+    rememberWay(ctx.item,'online',route.label);
+    // Read before closeDialog(), which drops a pending «Скачать через плеер».
+    const saveOffline=typeof consumeSave==='function' && consumeSave() && !external;
     closeDialog();
     const data={page:ctx.detail.page,sourcePage:option.page,title:ctx.activeEpisode?ctx.detail.title:ctx.item.title,
-        players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline:typeof consumeSave==='function' && consumeSave(),
+        players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline,
+        seriesPrev:typeof hasPrevEpisode==='function' && hasPrevEpisode(),
         qualitySeason:qualitySeason(ctx)};
     Cinema.play(JSON.stringify(ctx.item),JSON.stringify(data),0,external);
 }

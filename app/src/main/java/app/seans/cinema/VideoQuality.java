@@ -30,7 +30,7 @@ final class VideoQuality {
     static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("video-quality",Context.MODE_PRIVATE);
     }
-    static boolean maximum(Context context) { return preferences(context).getBoolean(MAXIMUM,false); }
+    static boolean maximum(Context context) { return preferences(context).getBoolean(MAXIMUM,true); }
     static String seasonKey(String key) { return "season:"+key; }
 
     VideoQuality(Activity activity, JSONObject detail, PlayerDesign design) {

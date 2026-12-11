@@ -2,7 +2,7 @@
 
 const deviceBackupKeys=['mode','tiles','sites','siteNames','disabledSites','preferredSite','defaultVideoPlayer','defaultTorrentPlayer','genreShelves'];
 const personalBackupKeys=['favorites','recentSearches','seriesTorrents'];
-const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:');
+const seriesBackupKey=key=>key.startsWith('series-source-v1:') || key.startsWith('series-alias:') || key.startsWith('releaseFilters:') || key.startsWith('seriesSource:');
 
 async function exportProfile(){
     beginDialog('profile-backup','Резервная копия профиля');
@@ -25,7 +25,7 @@ async function exportProfile(){
             const value=localStorage.getItem(key);if(value!==null)settings[key]=value;
         }
         const text=JSON.stringify({app:'seans',kind:'profile',format:1,name:profileName(),local,settings,native},null,2);
-        status.textContent='В копию входят избранное, история, позиции просмотра и настройки.';
+        status.textContent='В копию входят избранное, история, позиции просмотра, свои сайты и отключённые источники.';
         const save=ibtn('download','Сохранить файл',()=>Cinema.saveProfileBackup(text),'primary');
         modal.append(save);focus(save);
     }catch(error){
@@ -82,7 +82,7 @@ async function restoreProfile(backup,status,confirm){
     const changed=[];
     function set(key,value){
         changed.push([key,localStorage.getItem(key)]);
-        if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);
+        if(value===null)localStorage.removeItem(key);else saveLocal(key,value);
     }
     confirm.disabled=true;status.textContent='Восстанавливаю профиль…';
     try{
@@ -96,7 +96,7 @@ async function restoreProfile(backup,status,confirm){
         await request('profileRestore',{...backup.native,id});
     }catch(error){
         for(const [key,old] of changed.reverse()){
-            try {if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);}catch(_){}
+            try {if(old===null)localStorage.removeItem(key);else saveLocal(key,old);}catch(_){}
         }
         if(status.isConnected){status.textContent='Не удалось восстановить профиль.';confirm.disabled=false;focus(confirm);}
         return;

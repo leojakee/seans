@@ -1,64 +1,60 @@
 package app.seans.cinema;
 
-import android.net.Uri;
+import android.content.Context;
+import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Client for a TorrServe instance already running on this device. */
+/** Torrent playback inside the app through the built-in engine «Сеанс Торрент» ({@link TorrentEngine}). */
 final class LocalTorrServe {
-    private static final String BASE = "http://127.0.0.1:8090/stream";
+    /** The engine waits this long at most for a torrent's file list. */
+    static final int METADATA_TIMEOUT = 100_000;
     private static final String VIDEO = "(?i).+\\.(mp4|mkv|webm|avi|mov|m4v|ts|m2ts|mpg|mpeg)$";
+    private static Context app;
 
-    static JSONObject files(String magnet) throws Exception {
+    /** The engine found no peers that could send the torrent's file list. */
+    static final class NoPeersException extends IOException {
+        NoPeersException() { super("Раздача не отвечает: не нашлось участников. Выберите другую раздачу."); }
+    }
+
+    /** Called from MainActivity and PlayerActivity: the engine keeps its cache in this app's folders. */
+    static synchronized void init(Context context) { if (app == null) app = context.getApplicationContext(); }
+
+    private static TorrentEngine engine() throws IOException {
+        Context context = app;
+        if (context == null) throw new IOException("Торрент-движок ещё не готов.");
+        File cache = context.getExternalCacheDir();
+        if (cache == null || !(cache.isDirectory() || cache.mkdirs())) cache = context.getCacheDir();
+        return TorrentEngine.get(new File(cache, "torrents"));
+    }
+
+    /** waitMs: how long to wait for the torrent's file list; the automatic picker waits less per release. */
+    static JSONObject files(String magnet, int waitMs) throws Exception {
         if (magnet.length() > 8192 || !magnet.startsWith("magnet:?")
                 || !magnet.matches("(?is).*[:?&]xt=urn:btih:(?:[a-f0-9]{40}|[a-z2-7]{32})(?:&[^\\s]*)?$"))
             throw new IOException("Не удалось прочитать ссылку на раздачу.");
-        String address = Uri.parse(BASE).buildUpon().appendQueryParameter("link", magnet)
-                .appendQueryParameter("stat", "").build().toString();
-        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
-        connection.setConnectTimeout(1500);
-        connection.setReadTimeout(20000);
-        connection.setInstanceFollowRedirects(false);
+        TorrentEngine engine = engine();
+        java.util.List<TorrentEngine.Entry> entries;
         try {
-            int code = connection.getResponseCode();
-            if (code != 200) throw new IOException("TorrServe не вернул список файлов (HTTP " + code + ").");
-            try (InputStream input = connection.getInputStream()) {
-                JSONObject torrent = new JSONObject(StreamIo.readUtf8(input, 2_000_000));
-                String hash = torrent.optString("hash");
-                if (!validHash(hash)) throw new IOException("TorrServe не подтвердил раздачу.");
-                JSONArray files = new JSONArray();
-                JSONArray entries = torrent.optJSONArray("file_stats");
-                for (int i = 0; entries != null && i < entries.length(); i++) {
-                    JSONObject entry = entries.optJSONObject(i);
-                    if (entry == null) continue;
-                    String path = entry.optString("path");
-                    int index = entry.optInt("id", -1);
-                    if (index < 0 || !path.matches(VIDEO)) continue;
-                    files.put(new JSONObject().put("id", index).put("path", path).put("bytes", entry.optLong("length")));
-                }
-                return new JSONObject().put("hash", hash).put("files", files);
-            }
-        } catch (java.net.ConnectException e) {
-            throw new IOException("Локальный TorrServe не запущен. Запустите сервер и повторите.");
-        } catch (java.net.SocketTimeoutException e) {
-            throw new IOException("TorrServe не успел получить файлы раздачи. Повторите попытку.");
-        } finally {
-            connection.disconnect();
+            entries = engine.files(magnet, Math.max(5000, Math.min(waitMs, METADATA_TIMEOUT)));
+        } catch (TorrentEngine.NoPeersException e) {
+            throw new NoPeersException();
         }
+        JSONArray files = new JSONArray();
+        for (TorrentEngine.Entry entry : entries)
+            if (entry.path.matches(VIDEO))
+                files.put(new JSONObject().put("id", entry.index).put("path", entry.path).put("bytes", entry.length));
+        return new JSONObject().put("hash", engine.hashFor(magnet)).put("files", files);
     }
 
     static String stream(String hash, int index) {
-        if (!validHash(hash) || index < 0) return "";
-        return Uri.parse(BASE).buildUpon().appendPath("video").appendQueryParameter("link", hash)
-                .appendQueryParameter("index", Integer.toString(index)).appendQueryParameter("play", "").build().toString();
-    }
-
-    private static boolean validHash(String hash) {
-        return hash.matches("(?i)[a-f0-9]{40}");
+        if (hash == null || !hash.matches("(?i)[a-f0-9]{40}") || index < 0) return "";
+        try {
+            return engine().streamUrl(hash, index);
+        } catch (IOException e) {
+            return "";
+        }
     }
 
     private LocalTorrServe() {}

@@ -30,10 +30,17 @@ jobs:
           SEANS_KEYSTORE: ${{ runner.temp }}/seans-release.jks
           SEANS_KEYSTORE_PASSWORD: ${{ secrets.SEANS_KEYSTORE_PASSWORD }}
           SEANS_CATALOG_URL: ${{ vars.SEANS_CATALOG_URL }}
+          SEANS_FEEDBACK_URL: ${{ vars.SEANS_FEEDBACK_URL }}
+          SEANS_FEEDBACK_TOKEN: ${{ vars.SEANS_FEEDBACK_TOKEN }}
         run: |
           chmod +x gradlew
           ./gradlew -PparallelInstall :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "seans-${GITHUB_REF_NAME#v}.apk"
+          version="${GITHUB_REF_NAME#v}"
+          out=app/build/outputs/apk/release
+          cp "$out/app-universal-release.apk" "seans-$version.apk"
+          # Per-ABI names start with the ABI so that the universal APK sorts first: versions before 2.2-beta.33
+          # install the first APK of a release.
+          for abi in arm64-v8a armeabi-v7a; do cp "$out/app-$abi-release.apk" "seans-$abi-$version.apk"; done
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,4 +58,6 @@ jobs:
           else
             options+=(--generate-notes)
           fi
+          # The universal APK is uploaded first, the per-ABI APKs after it.
           gh release create "$GITHUB_REF_NAME" "seans-$version.apk" --title "Сеанс $version" "${options[@]}"
+          gh release upload "$GITHUB_REF_NAME" "seans-arm64-v8a-$version.apk" "seans-armeabi-v7a-$version.apk"

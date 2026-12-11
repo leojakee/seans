@@ -72,7 +72,7 @@ const source = resolve(project, 'app/src/main/assets');
 const destination = resolve(overlay);
 if (source === destination) throw new Error('Use a separate overlay directory');
 await mkdir(destination, {recursive:true});
-for (const name of ['chrome.js', 'cinema.js', 'feed.js', 'playback.js', 'profile.js', 'search.js', 'sources.js']) {
+for (const name of ['chrome.js', 'cinema.js', 'feed.js', 'playback.js', 'profile.js', 'search.js', 'series-source.js', 'sources.js']) {
   const script = await readFile(join(source,name),'utf8');
   const setup = name === 'chrome.js' ? '(' + homeFixture.toString() + ')();\n' : '';
   const replay = script.replace(/\bCinema(?=\.)/g, 'window.perfFixtureBridge');

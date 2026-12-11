@@ -17,6 +17,10 @@ function feedBusy(feed){return feed.sites.some(s=>s.busy);}
 function feedDone(feed){return feed.sites.every(s=>s.done);}
 async function feedStep(feed,site){
     if(site.busy || site.done)return;
+    // A mirror that failed recently is left out of this feed while others still work, so it does not stall the rows.
+    if(!site.started && siteResting(site.site) && feed.sites.some(other=>!other.done && !siteResting(other.site))){
+        site.done=true;feed.listeners.forEach(fn=>fn());return;
+    }
     site.busy=true;
     try{
         if(!site.started){
@@ -75,7 +79,11 @@ function feedGroups(feed){
             group.items.push(item);
         }
     }
-    return order;
+    // Titles already shown keep their place; a site that answers later only adds to the end.
+    if(!feed.positions)feed.positions=new Map();
+    const positions=feed.positions;
+    for(const group of order)if(!positions.has(group.key))positions.set(group.key,positions.size);
+    return order.sort((a,b)=>positions.get(a.key)-positions.get(b.key));
 }
 function feedEntries(groups){
     return groups.map(group=>{

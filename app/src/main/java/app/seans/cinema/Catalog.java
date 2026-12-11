@@ -151,6 +151,7 @@ final class Catalog {
     }
 
     static JSONObject details(String page) throws Exception {
+        if (Anilibria.supports(page)) return Anilibria.details(page);
         Document doc = fetch(page);
         if(WebCatalog.supports(origin(doc.location())))return WebCatalog.details(doc,page);
         ExtraCatalog extra = ExtraCatalog.forUrl(doc.location());

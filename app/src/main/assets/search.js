@@ -68,7 +68,7 @@ function searchGroups(session) {
             group.items.push(item);group.rank=Math.min(group.rank,rank);
         });
     }
-    return Array.from(groups.values()).sort((a,b)=>{
+    const sorted=Array.from(groups.values()).sort((a,b)=>{
         const x=a.items[0],y=b.items[0];
         let diff=0;
         if(searchFilters.order==='score')diff=(+y.score || 0)-(+x.score || 0);
@@ -76,6 +76,13 @@ function searchGroups(session) {
         if(searchFilters.order==='old')diff=(+x.year || Infinity)-(+y.year || Infinity);
         return diff || a.relevance-b.relevance || a.rank-b.rank || a.index-b.index;
     });
+    // Results already on screen keep their place while other sites answer; new ones go to the end.
+    // A different order or filter starts a fresh layout.
+    const layout=JSON.stringify([searchFilters.order,searchFilters.kind,searchFilters.from,searchFilters.to,searchFilters.rating,searchFilters.genre,searchFilters.site]);
+    if(session.layout!==layout){session.layout=layout;session.positions=new Map();}
+    const positions=session.positions;
+    for(const group of sorted)if(!positions.has(group.key))positions.set(group.key,positions.size);
+    return sorted.sort((a,b)=>positions.get(a.key)-positions.get(b.key));
 }
 function openGroup(group,cardButton) {
     if(group.items.length>1 && group.items[0].kind==='Сериал')linkSeries(group.items);
@@ -133,7 +140,7 @@ function startSearch(raw,forceExact=false) {
     const kinopoisk=kinopoiskPath(query), direct=catalogLink(query);
     if(query && !kinopoisk && !direct){
         const recent=recentQueries();
-        localStorage.setItem(storeKey('recentSearches'),JSON.stringify([query,...recent.filter(q=>q!==query)].slice(0,5)));
+        saveLocal(storeKey('recentSearches'),JSON.stringify([query,...recent.filter(q=>q!==query)].slice(0,5)));
     }
     let sites=kinopoisk && forceExact ? ['https://rukino.ru'] : searchFilters.site ? [searchFilters.site] : searchSites();
     if(kinopoisk)sites=sites.filter(site=>site==='https://rukino.ru');
@@ -146,6 +153,7 @@ function startSearch(raw,forceExact=false) {
     focusFirstResult=mode==='tv';
     if(!sites.length)renderSearchResults();
     for(const site of session.sites)readSearchPage(session,site,null);
+    searchAnime(session);
 }
 let pendingSearchRender=0;
 function scheduleSearchRender(){
@@ -189,21 +197,24 @@ function renderSearchResults() {
         session.genreKey=genreKey;loadGenreBatch(session,candidates);
     }
     const groups=searchGroups(session);
+    const animeRow=animeSearchShelf(session);
     const heading=el('div','bar');
-    heading.append(el('h2','',session.term?'Результаты':'Подборка из каталогов'),el('span','note','Найдено: '+groups.length));
+    heading.append(el('h2','',session.term?'Результаты':'Подборка из каталогов'),
+        el('span','note','Найдено: '+(groups.length+(animeRow?animeRow.querySelectorAll('.card').length:0))));
     const status=btn('Источники · '+(session.sites.length-waiting)+' из '+session.sites.length,()=>{
         showSiteStatus=!showSiteStatus;sources.hidden=!showSiteStatus;status.setAttribute('aria-expanded',String(showSiteStatus));
     },'chip');
     status.dataset.focusId='site-status';status.setAttribute('aria-expanded',String(showSiteStatus));
     sources.hidden=!showSiteStatus;heading.append(status);out.append(heading,sources);
     if(session.sites.some(site=>site.error && site.site===mirror))out.append(btn('Найти рабочие зеркала',()=>catalogSettings(true),'secondary'));
+    if(animeRow)out.append(animeRow);
     if(groups.length) {
         out.append(posterGrid(groups.map(group=>{
             const item=group.items[0],siteLabel=group.items.length>1?'Сайтов: '+group.items.length:siteName(item.url);
             return {item,meta:meta(item)+' · '+siteLabel,focusId:group.key,open:button=>openGroup(group,button)};
         })));
     }else if(waiting || session.genreBusy){
-        out.append(skeleton(1));
+        out.append(skeleton(1,{list:true}));
     }else if(candidates.length || session.sites.some(s=>!s.error && nextPage(s))){
         out.append(el('p','note','На загруженных страницах совпадений нет.'));
     }else{
@@ -256,7 +267,7 @@ function searchSuggestions(panel,input){
             const use=btn(term,()=>{input.value=term;startSearch(term);},'option');
             use.dataset.suggestion='term:'+term;
             const remove=ibtn('close','',()=>{
-                localStorage.setItem(storeKey('recentSearches'),JSON.stringify(recentQueries().filter(q=>q!==term)));
+                saveLocal(storeKey('recentSearches'),JSON.stringify(recentQueries().filter(q=>q!==term)));
                 draw(rows,true);renderSearchResults();
             },'plain','Удалить запрос «'+term+'»');
             remove.dataset.suggestion='remove:'+term;
@@ -301,19 +312,11 @@ function remoteInput(input){
         if(e.key==='Enter' && input.readOnly){e.preventDefault();e.stopImmediatePropagation();activate();}
     });
 }
+const searchKinds=[['','Все'],['Фильм','Фильмы'],['Сериал','Сериалы']];
+let voiceSearchAvailable=false;
+
 function showSearch() {
     root.replaceChildren(pageHeader('Поиск'));
-    const lastYear=new Date().getFullYear()+1;
-    const years=[['','Любой'],...Array.from({length:lastYear-1879},(_,i)=>[String(lastYear-i),String(lastYear-i)])];
-    const genres='Боевик Детектив Драма Комедия Мелодрама Триллер Ужасы Фантастика Фэнтези Приключения Криминал Документальный Семейный Мультфильм История Биография Военный Спорт'.split(' ');
-    const fields=[
-        {key:'kind',label:'Тип',choices:[['','Все'],['Фильм','Фильмы'],['Сериал','Сериалы']]},
-        {key:'from',label:'Год от',choices:years},{key:'to',label:'Год до',choices:years},
-        {key:'genre',label:'Жанр',choices:[['','Любой'],...genres.map(g=>[g.toLowerCase(),g])]},
-        {key:'rating',label:'Рейтинг от',choices:[['','Любой'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9']]},
-        {key:'order',label:'Порядок',choices:[['match','По совпадению'],['score','По рейтингу'],['new','Сначала новые'],['old','Сначала старые']]},
-        {key:'site',label:'Где искать',choices:[['','Все сайты'],...searchSites().map(url=>[url,sourceName(url)])]}
-    ];
     const queryInput=el('input','address');queryInput.type='search';queryInput.id='title-query';
     queryInput.placeholder='Название или ссылка';queryInput.setAttribute('aria-label','Название или ссылка');
     queryInput.value=searchDraft;queryInput.autocomplete='off';queryInput.enterKeyHint='search';
@@ -336,48 +339,70 @@ function showSearch() {
     const form=el('form','search-form');
     const submit=ibtn('search','Найти',null,'primary');submit.type='submit';
     form.append(queryInput);
-    if(Cinema.canVoiceSearch())form.append(ibtn('mic','',()=>Cinema.voiceSearch(),'voice-button','Голосовой поиск'));
+    const voice=ibtn('mic','',()=>Cinema.voiceSearch(),'voice-button','Голосовой поиск');
+    voice.hidden=!voiceSearchAvailable;form.append(voice);
     form.append(submit);
     form.onsubmit=event=>{event.preventDefault();startSearch(queryInput.value);updateSuggestions();};
     const panel=el('div','search-filters');panel.id='search-filters';
     const toggle=ibtn('quality','Фильтры',()=>{filtersOpen=!filtersOpen;updateToggle();},'chip');
     toggle.id='search-filter-toggle';toggle.setAttribute('aria-controls',panel.id);
     function updateToggle(){
+        if(filtersOpen && !panel.childElementCount)buildFilterPanel();
         const count=filterCount();
         toggle.lastChild.textContent='Фильтры'+(count?' · '+count:'');
         toggle.setAttribute('aria-label',count?'Фильтры, выбрано '+count:'Фильтры');
         toggle.setAttribute('aria-expanded',String(filtersOpen));panel.hidden=!filtersOpen;
     }
-    for(const {key,label,choices} of fields){
-        const field=el('label','filter-field');
-        const control=el(choices?'select':'input');control.dataset.filter=key;
-        if(choices){
-            for(const [value,text] of choices){
-                const option=el('option','',text);option.value=value;control.append(option);
+    function buildFilterPanel(){
+        // Phone: the panel is a bottom sheet with its own title and a «Сбросить / Готово» pair at the bottom.
+        if(mode!=='tv')panel.append(el('h2','filters-title','Фильтры'));
+        const lastYear=new Date().getFullYear()+1;
+        const years=[['','Любой'],...Array.from({length:lastYear-1879},(_,i)=>[String(lastYear-i),String(lastYear-i)])];
+        const genres='Боевик Детектив Драма Комедия Мелодрама Триллер Ужасы Фантастика Фэнтези Приключения Криминал Документальный Семейный Мультфильм История Биография Военный Спорт'.split(' ');
+        const fields=[
+            {key:'kind',label:'Тип',choices:searchKinds},
+            {key:'from',label:'Год от',choices:years},{key:'to',label:'Год до',choices:years},
+            {key:'genre',label:'Жанр',choices:[['','Любой'],...genres.map(g=>[g.toLowerCase(),g])]},
+            {key:'rating',label:'Рейтинг от',choices:[['','Любой'],['5','5'],['6','6'],['7','7'],['8','8'],['9','9']]},
+            {key:'order',label:'Порядок',choices:[['match','По совпадению'],['score','По рейтингу'],['new','Сначала новые'],['old','Сначала старые']]},
+            {key:'site',label:'Где искать',choices:[['','Все сайты'],...searchSites().map(url=>[url,sourceName(url)])]}
+        ];
+        for(const {key,label,choices} of fields){
+            const field=el('label','filter-field');
+            const control=el(choices?'select':'input');control.dataset.filter=key;
+            if(choices){
+                for(const [value,text] of choices){
+                    const option=el('option','',text);option.value=value;control.append(option);
+                }
+            }else{
+                control.inputMode='numeric';control.maxLength=4;control.placeholder='Любой';remoteInput(control);
             }
-        }else{
-            control.inputMode='numeric';control.maxLength=4;control.placeholder='Любой';remoteInput(control);
+            control.value=searchFilters[key];
+            control[choices?'onchange':'oninput']=()=>{
+                searchFilters[key]=control.value.trim();updateToggle();
+                if(key==='kind')for(const chip of root.querySelectorAll('.search-quick button'))
+                    chip.setAttribute('aria-pressed',String(chip.dataset.kind===control.value));
+                if(key==='site' && results)startSearch(query);else renderSearchResults();
+            };
+            field.append(el('span','',label),control);panel.append(field);
         }
-        control.value=searchFilters[key];
-        control[choices?'onchange':'oninput']=()=>{
-            searchFilters[key]=control.value.trim();updateToggle();
-            if(key==='kind')for(const chip of root.querySelectorAll('.search-quick button'))
-                chip.setAttribute('aria-pressed',String(chip.dataset.kind===control.value));
-            if(key==='site' && results)startSearch(query);else renderSearchResults();
+        const reset=()=>{
+            const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
+            showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
         };
-        field.append(el('span','',label),control);panel.append(field);
+        if(mode==='tv'){panel.append(btn('Сбросить фильтры',reset,'subtle'));return;}
+        const actions=el('div','filters-actions');
+        actions.append(btn('Сбросить',()=>{filtersOpen=false;reset();},'secondary'),
+            btn('Готово',()=>{filtersOpen=false;updateToggle();focus(toggle);},'primary'));
+        panel.append(actions);
     }
-    panel.append(btn('Сбросить фильтры',()=>{
-        const scoped=!!searchFilters.site;searchFilters={...filterDefaults};
-        showSearch();if(scoped && results)startSearch(query);focus($('search-filter-toggle'));
-    },'subtle'));
     updateToggle();
     const out=el('section');out.id='search-results';
     root.append(form,suggestions,toggle,panel);updateSuggestions();
     if(mode!=='tv'){
         const quick=el('div','chips search-quick');
         quick.setAttribute('aria-label','Тип результатов');
-        for(const [value,label] of fields[0].choices){
+        for(const [value,label] of searchKinds){
             const chip=btn(label,()=>{
                 searchFilters.kind=value;
                 showSearch();

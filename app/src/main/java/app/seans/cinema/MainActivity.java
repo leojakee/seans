@@ -35,9 +35,8 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final String BASE = "https://appassets.androidplatform.net/";
-    private static final int TORRSERVE_INSTALL_PERMISSION = 46;
     private static final int MIN_WEBVIEW = 80;
-    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","playback.js","search.js","feed.js","profile.js","cinema.js"));
+    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","motion.js","anime.js","cinema.js"));
     private static final Set<String> LOCAL_REQUESTS = new java.util.HashSet<>(java.util.Arrays.asList(
             "detail","kinopoisk","profileBackup","profileRestore","startupProfile"));
     private static final Set<String> TRAILER_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -46,6 +45,14 @@ public class MainActivity extends Activity {
     private final ExecutorService details = Executors.newFixedThreadPool(2);
     private final ExecutorService offline = Executors.newSingleThreadExecutor();
     private WebView web;
+    /** The catalog page stays alive under the player: the player asks it for the next episode. */
+    private static java.lang.ref.WeakReference<MainActivity> alive;
+    static boolean runInPage(String script) {
+        MainActivity a=alive==null?null:alive.get();
+        if(a==null || a.isFinishing() || a.isDestroyed() || a.web==null)return false;
+        a.runOnUiThread(()->{if(a.web!=null && !a.isDestroyed())a.web.evaluateJavascript(script,null);});
+        return true;
+    }
     private boolean tvMode, layoutApplied;
     private volatile String pendingLaunch;
     private int pendingImport;
@@ -77,6 +84,8 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        alive=new java.lang.ref.WeakReference<>(this);
+        LocalTorrServe.init(this);
         readLaunch(getIntent());
         PackageInfo provider = WebViewCompat.getCurrentWebViewPackage(this);
         if (provider == null || webViewMajor(provider) < MIN_WEBVIEW) {
@@ -90,6 +99,8 @@ public class MainActivity extends Activity {
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setTextZoom(100);
+        // The page sets its own layout width in TV mode (meta viewport); phones keep width=device-width.
+        web.getSettings().setUseWideViewPort(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view,String url) {
                 if ((BASE+"index.html").equals(url)) dispatchLaunch();
@@ -217,7 +228,27 @@ public class MainActivity extends Activity {
         setRequestedOrientation(tv ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
 
+    private static long cacheBytes(File entry) {
+        if (entry.isFile()) return entry.length();
+        File[] children = entry.listFiles();
+        long bytes = 0;
+        if (children != null) for (File child : children) bytes += cacheBytes(child);
+        return bytes;
+    }
+
     final class Bridge {
+        @JavascriptInterface public String updateHighlights() {
+            try {
+                PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                if (info.firstInstallTime == info.lastUpdateTime || info.versionName.equals(
+                        getPreferences(0).getString("seenHighlights", ""))) return "";
+                return new JSONObject().put("version", info.versionName)
+                        .put("text", getString(R.string.version_highlights)).toString();
+            } catch (Exception ignored) { return ""; }
+        }
+        @JavascriptInterface public void markHighlightsSeen(String version) {
+            getPreferences(0).edit().putString("seenHighlights", version).apply();
+        }
         @JavascriptInterface public int downloadCleanupDays() { return OfflineDownload.cleanupDays(MainActivity.this); }
         @JavascriptInterface public void setDownloadCleanupDays(int days) {
             OfflineDownload.configureCleanup(MainActivity.this,Math.max(0,Math.min(365,days)));
@@ -242,6 +273,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String mirror() { return getPreferences(0).getString("mirror",Catalog.DEFAULT); }
         @JavascriptInterface public String history() { return History.all(MainActivity.this).toString(); }
         @JavascriptInterface public void forgetViewing(String page) { History.forget(MainActivity.this,page); }
+        /** «Досмотреть» by hand: the title joins the list at its saved position, or from the start. */
+        @JavascriptInterface public void keepViewing(String item,String page,String title) {
+            try { History.opened(MainActivity.this,new JSONObject(item),page,title); } catch (org.json.JSONException ignored) { }
+        }
         @JavascriptInterface public void clearHistory() { History.clear(MainActivity.this); }
         @JavascriptInterface public void setProfile(String id) {
             String safe = id == null || !id.matches("[a-z0-9-]{1,24}") ? "main" : id;
@@ -405,10 +440,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean metadataEnabled() {
             return !getPreferences(0).getString("poiskkinoKey","").isEmpty();
         }
+        @JavascriptInterface public boolean feedbackEnabled() { return !getString(R.string.feedback_url).isEmpty(); }
         @JavascriptInterface public boolean tmdbEnabled() { return !getString(R.string.catalog_url).isEmpty(); }
         @JavascriptInterface public void setMetadataKey(String key) {
             if (key.isEmpty() || key.matches("[A-Za-z0-9_-]{8,256}"))
                 getPreferences(0).edit().putString("poiskkinoKey",key).apply();
+        }
+        /** Project pages from «Из чего собран «Сеанс»» in Settings. */
+        @JavascriptInterface public void openProject(String url) {
+            Uri uri=Uri.parse(url);
+            String host=uri.getHost();
+            if (!"https".equals(uri.getScheme()) || uri.getUserInfo()!=null || host==null ||
+                    !java.util.Arrays.asList("github.com","lucide.dev").contains(host)) return;
+            runOnUiThread(()->{
+                try { startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                catch (ActivityNotFoundException ignored) { }
+            });
         }
         @JavascriptInterface public void openTrailer(String url) {
             Uri uri=Uri.parse(url);
@@ -434,7 +481,8 @@ public class MainActivity extends Activity {
                         String profile=a.optString("profile");
                         if(!profile.equals(getSharedPreferences("settings",0).getString("profile","main")))setProfile(profile);
                         syncFavorites(a.getJSONArray("favorites").toString());
-                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled());
+                        result=new JSONObject().put("history",History.all(MainActivity.this)).put("catalogEnabled",tmdbEnabled())
+                                .put("voiceSearch",canVoiceSearch());
                     }
                     else if (method.equals("profileBackup")) result = profileBackup();
                     else if (method.equals("profileRestore")) result = restoreProfile(a);
@@ -473,9 +521,31 @@ public class MainActivity extends Activity {
                     }
                     else if (method.equals("collaps")) result = PlaybackSources.collaps(a);
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
-                    else if (method.equals("torrents")) result = PlaybackSources.torrents(a);
-                    else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"));
+                    else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
+                    else if (method.equals("schedule")) result = TvSchedule.lookup(a);
+                    else if (method.equals("anime")) result = Anilibria.list(a);
+                    else if (method.equals("feedback")) result = Feedback.send(MainActivity.this,a);
+                    else if (method.equals("actorFilms")) result = ActorFilms.lookup(a.getString("name"));
+                    else if(method.equals("checkJacRed")){
+                        String base=Catalog.origin(a.getString("url"));
+                        PlaybackSources.jacRed(base,"Матрица","");
+                        getPreferences(0).edit().putString("jacRed",base).apply();
+                        result=new JSONObject().put("url",base);
+                    }
+                    else if (method.equals("torrentFiles")) result = LocalTorrServe.files(a.getString("magnet"),a.optInt("waitMs",LocalTorrServe.METADATA_TIMEOUT));
                     else if (method.equals("update")) result = Updater.check(MainActivity.this,a.optBoolean("beta"));
+                    else if (method.equals("cacheSize")) {
+                        result = new JSONObject().put("bytes", cacheBytes(new File(getCacheDir(), "WebView"))
+                                + cacheBytes(new File(getDir("webview", MODE_PRIVATE), "Default/Cache")));
+                    } else if (method.equals("clearCache")) {
+                        java.util.concurrent.FutureTask<Void> clear = new java.util.concurrent.FutureTask<>(() -> {
+                            web.clearCache(true);
+                            return null;
+                        });
+                        runOnUiThread(clear);
+                        clear.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                        result = new JSONObject();
+                    }
                     else if (method.equals("downloadSize")) result = new JSONObject()
                             .put("bytes",HttpTransfer.estimateSize(java.net.URI.create(a.getString("url"))));
                     else if (method.equals("offlineDownload")) {
@@ -491,14 +561,18 @@ public class MainActivity extends Activity {
                     else if (method.equals("saveRelease")) { Updater.saveRelease(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else if (method.equals("install")) { Updater.install(MainActivity.this,a.getString("url")); result = new JSONObject().put("ok",true); }
                     else result = Catalog.list(a.optString("mirror",mirror()),a.optString("page"),a.optString("query"));
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
+                    // LinkageError: a platform method missing on an old Android must fail this request, not the app.
                     ErrorJournal.add(MainActivity.this,method,e.getClass().getSimpleName());
                     android.net.ConnectivityManager connectivity=getSystemService(android.net.ConnectivityManager.class);
                     code=connectivity!=null && connectivity.getActiveNetwork()==null?"offline":"unavailable";
+                    if(e instanceof LocalTorrServe.NoPeersException)code="torrentNoPeers";
                     if (e instanceof org.jsoup.HttpStatusException)
                         error = "Сайт ответил HTTP " + ((org.jsoup.HttpStatusException)e).getStatusCode() + ". Попробуйте другое зеркало.";
                     else if (e instanceof javax.net.ssl.SSLException)
                         error = "Android не смог подтвердить сертификат зеркала. Выберите другой HTTPS-адрес.";
+                    else if (e instanceof LocalTorrServe.NoPeersException)
+                        error = e.getMessage();
                     else if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketTimeoutException)
                         error = "Не удалось связаться с зеркалом. Проверьте сеть или выберите другой адрес.";
                     else error = e.getMessage() != null ? e.getMessage() : "Не удалось загрузить страницу";
@@ -511,9 +585,17 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 Intent i = new Intent(MainActivity.this,PlayerActivity.class);
                 i.putExtra("tv",tvMode).putExtra("item",item).putExtra("detail",detail).putExtra("selected",selected).putExtra("external",external);
+                // The player that asked for the next episode is still open: the episode starts in its place.
+                PlayerActivity waiting=PlayerActivity.takeSwitching();
+                if(waiting!=null && !external){waiting.handOff(i);return;}
+                if(waiting!=null)waiting.finish();
                 startActivityForResult(i,42);
             });
         }
+        @JavascriptInterface public String jacRed(){return getPreferences(0).getString("jacRed",PlaybackSources.DEFAULT_JACRED);}
+        @JavascriptInterface public void resetJacRed(){getPreferences(0).edit().remove("jacRed").apply();}
+        /** Video formats any decoder of this device takes: releases in other formats are marked in the list. */
+        @JavascriptInterface public String videoSupport(){return VideoSupport.json(MainActivity.this);}
         @JavascriptInterface public void openTorrent(String magnet) { launchTorrent(magnet, true); }
         @JavascriptInterface public void openDefaultTorrent(String magnet) { launchTorrent(magnet, false); }
         private void launchTorrent(String magnet, boolean chooser) {
@@ -526,46 +608,10 @@ public class MainActivity extends Activity {
                         return;
                     }
                 } catch (android.content.ActivityNotFoundException ignored) { }
-                new AlertDialog.Builder(MainActivity.this).setTitle("Нужен торрент-клиент")
-                        .setMessage("Установите TorrServe MatriX для просмотра раздач.")
-                        .setPositiveButton("Скачать TorrServe",(dialog,which)->downloadTorrServe())
-                        .setNegativeButton("Назад",null).show();
+                new AlertDialog.Builder(MainActivity.this).setTitle("Нет приложения для торрентов")
+                        .setMessage("Раздачи можно смотреть прямо в «Сеансе»: в Настройках выберите «Открытие торрентов» → «В «Сеансе»».")
+                        .setPositiveButton("Понятно",null).show();
             });
-        }
-    }
-    private File torrServeApk;
-    private void downloadTorrServe() {
-        AlertDialog progress=new AlertDialog.Builder(this).setTitle("TorrServe MatriX")
-                .setMessage("Скачиваю APK…").setCancelable(false).show();
-        network.execute(()->{
-            try {
-                File file=Updater.downloadTorrServe(this);
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed())return;
-                    progress.dismiss();
-                    torrServeApk=file;
-                    installTorrServe();
-                });
-            } catch (Exception e) {
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed())return;
-                    progress.dismiss();
-                    new AlertDialog.Builder(this).setTitle("Не удалось скачать TorrServe")
-                            .setMessage(e.getMessage())
-                            .setPositiveButton("Повторить",(dialog,which)->downloadTorrServe())
-                            .setNegativeButton("Назад",null).show();
-                });
-            }
-        });
-    }
-    private void installTorrServe() {
-        try {
-            if(getPackageManager().canRequestPackageInstalls())Updater.openInstaller(this,torrServeApk);
-            else startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:"+getPackageName())),TORRSERVE_INSTALL_PERMISSION);
-        } catch (ActivityNotFoundException e) {
-            new AlertDialog.Builder(this).setTitle("Не удалось открыть установщик")
-                    .setPositiveButton("Закрыть",null).show();
         }
     }
     private void localVideoError(String message) {
@@ -663,10 +709,6 @@ public class MainActivity extends Activity {
             });
             return;
         }
-        if(requestCode==TORRSERVE_INSTALL_PERMISSION){
-            if(torrServeApk!=null && getPackageManager().canRequestPackageInstalls())installTorrServe();
-            return;
-        }
         if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("torrentFiles",false))
             web.evaluateJavascript("window.reopenTorrentFiles && reopenTorrentFiles()",null);
         else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("otherSites",false))
@@ -697,6 +739,10 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.playNextTorrentEpisode && playNextTorrentEpisode()",null);
         else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextEpisode",false))
             web.evaluateJavascript("window.playNextEpisode && playNextEpisode()",null);
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("prevTorrentEpisode",false))
+            web.evaluateJavascript("window.playPrevTorrentEpisode && playPrevTorrentEpisode()",null);
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("prevEpisode",false))
+            web.evaluateJavascript("window.playPrevEpisode && playPrevEpisode()",null);
     }
     @Override public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }
