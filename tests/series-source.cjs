@@ -111,3 +111,29 @@ test('the card lookup runs once, two sites at a time, and stops when the card is
     const state=ctx.availabilityFor(item);
     assert.equal(state.sites.done,true);assert.equal(state.sites.count,2);assert.equal(state.torrents.count,2);
 });
+
+test('torrent episode rows and the primary button use the selected season and release', async()=>{
+    const script=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/series-source.js'),'utf8');
+    const release={magnet:'magnet:test'};
+    const entries=[1,2].map(season=>({season,episode:1,name:'episode.mkv',file:{id:season+10}}));
+    const torrent={hash:'chosen',files:entries};
+    const launches=[];
+    let pickSeason,pickEpisode,primary;
+    const element=()=>({isConnected:true,append(){},remove(){},replaceChildren(){},setAttribute(){},querySelector(){}});
+    const ctx=vm.createContext({
+        el:element,detail:{},slowTorrentPhrase:'',setTimeout,clearTimeout,viewings:[],focus(){},
+        torrentListing:async r=>{assert.equal(r,release);return torrent;},
+        torrentEpisodeEntries:files=>files,episodeGuide:()=>new Promise(()=>{}),
+        setPrimary:(_,label,fn)=>{primary=fn;},partNumber:p=>Number(p.label.split(' ')[1]),
+        nextEpisode:parts=>({part:parts[0],verb:'Смотреть'}),
+        partList:(parts,_,season,select)=>{
+            if(season)pickSeason=i=>select(parts[i]);else pickEpisode=i=>select(parts[i]);
+        },
+        rememberTorrent(){},torrentPickerReturn:null,launchTorrentEntry:(_,t,all,entry)=>launches.push([t.hash,entry.file.id])
+    });
+    vm.runInContext(script.slice(script.indexOf('const torrentSeasonChoice'),script.indexOf('// Where the open title')),ctx);
+    ctx.appendTorrentParts({url:'series'}, {release}, element(),element());
+    await new Promise(resolve=>setImmediate(resolve));
+    pickSeason(1);pickEpisode(0);primary();
+    assert.deepEqual(launches,[['chosen',12],['chosen',12]]);
+});

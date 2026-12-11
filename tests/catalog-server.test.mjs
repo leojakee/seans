@@ -113,3 +113,12 @@ test('genre shelves use localized TMDB genre names and keep healthy shelves', as
     assert.equal(result.headers.get('x-seans-catalog'),'partial');
     assert.deepEqual((await result.json()).shelves.map(shelf=>shelf.title),['Боевики']);
 });
+
+test('TV title supplies confirmed recent and upcoming dates for the schedule fallback', async t => {
+    const get=await open(t,async()=>Response.json({...show,status:'Returning Series',
+        last_episode_to_air:{season_number:2,episode_number:3,air_date:'2026-12-01'},
+        next_episode_to_air:{season_number:2,episode_number:4,air_date:'2026-12-08'}}));
+    const data=await (await get('/v1/title/tv/19')).json();
+    assert.deepEqual(data.episodeSchedule.episodes,[
+        {season:2,episode:3,airdate:'2026-12-01'},{season:2,episode:4,airdate:'2026-12-08'}]);
+});

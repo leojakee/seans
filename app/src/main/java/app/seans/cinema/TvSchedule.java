@@ -19,6 +19,7 @@ final class TvSchedule {
         String english = args.optString("english").trim();
         if (!TorrentGalaxy.latin(english)) english = TorrentGalaxy.latin(title) ? title : "";
         if (english.isEmpty()) try { english = Wikidata.englishTitle(title, year, true); } catch (Exception ignored) { }
+        if (english.isEmpty()) english = title;
         if (english.isEmpty() || english.length() > 200) return new JSONObject();
         JSONArray found = new JSONArray(get("/search/shows?q=" + URLEncoder.encode(english, "UTF-8")));
         JSONObject show = null;
@@ -30,7 +31,7 @@ final class TvSchedule {
             boolean sameName = english.toLowerCase(Locale.ROOT).equals(candidate.optString("name").toLowerCase(Locale.ROOT));
             boolean sameYear = year.matches("\\d{4}") && premiered.matches("\\d{4}-.*")
                     && Math.abs(Integer.parseInt(premiered.substring(0, 4)) - Integer.parseInt(year)) <= 1;
-            if (sameYear || (sameName && !year.matches("\\d{4}"))) show = candidate;
+            if (sameName && (sameYear || !year.matches("\\d{4}") || premiered.isEmpty())) show = candidate;
         }
         if (show == null) return new JSONObject();
         JSONArray raw = new JSONArray(get("/shows/" + show.getInt("id") + "/episodes"));
