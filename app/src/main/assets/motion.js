@@ -10,9 +10,11 @@ function motionQuiet(){
 // clipped to the control's shape, so the control itself keeps its size and nothing jumps.
 const pressTargets='.card,.option,.primary,.secondary,.subtle,.danger,.chip,.bar-action,.nav-tab,.icon-button,.profile-row,.update-banner';
 let pressLayer=null;
-function releasePress(){
+function releasePress(event){
     const layer=pressLayer;pressLayer=null;
     if(!layer)return;
+    // A list or a sheet scrolled under the finger: its control moved away from the layer, so drop it at once.
+    if(event && event.type==='scroll' && event.target!==document){layer.remove();return;}
     layer.classList.add('release');
     setTimeout(()=>layer.remove(),260);
 }
@@ -28,7 +30,13 @@ document.addEventListener('pointerdown',event=>{
     const layer=document.createElement('div');
     layer.className='press-layer';layer.setAttribute('aria-hidden','true');
     const style=getComputedStyle(target);
-    Object.assign(layer.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',borderRadius:style.borderRadius});
+    // On the page the layer sits in page coordinates and scrolls together with the control under the finger;
+    // over a fixed bar or sheet it stays fixed like them.
+    let fixed=false;
+    for(let node=target;node && node!==document.body;node=node.parentElement)if(getComputedStyle(node).position==='fixed'){fixed=true;break;}
+    if(fixed)layer.classList.add('fixed');
+    const dx=fixed?0:window.scrollX, dy=fixed?0:window.scrollY;
+    Object.assign(layer.style,{left:(r.left+dx)+'px',top:(r.top+dy)+'px',width:r.width+'px',height:r.height+'px',borderRadius:style.borderRadius});
     const size=Math.hypot(Math.max(event.clientX-r.left,r.right-event.clientX),Math.max(event.clientY-r.top,r.bottom-event.clientY))*2;
     const wave=document.createElement('span');
     Object.assign(wave.style,{width:size+'px',height:size+'px',left:(event.clientX-r.left-size/2)+'px',top:(event.clientY-r.top-size/2)+'px'});

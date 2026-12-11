@@ -952,7 +952,8 @@ body:not(.tv) :is(.sk-art,.sk-line,.sk-title):after{content:"";position:absolute
     background:linear-gradient(90deg,#ffffff00,#ffffff12,#ffffff00);animation:shimmer 1.3s ease-in-out infinite}
 
 /* Press: a wash spreads from the finger on its own layer; the button keeps its size. */
-.press-layer{position:fixed;z-index:40;pointer-events:none;overflow:hidden;contain:strict}
+.press-layer{position:absolute;z-index:40;pointer-events:none;overflow:hidden;contain:strict}
+.press-layer.fixed{position:fixed}
 .press-layer>span{position:absolute;border-radius:50%;background:#ffffff24;animation:ripple .45s var(--ease-out) both}
 .press-layer.dark>span{background:#00000024}
 .press-layer.release{animation:vanish .26s ease-out both}
