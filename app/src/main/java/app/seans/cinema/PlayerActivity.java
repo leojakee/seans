@@ -215,7 +215,8 @@ public class PlayerActivity extends Activity {
             selected=which; siteOnly=false;
             resolve();
         });
-        dialog.addAction(R.drawable.player_source,"Другие сайты",false,()->{
+        // An AniLibria episode has only its own qualities; there are no other sites to go to.
+        if(!detail.optBoolean("anime"))dialog.addAction(R.drawable.player_source,"Другие сайты",false,()->{
             dialog.dismiss();
             otherSources();
         });
@@ -548,7 +549,7 @@ public class PlayerActivity extends Activity {
         if (status!=null) status.setText("Плеер сайта · Collaps");
     }
     private boolean hasNextEpisode() {
-        return detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext");
+        return detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext") || detail.optBoolean("animeNext");
     }
     private static boolean isInside(View view,View parent) {
         for(android.view.ViewParent p=view.getParent();p!=null;p=p.getParent())if(p==parent)return true;
@@ -992,7 +993,7 @@ public class PlayerActivity extends Activity {
                     .put("subtitle",show.isEmpty() || episode.equals(show)?"":episode)
                     .put("sourceLabel",local?"Загрузка":source==null?"":source.optString("label"))
                     .put("sourceAction",action)
-                    .put("hasNext",detail.optBoolean("seriesChoice") || detail.optBoolean("torrentNext"))
+                    .put("hasNext",hasNextEpisode())
                     .put("hasPrev",detail.optBoolean("seriesPrev") || detail.optBoolean("torrentPrev"))
                     .put("savable",savable)
                     .put("poster",item.optString("poster",item.optString("image")))

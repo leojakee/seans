@@ -52,3 +52,62 @@ test('«Скачать через плеер» is read before the dialog closes 
     assert.deepEqual(launches,[true,false,false]);
     assert.equal(pending,false);
 });
+
+test('the card lookup says which way has the title, and only when it is sure', () => {
+    const src = fs.readFileSync(path.join(__dirname,'../app/src/main/assets/series-source.js'),'utf8');
+    const ctx = vm.createContext({detail:null,kinopoiskId:()=>'',plural:(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?b:c});
+    vm.runInContext(src.slice(src.indexOf('// \'sites\' or \'torrent\'')), ctx);
+    const series={kind:'Сериал'};
+    const state=(sites,torrents)=>({stopped:false,sites:{done:true,count:0,failed:0,...sites},torrents:{done:true,count:0,failed:false,...torrents}});
+    assert.equal(ctx.onlyWay(state({count:2},{}),series),'sites');
+    assert.equal(ctx.onlyWay(state({},{count:5}),series),'torrent');
+    assert.equal(ctx.onlyWay(state({count:1},{count:5}),series),'');
+    assert.equal(ctx.onlyWay(state({},{}),series),'');
+    // A site that did not answer may have it: do not skip the choice.
+    assert.equal(ctx.onlyWay(state({failed:1},{count:5}),series),'');
+    assert.equal(ctx.onlyWay(state({count:2},{failed:true}),series),'');
+    assert.equal(ctx.onlyWay({...state({count:2},{}),torrents:{done:false,count:0}},series),'');
+    assert.equal(ctx.availabilityText(state({count:3},{}),'sites','x',series),'Есть на 3 сайтах');
+    assert.equal(ctx.availabilityText(state({count:1},{}),'sites','x',series),'Есть на 1 сайте');
+    assert.equal(ctx.availabilityText(state({},{count:12}),'torrent','x',series),'Найдено 12 раздач');
+    assert.equal(ctx.availabilityText(state({},{}),'torrent','x',series),'Раздач не нашлось');
+    assert.equal(ctx.availabilityText(state({},{}),'sites','x',series),'На сайтах не нашлось');
+    assert.equal(ctx.availabilityText(state({failed:2},{}),'sites','x',series),'x');
+    // A film with a Kinopoisk id still has the Collaps player even when no site search found it.
+    ctx.kinopoiskId=()=>'123';
+    assert.equal(ctx.onlyWay(state({},{count:5}),{kind:'Фильм'}),'');
+});
+
+test('the card lookup runs once, two sites at a time, and stops when the card is left', async () => {
+    const src = fs.readFileSync(path.join(__dirname,'../app/src/main/assets/series-source.js'),'utf8');
+    const timers=[], asked=[];let running=0,peak=0;
+    const answers={};
+    const ctx = vm.createContext({URL,detail:null,currentItem:null,timers,
+        setTimeout:fn=>timers.push(fn),
+        searchText:t=>String(t).toLowerCase(), tmdbTitle:()=>null, seriesSource:()=>null, torrentOnly:()=>false,
+        searchSites:()=>['https://own.example','https://a.example','https://b.example','https://c.example','https://d.example','https://e.example'],
+        searchTorrents:async()=>({items:[{},{}]}),
+        titlesAt:(site,term)=>{asked.push(site);running++;peak=Math.max(peak,running);
+            return new Promise(ok=>{answers[site]=()=>{running--;ok({items:site==='https://b.example'?[{url:site+'/x',title:term,kind:'Сериал'}]:[]});};});}});
+    vm.runInContext(src.slice(src.indexOf('const availabilities')), ctx);
+    const item={url:'https://own.example/s/1',title:'Северный свет',kind:'Сериал',year:2026};
+    ctx.currentItem=item;
+    ctx.prefetchSources(item);ctx.prefetchSources(item);
+    assert.equal(timers.length,1,'one lookup per title');
+    timers.shift()();
+    const tick=()=>new Promise(r=>setImmediate(r));
+    await tick();
+    assert.deepEqual(asked,['https://a.example','https://b.example'],'own site is not searched, two at a time');
+    answers['https://a.example']();answers['https://b.example']();await tick();await tick();
+    assert.equal(peak,2);
+    // The viewer leaves: running sites finish, the rest are not asked, the partial answer is forgotten.
+    ctx.currentItem=null;
+    answers['https://c.example']();answers['https://d.example']();await tick();await tick();
+    assert.ok(!asked.includes('https://e.example'));
+    assert.equal(ctx.availabilityFor(item),null);
+    // A full run on another visit: own site + b.example, both torrents.
+    ctx.currentItem=item;ctx.prefetchSources(item);timers.shift()();
+    for(let i=0;i<6;i++){await tick();for(const k of Object.keys(answers)){const f=answers[k];delete answers[k];f();}}
+    const state=ctx.availabilityFor(item);
+    assert.equal(state.sites.done,true);assert.equal(state.sites.count,2);assert.equal(state.torrents.count,2);
+});

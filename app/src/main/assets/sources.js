@@ -311,6 +311,7 @@ const componentSources=[
     ['Сеанс Видео','Иконки плеера: Lucide, ISC','https://lucide.dev'],
     ['Сеанс Торрент','Торрент-движок: libtorrent (Arvid Norberg), BSD-3-Clause','https://github.com/arvidn/libtorrent'],
     ['Сеанс Торрент','Связка libtorrent для Java и Android: FrostWire jlibtorrent, MIT','https://github.com/frostwire/frostwire-jlibtorrent'],
+    ['Аниме','Каталог, серии и русская озвучка: AniLibria (AniLiberty), открытый API','https://github.com/anilibria'],
 ];
 function componentCredits(){
     const box=el('details','component-credits');
@@ -516,6 +517,7 @@ function sourceName(url) {
     const host=siteName(url);
     return readJson(localStorage.getItem('siteNames'),'{}')[url] || ({'gg.maxfilm3.link':'MaxFilm','www.lordtvserials.ru':'LordTVSerials','w1.zona.im':'Zona','rukino.ru':'Rukino','serzon.com':'Зона сериалов','antenna-tv.com':'Антенна','kinonox.com':'Kinonox'})[host] || host;
 }
+// A site's answer is reused for ten minutes, so «Смотреть» gets what the card's quiet lookup already found.
 const titleRequests=new Map();
 function titlesAt(site,term) {
     const key=JSON.stringify([site,term]);
@@ -523,7 +525,7 @@ function titlesAt(site,term) {
     const pending=request('list',{mirror:site,query:term});
     titleRequests.set(key,pending);
     const clear=()=>{if(titleRequests.get(key)===pending)titleRequests.delete(key);};
-    pending.then(()=>setTimeout(clear,60000),clear);
+    pending.then(()=>setTimeout(clear,600000),clear);
     return pending;
 }
 function otherSites(external,reason=''){
@@ -773,18 +775,17 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
     const extras=el('div','wrap source-extras');extras.append(...[switchMode,backButton].filter(Boolean));
     const saved=savedTorrent(item);
     if(choosing)modal.append(el('p','',item.title));
+    if(options.note)modal.append(el('p','note',options.note));
     else if(saved && !external)modal.append(btn('Продолжить с выбранной раздачей',()=>{
         localTorrentDialog(item,saved,()=>torrentDialog(item,year,hint,false),hint);
     },'primary'));
     modal.append(info,list,extras);if(mode==='tv')focus(backButton);
-    async function load(){
+    async function load(fresh=false){
         info.textContent='Ищу раздачи в JacRed и TorrentGalaxy…';list.replaceChildren();
         modal.querySelector('.release-controls')?.remove();
         try{
-            const english=await englishTitle(item,year);
-            if(!list.isConnected)return;
             // The episode guide says how many episodes each season has; a series without one still lists its releases.
-            const [data,guide]=await Promise.all([request('torrents',{title:item.title,english,kind:item.kind,year,season:hint.season}),
+            const [data,guide]=await Promise.all([searchTorrents(item,year,hint.season,fresh===true),
                 choosing?episodeGuide(item,year).catch(()=>({})):Promise.resolve({})]);
             if(!list.isConnected)return;
             const context=hint.season?' · сезон '+hint.season:'';
@@ -793,7 +794,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
                 (choosing?'. Серии выбранной раздачи появятся на странице сериала.':
                 external?'. Раздача откроется во внешнем приложении.':item.kind==='Сериал'?'. После выбора откроется список серий.':'. После выбора откроется список видео.'):'Раздач для этого названия'+context+' не найдено.';
             if(!data.items.length){
-                info.textContent='Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';list.append(btn('Повторить',load));
+                info.textContent='Раздач'+(hint.season?' для сезона '+hint.season:'')+' пока нет.';list.append(btn('Повторить',()=>load(true)));
                 if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
                 return;
             }
@@ -883,7 +884,7 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
             }
             draw();
         }catch(e){if(list.isConnected){
-            info.textContent=e.code==='offline'?errorPhrase(e):'Раздач пока нет: трекеры не ответили. Попробуйте позже.';list.append(btn('Повторить',load));
+            info.textContent=e.code==='offline'?errorPhrase(e):'Раздач пока нет: трекеры не ответили. Попробуйте позже.';list.append(btn('Повторить',()=>load(true)));
             if(mode==='tv' && (!modal.contains(document.activeElement) || document.activeElement===backButton))focus(list.firstChild);
         }}
     }
@@ -892,23 +893,29 @@ function torrentDialog(item,year,hint,external=prefersExternal('torrent'),option
 
 // Series through a torrent, in the viewer's terms: voice-over, then quality; the app picks the release with the
 // most episodes, opens the chosen episode inside it and remembers the choice for the next episodes.
+// One tracker search per title and season for ten minutes: the card's quiet lookup, the release list and the
+// voice-over steps all reuse it. fresh: «Повторить» asks the trackers again.
 const torrentSearches=new Map();
-function torrentRows(item,year,season){
+function searchTorrents(item,year,season,fresh=false){
     const key=JSON.stringify([item.url,season || 0]);
+    const cached=torrentSearches.get(key);
+    if(fresh || cached && Date.now()-cached.at>600000)torrentSearches.delete(key);
     if(!torrentSearches.has(key)){
-        if(torrentSearches.size>=8)torrentSearches.delete(torrentSearches.keys().next().value);
-        const loading=englishTitle(item,year).then(english=>request('torrents',{title:item.title,english,kind:item.kind,year,season}))
-            .then(data=>{
-                const support=readJson(Cinema.videoSupport(),'{}');
-                return {...data,rows:data.items.map(release=>{
-                    const tags=parseReleaseTitle(release.title,release.tracker);
-                    return {release,tags,unsupported:unsupportedFormat(release.title,tags,support)};
-                })};
-            });
-        loading.catch(()=>torrentSearches.delete(key));
-        torrentSearches.set(key,loading);
+        if(torrentSearches.size>=12)torrentSearches.delete(torrentSearches.keys().next().value);
+        const loading=englishTitle(item,year).then(english=>request('torrents',{title:item.title,english,kind:item.kind,year,season}));
+        loading.catch(()=>{if(torrentSearches.get(key)?.loading===loading)torrentSearches.delete(key);});
+        torrentSearches.set(key,{loading,at:Date.now()});
     }
-    return torrentSearches.get(key);
+    return torrentSearches.get(key).loading;
+}
+function torrentRows(item,year,season){
+    return searchTorrents(item,year,season).then(data=>{
+        const support=readJson(Cinema.videoSupport(),'{}');
+        return {...data,rows:data.items.map(release=>{
+            const tags=parseReleaseTitle(release.title,release.tracker);
+            return {release,tags,unsupported:unsupportedFormat(release.title,tags,support)};
+        })};
+    });
 }
 function torrentChoice(item){return readJson(localStorage.getItem(storeKey('torrentChoice:'+item.url)),'{}');}
 function rememberTorrentChoice(item,choice){saveLocal(storeKey('torrentChoice:'+item.url),JSON.stringify(choice));}

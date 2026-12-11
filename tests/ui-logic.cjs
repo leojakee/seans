@@ -31,6 +31,7 @@ test('watchWay offers sites and torrents for a film, a series picks its source',
         icon:name=>element('span',name), focus:button=>{focused=button;},
         torrentChoice:()=>({}), torrentDialog:(source,year)=>{torrent={source,year};},
         seriesSourceDialog:()=>{sourcePicker++;}, effectiveSeriesSource:()=>null,
+        availabilityFor:()=>null, watchAvailability:()=>()=>{}, onlyWay:()=>'', tmdbTitle:()=>null, prefersExternal:()=>false,
     };
     const watch = load('cinema.js', 'watchWay', 'continueWay', context);
     watch(()=>online++);
@@ -50,6 +51,26 @@ test('watchWay offers sites and torrents for a film, a series picks its source',
     watch(()=>online++);
     assert.equal(online,2);
     assert.equal(sourcePicker,1);
+});
+
+test('«Смотреть» on a film opens the only way the card lookup found', () => {
+    const film = {title:'Последний поезд',kind:'Фильм',year:2026,url:'https://www.themoviedb.org/movie/1'};
+    let only='', opened='', note='', dialog=null;
+    const context = {
+        currentItem:film, detail:{year:2026}, modal:element('section'), seriesContext:()=>null, torrentOnly:()=>false, seasons:[], episodes:[],
+        sectionPage:'', activeEpisode:'', partNumber:()=>0, savedTorrent:()=>null, beginDialog:kind=>{dialog=kind;},
+        el:element, btn:(_,action,className)=>({...element('button',className),action}), icon:name=>element('span',name), focus:()=>{},
+        torrentChoice:()=>({}), torrentDialog:(item,year,hint,external,options)=>{opened='torrent';note=options?.note || '';},
+        availabilityFor:()=>({}), watchAvailability:()=>()=>{}, onlyWay:()=>only, tmdbTitle:()=>null, prefersExternal:()=>false,
+    };
+    const watch = load('cinema.js', 'watchWay', 'continueWay', context);
+    only='torrent';watch(()=>{opened='online';},false,false,true);
+    assert.equal(opened,'torrent');assert.match(note,/На сайтах/);assert.equal(dialog,null);
+    only='sites';watch(()=>{opened='online';},false,false,true);
+    assert.equal(opened,'online');assert.equal(dialog,null);
+    // «Назад» from the releases comes back to the choice: no skipping without «Смотреть».
+    only='torrent';opened='';watch(()=>{opened='online';});
+    assert.equal(dialog,'watch-way');assert.equal(opened,'');
 });
 
 test('continue resumes the way the series was last watched', () => {
