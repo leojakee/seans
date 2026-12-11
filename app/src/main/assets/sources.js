@@ -1102,13 +1102,34 @@ function nextTorrentEntry(entries,current){
     return nextSeason.length===1?nextSeason[0]:null;
 }
 
-let torrentContinuation=null, torrentPickerReturn=null;
+// The episode before the current one: the previous number in the season, else the last episode of the previous season.
+function prevTorrentEntry(entries,current){
+    if(current.season===null || current.episode<1)return null;
+    const matches=(season,episode)=>entries.filter(row=>row.season===season && row.episode===episode);
+    if(matches(current.season,current.episode).length!==1)return null;
+    const earlier=entries.filter(row=>row.season===current.season && row.episode<current.episode);
+    if(earlier.length){
+        const last=Math.max(...earlier.map(row=>row.episode)), same=matches(current.season,last);
+        return same.length===1?same[0]:null;
+    }
+    const before=entries.filter(row=>row.season===current.season-1 && row.episode>0);
+    if(!before.length)return null;
+    const last=matches(current.season-1,Math.max(...before.map(row=>row.episode)));
+    return last.length===1?last[0]:null;
+}
+
+let torrentContinuation=null, torrentBack=null, torrentPickerReturn=null;
 function reopenTorrentFiles(){
     if(torrentPickerReturn)torrentPickerReturn.open();
 }
 function playNextTorrentEpisode(){
     const pending=torrentContinuation;
     torrentContinuation=null;
+    if(pending)launchTorrentEntry(pending.item,pending.torrent,pending.entries,pending.entry);
+}
+function playPrevTorrentEpisode(){
+    const pending=torrentBack;
+    torrentBack=null;
     if(pending)launchTorrentEntry(pending.item,pending.torrent,pending.entries,pending.entry);
 }
 // A season joined from single-episode torrents: every "file" is a separate magnet resolved when it is played.
@@ -1133,9 +1154,11 @@ async function launchGroupedEntry(item,torrent,entries,entry){
         if(!video){status.textContent=errorPhrase({code:'empty'});return;}
         closeDialog();
         const next=item.kind==='Сериал' && nextTorrentEntry(entries,entry);
+        const prev=item.kind==='Сериал' && prevTorrentEntry(entries,entry);
         playLocalTorrent(item,item.url+'#torrent-'+torrent.hash+'-'+entry.file.id,
             item.title+' · Сезон '+entry.season+' · серия '+entry.episode,single.hash,video.id,
-            next?{item,torrent,entries,entry:next}:null,torrent.hash);
+            next?{item,torrent,entries,entry:next}:null,torrent.hash,
+            prev?{item,torrent,entries,entry:prev}:null);
     }catch(e){
         if(!status.isConnected)return;
         clearTimeout(slow);
@@ -1151,10 +1174,12 @@ function launchTorrentEntry(item,torrent,entries,entry){
         torrentPickerReturn.hint={season:entry.season,episode:entry.episode,fileId:entry.file.id};
     if(entry.file.magnet)return launchGroupedEntry(item,torrent,entries,entry);
     const next=item.kind==='Сериал' && nextTorrentEntry(entries,entry);
+    const prev=item.kind==='Сериал' && prevTorrentEntry(entries,entry);
     const filename=entry.episode===null?entry.name:'Сезон '+entry.season+' · серия '+entry.episode;
     const page=item.url+'#torrent-'+torrent.hash+'-'+entry.file.id;
     playLocalTorrent(item,page,item.title+' · '+filename,torrent.hash,entry.file.id,
-        next?{item,torrent,entries,entry:next}:null);
+        next?{item,torrent,entries,entry:next}:null,torrent.hash,
+        prev?{item,torrent,entries,entry:prev}:null);
 }
 
 // Shown while the torrent engine is still collecting a torrent's file list from its peers.
@@ -1242,10 +1267,11 @@ function localTorrentDialog(item,release,backToList,hint={}){
     load();
 }
 
-function playLocalTorrent(item,page,title,hash,index,next=null,pickerHash=hash){
+function playLocalTorrent(item,page,title,hash,index,next=null,pickerHash=hash,prev=null){
     torrentContinuation=next;
+    torrentBack=prev;
     const source={type:'torrentLocal',label:torrentEngineLabel(),hash,index};
     const canReopen=torrentPickerReturn?.url===item.url && torrentPickerReturn.hash===pickerHash;
     Cinema.play(JSON.stringify(item),JSON.stringify({page,title,players:[source],
-        torrentNext:!!next,torrentPicker:canReopen}),0,false);
+        torrentNext:!!next,torrentPrev:!!prev,torrentPicker:canReopen}),0,false);
 }

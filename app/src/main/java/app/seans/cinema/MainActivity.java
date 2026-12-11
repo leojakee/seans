@@ -45,6 +45,14 @@ public class MainActivity extends Activity {
     private final ExecutorService details = Executors.newFixedThreadPool(2);
     private final ExecutorService offline = Executors.newSingleThreadExecutor();
     private WebView web;
+    /** The catalog page stays alive under the player: the player asks it for the next episode. */
+    private static java.lang.ref.WeakReference<MainActivity> alive;
+    static boolean runInPage(String script) {
+        MainActivity a=alive==null?null:alive.get();
+        if(a==null || a.isFinishing() || a.isDestroyed() || a.web==null)return false;
+        a.runOnUiThread(()->{if(a.web!=null && !a.isDestroyed())a.web.evaluateJavascript(script,null);});
+        return true;
+    }
     private boolean tvMode, layoutApplied;
     private volatile String pendingLaunch;
     private int pendingImport;
@@ -76,6 +84,7 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        alive=new java.lang.ref.WeakReference<>(this);
         LocalTorrServe.init(this);
         readLaunch(getIntent());
         PackageInfo provider = WebViewCompat.getCurrentWebViewPackage(this);
@@ -575,6 +584,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 Intent i = new Intent(MainActivity.this,PlayerActivity.class);
                 i.putExtra("tv",tvMode).putExtra("item",item).putExtra("detail",detail).putExtra("selected",selected).putExtra("external",external);
+                // The player that asked for the next episode is still open: the episode starts in its place.
+                PlayerActivity waiting=PlayerActivity.takeSwitching();
+                if(waiting!=null && !external){waiting.handOff(i);return;}
+                if(waiting!=null)waiting.finish();
                 startActivityForResult(i,42);
             });
         }
@@ -725,6 +738,10 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.playNextTorrentEpisode && playNextTorrentEpisode()",null);
         else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("nextEpisode",false))
             web.evaluateJavascript("window.playNextEpisode && playNextEpisode()",null);
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("prevTorrentEpisode",false))
+            web.evaluateJavascript("window.playPrevTorrentEpisode && playPrevTorrentEpisode()",null);
+        else if (requestCode==42 && resultCode==RESULT_OK && data!=null && data.getBooleanExtra("prevEpisode",false))
+            web.evaluateJavascript("window.playPrevEpisode && playPrevEpisode()",null);
     }
     @Override public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }

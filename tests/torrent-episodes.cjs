@@ -7,8 +7,8 @@ const { test } = require('node:test');
 const source = readFileSync(join(__dirname, '../app/src/main/assets/sources.js'), 'utf8');
 const start = source.indexOf('function torrentEpisodeEntries(');
 const end = source.indexOf('let torrentContinuation', start);
-const { torrentEpisodeEntries, nextTorrentEntry } = vm.runInNewContext(
-    source.slice(start, end) + '\n({ torrentEpisodeEntries, nextTorrentEntry })'
+const { torrentEpisodeEntries, nextTorrentEntry, prevTorrentEntry } = vm.runInNewContext(
+    source.slice(start, end) + '\n({ torrentEpisodeEntries, nextTorrentEntry, prevTorrentEntry })'
 );
 const entries = (...paths) => torrentEpisodeEntries(paths.map((path, id) => ({ id, path })));
 
@@ -26,6 +26,15 @@ test('torrent advances within the selected release and crosses consecutive seaso
     assert.equal(nextTorrentEntry(rows, rows[0]).file.id, 1);
     assert.equal(nextTorrentEntry(rows, rows[1]).file.id, 2);
     assert.equal(nextTorrentEntry(rows, rows[2]), null);
+});
+
+test('torrent steps back within the season and to the last episode of the previous season', () => {
+    const rows = entries('S01E01.mp4', 'S01E02.mp4', 'S01E03.mp4', 'S02E01.mp4');
+    assert.equal(prevTorrentEntry(rows, rows[0]), null);
+    assert.equal(prevTorrentEntry(rows, rows[2]).file.id, 1);
+    assert.equal(prevTorrentEntry(rows, rows[3]).file.id, 2);
+    const dupes = entries('S01E01-a.mp4', 'S01E01-b.mp4', 'S01E02.mp4');
+    assert.equal(prevTorrentEntry(dupes, dupes[2]), null);
 });
 
 test('torrent does not skip gaps or choose between duplicate episodes', () => {
