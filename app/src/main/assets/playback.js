@@ -113,6 +113,7 @@ function launchSeries(ctx,route,option,external,explicit) {
     closeDialog();
     const data={page:ctx.detail.page,sourcePage:option.page,title:ctx.activeEpisode?ctx.detail.title:ctx.item.title,
         players:[option.p],seriesChoice:true,reusedSource:!explicit,saveOffline,
+        seriesPrev:typeof hasPrevEpisode==='function' && hasPrevEpisode(),
         qualitySeason:qualitySeason(ctx)};
     Cinema.play(JSON.stringify(ctx.item),JSON.stringify(data),0,external);
 }

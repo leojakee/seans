@@ -169,7 +169,13 @@ svg { display: block; flex: none; }
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
-  gap: clamp(16px, 5vw, 44px);
+  justify-content: center;
+  gap: clamp(14px, 4.5vw, 40px);
+}
+/* Пустое место на стороне без кнопки: пауза остаётся ровно по центру. */
+.mw__round--gap {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .mw__round {
@@ -332,7 +338,11 @@ svg { display: block; flex: none; }
 .mw__dock {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  min-width: 0;
+}
+.mw__dock > * {
+  flex: none;
 }
 
 .mw__dock-gap {
@@ -348,6 +358,16 @@ svg { display: block; flex: none; }
   border-radius: 19px;
   font-size: 14px;
   font-weight: 500;
+  white-space: nowrap;
+}
+.mw__dock-icon {
+  width: 40px;
+  height: 40px;
+}
+/* Узкий экран: у второстепенных кнопок остаются только иконки. */
+@media (max-width: 640px) {
+  .mw__chip[data-act="source"] span, .mw__chip[data-act="download"] span { display: none; }
+  .mw__chip[data-act="source"], .mw__chip[data-act="download"] { padding: 0 10px; }
 }
 .mw__chip:active {
   background: rgba(255, 255, 255, 0.14);
@@ -418,7 +438,6 @@ svg { display: block; flex: none; }
   position: absolute;
   z-index: 4;
   top: 50%;
-  right: 12%;
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
@@ -430,8 +449,17 @@ svg { display: block; flex: none; }
   pointer-events: none;
 }
 .mw__hud--left {
-  right: auto;
-  left: 12%;
+  left: max(10%, calc(var(--safe-left) + 24px));
+}
+.mw__hud--right {
+  right: max(10%, calc(var(--safe-right) + 24px));
+}
+.mw__hud-value {
+  min-width: 2.2em;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .mw__hud-bar {
@@ -672,6 +700,29 @@ svg { display: block; flex: none; }
 .mw__row-check {
   flex: none;
   display: inline-flex;
+}
+.mw__row-icon {
+  flex: none;
+  display: inline-flex;
+  color: rgba(255, 255, 255, 0.8);
+}
+.mw__row--link {
+  min-height: 60px;
+  margin-bottom: 4px;
+}
+.mw__row--link .mw__row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mw__row--link .mw__row-text b {
+  font-weight: 600;
+}
+.mw__row--link .mw__row-text small {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mw__empty {
@@ -1214,7 +1265,19 @@ svg { display: block; flex: none; }
   font-weight: 600;
   line-height: 1.21;
   color: rgba(255, 255, 255, 0.65);
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.tv-watch__dock-text { min-width: 0; }
+/* Док ТВ в одну строку: только подписи, значения (источник, скорость) видны в шапке и настройках. */
+.tv-watch__dock-value { display: none; }
+.tv-watch__dock-bar, .tv-watch__dock-group { flex-wrap: nowrap; min-width: 0; }
+.tv-watch__dock-btn { flex: none; white-space: nowrap; padding: 0.6rem 1.15rem; gap: 0.7rem; }
+/* Редкие действия — круглые кнопки-иконки, подпись озвучивает aria-label. */
+.tv-watch__dock-btn--icon { width: 4.4rem; padding: 0; justify-content: center; border-radius: 50%; }
+.tv-watch__dock-btn--icon .tv-watch__dock-text { display: none; }
 .tv-watch__skip-row {
   display: flex;
   gap: 0.729rem;
