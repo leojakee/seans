@@ -311,6 +311,7 @@ const componentSources=[
     ['Сеанс Видео','Иконки плеера: Lucide, ISC','https://lucide.dev'],
     ['Сеанс Торрент','Торрент-движок: libtorrent (Arvid Norberg), BSD-3-Clause','https://github.com/arvidn/libtorrent'],
     ['Сеанс Торрент','Связка libtorrent для Java и Android: FrostWire jlibtorrent, MIT','https://github.com/frostwire/frostwire-jlibtorrent'],
+    ['Аниме','Каталог, серии и русская озвучка: AniLibria (AniLiberty), открытый API','https://github.com/anilibria'],
 ];
 function componentCredits(){
     const box=el('details','component-credits');

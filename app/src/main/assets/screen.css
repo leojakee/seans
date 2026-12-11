@@ -989,3 +989,9 @@ body:not(.tv) .topbar{display:none!important}
 body:not(.tv) .home-tabs{padding-top:calc(8px + env(safe-area-inset-top))}
 /* The category capsule is as wide as its tabs, no empty tail. */
 body:not(.tv) .home-categories,body:not(.tv) .library-sections{width:max-content;max-width:100%}
+/* ---------- 2.2-beta.40: «Аниме» (AniLibria) ---------- */
+/* Five sections in the category capsule: one row that scrolls sideways instead of a second line. */
+.home-categories{flex-wrap:nowrap}
+body:not(.tv) .home-categories .chip{padding:6px 12px}
+.anime-sorts{margin:4px 0 16px}
+.anime-note{margin-bottom:0}
