@@ -39,27 +39,46 @@ function episodeGuide(item,year=item.year || ''){
 }
 
 // «Смотреть» on a series: where to watch it from.
-function seriesSourceDialog(){
+// auto: pressed «Смотреть». When the card's quiet lookup found the series only on websites or only in torrents,
+// that way opens at once; «Назад» from it shows this choice as usual.
+function seriesSourceDialog(auto){
     const item=currentItem;if(!item)return;
     const year=item.year || detail?.year || '';
     const current=effectiveSeriesSource(item);
     if(torrentOnly()){seriesTorrentPicker(item,year,closeDialog);return;}
+    const state=availabilityFor(item);
+    if(auto===true){
+        const only=onlyWay(state,item);
+        if(only==='sites'){seriesSiteDialog(item,year,'Раздач с этим сериалом не нашлось, поэтому сразу сайты.');return;}
+        if(only==='torrent'){seriesTorrentPicker(item,year,()=>seriesSourceDialog(),'На сайтах сериал не нашёлся, поэтому сразу раздачи.');return;}
+    }
     beginDialog('series-source','Откуда смотреть');
     modal.append(el('p','note',item.title));
     function row(name,title,text,fn,active){
-        const b=btn('',fn,'option way');b.append(icon(name),el('strong','',title),el('span','',text));
+        const b=btn('',fn,'option way');const info=el('span','',text);b.append(icon(name),el('strong','',title),info);
         if(active)b.setAttribute('aria-current','true');
-        modal.append(b);return b;
+        modal.append(b);return {button:b,info};
     }
-    row('source','С сайта',current?.type==='site'?'Сейчас: '+current.label:'Онлайн-плееры, серии с выбранного сайта',
-        ()=>seriesSiteDialog(item,year),current?.type==='site');
-    row('torrent','Через торрент',current?.type==='torrent'?'Сейчас: '+current.label:'Раздачи с трекеров, серии из выбранной раздачи',
-        ()=>seriesTorrentPicker(item,year,seriesSourceDialog),current?.type==='torrent');
+    const siteFallback=current?.type==='site'?'Сейчас: '+current.label:'Онлайн-плееры, серии с выбранного сайта';
+    const torrentFallback=current?.type==='torrent'?'Сейчас: '+current.label:'Раздачи с трекеров, серии из выбранной раздачи';
+    const siteRow=row('source','С сайта',siteFallback,()=>seriesSiteDialog(item,year),current?.type==='site');
+    const torrentRow=row('torrent','Через торрент',torrentFallback,()=>seriesTorrentPicker(item,year,()=>seriesSourceDialog()),current?.type==='torrent');
     modal.append(el('p','note','У каждого источника видно, сколько серий из вышедших в нём есть. Полные — первыми.'));
-    focus(modal.querySelector('[aria-current=true]') || modal.querySelector('.option'));
+    const showAvailability=()=>{
+        const st=availabilityFor(item);
+        if(!siteRow.button.isConnected){stop();return;}
+        if(!st)return;
+        siteRow.info.textContent=current?.type==='site'?siteFallback:availabilityText(st,'sites',siteFallback,item);
+        torrentRow.info.textContent=current?.type==='torrent'?torrentFallback:availabilityText(st,'torrent',torrentFallback,item);
+        siteRow.button.dataset.found=String(st.sites.count>0);
+        torrentRow.button.dataset.found=String(st.torrents.count>0);
+    };
+    const stop=watchAvailability(item,showAvailability);
+    const only=onlyWay(state,item);
+    focus(modal.querySelector('[aria-current=true]') || (only==='torrent'?torrentRow.button:modal.querySelector('.option')));
 }
-function seriesTorrentPicker(item,year,back){
-    torrentDialog(item,year,{},false,{back,current:seriesSource(item)?.release?.magnet,pick:release=>{
+function seriesTorrentPicker(item,year,back,note=''){
+    torrentDialog(item,year,{},false,{back,note,current:seriesSource(item)?.release?.magnet,pick:release=>{
         const kept={title:release.title,magnet:release.magnet,tracker:release.tracker,size:release.size,seeds:release.seeds,
             ...(release.episodes?{episodes:release.episodes,uploader:release.uploader}:{})};
         setSeriesSource(item,{type:'torrent',label:releaseLabel(release),release:kept});
@@ -90,11 +109,12 @@ function reloadSeriesPage(item){
     showDetail(true);
 }
 // The websites that have this series, each with the share of announced episodes it carries; complete ones first.
-function seriesSiteDialog(item,year){
+function seriesSiteDialog(item,year,note=''){
     beginDialog('series-sites','Сайты');
+    if(note)modal.append(el('p','note',note));
     const tmdb=tmdbTitle(item.url);
     const status=el('p','note'),list=el('div','source-options');status.setAttribute('role','status');
-    const back=ibtn('back','Назад',seriesSourceDialog,'subtle');
+    const back=ibtn('back','Назад',()=>seriesSourceDialog(),'subtle');
     const extras=el('div','wrap source-extras');extras.append(back);
     modal.append(el('p','',item.title),status,list,extras);
     const current=effectiveSeriesSource(item);
@@ -346,4 +366,87 @@ function appendTorrentParts(item,source,body,primary){
         const name=next.part.episode!==null?(seasonsIn.length>1?'Сезон '+(next.part.season || 1)+', серия ':'Серия ')+next.part.episode:next.part.name;
         setPrimary(primary,next.verb+' · '+name,()=>launch(next.part));
     }).catch(failed);
+}
+
+// Where the open title can be watched, looked up quietly while its card is open so «Смотреть» already knows:
+// on websites, through a torrent, or nowhere. Only the open card is searched, never the grid; one search per
+// title per session; it starts after the card has settled and stops asking sites once the viewer leaves the card.
+const availabilities=new Map();
+const availabilityDelay=1500;
+function availabilityFor(item){return item && availabilities.get(item.url) || null;}
+function sameSeries(item,candidate,year){
+    if(candidate.url===item.url)return true;
+    const name=searchText(candidate.title);
+    const titleMatches=name===searchText(item.title) || (item.originalTitle && name===searchText(item.originalTitle));
+    return titleMatches && candidate.kind===item.kind && !(year && candidate.year && String(candidate.year)!==String(year));
+}
+function prefetchSources(item){
+    if(!item || !['Фильм','Сериал'].includes(item.kind) || availabilities.has(item.url))return;
+    if(item.kind==='Сериал' && seriesSource(item))return;
+    const year=item.year || detail?.year || '';
+    const tmdb=!!tmdbTitle(item.url);
+    const own=tmdb?null:new URL(item.url).origin;
+    const state={sites:{done:false,count:own?1:0,failed:0,origins:new Set(own?[own]:[])},
+        torrents:{done:false,count:0,failed:false},listeners:new Set(),stopped:false};
+    if(availabilities.size>=30)availabilities.delete(availabilities.keys().next().value);
+    availabilities.set(item.url,state);
+    const notify=()=>{for(const fn of state.listeners)try{fn(state);}catch(_){}};
+    const here=()=>currentItem?.url===item.url;
+    setTimeout(()=>{
+        if(!here()){availabilities.delete(item.url);return;}
+        searchTorrents(item,year,undefined).then(data=>{state.torrents.count=data.items.length;},()=>{state.torrents.failed=true;})
+            .then(()=>{state.torrents.done=true;notify();});
+        if(torrentOnly()){state.sites.done=true;notify();return;}
+        const queue=searchSites().filter(site=>site!==own);
+        let running=0;
+        // Two sites at a time, so a weak TV box keeps its network and CPU for the card itself.
+        function next(){
+            if(state.sites.done)return;
+            if(!queue.length || !here()){
+                if(running)return;
+                // Left before every site answered: forget the partial answer, the next visit asks again (cached sites are instant).
+                if(queue.length){state.stopped=true;availabilities.delete(item.url);notify();return;}
+                state.sites.done=true;notify();return;
+            }
+            const site=queue.shift();running++;
+            const found=data=>data.items.some(candidate=>sameSeries(item,candidate,year));
+            titlesAt(site,item.title).then(data=>{
+                if(found(data))return true;
+                if(item.originalTitle && searchText(item.originalTitle)!==searchText(item.title))return titlesAt(site,item.originalTitle).then(found);
+                return false;
+            }).then(hit=>{if(hit && !state.sites.origins.has(site)){state.sites.origins.add(site);state.sites.count++;notify();}},
+                ()=>{state.sites.failed++;})
+                .then(()=>{running--;next();});
+        }
+        next();next();
+    },availabilityDelay);
+}
+function watchAvailability(item,fn){
+    const state=availabilityFor(item);if(!state)return ()=>{};
+    state.listeners.add(fn);fn(state);
+    return ()=>state.listeners.delete(fn);
+}
+// 'sites' or 'torrent' when the search has finished and only that way has the title; '' otherwise.
+function onlyWay(state,item){
+    if(!state || state.stopped || !state.sites.done || !state.torrents.done)return '';
+    const sites=state.sites.count>0 || (item.kind!=='Сериал' && !!kinopoiskId(item,detail));
+    const sitesKnown=sites || state.sites.failed===0;
+    const torrents=state.torrents.count>0, torrentsKnown=torrents || !state.torrents.failed;
+    if(sites && !torrents && torrentsKnown)return 'sites';
+    if(torrents && !sites && sitesKnown)return 'torrent';
+    return '';
+}
+function availabilityText(state,way,fallback,item){
+    if(!state || state.stopped)return fallback;
+    if(way==='sites'){
+        const s=state.sites;
+        if(s.count)return s.done?'Есть на '+s.count+' '+plural(s.count,'сайте','сайтах','сайтах'):'Есть на '+s.count+' '+plural(s.count,'сайте','сайтах','сайтах')+' · ищу ещё…';
+        if(!s.done)return 'Ищу на сайтах…';
+        if(item.kind!=='Сериал' && kinopoiskId(item,detail))return fallback;
+        return s.failed?fallback:'На сайтах не нашлось';
+    }
+    const t=state.torrents;
+    if(!t.done)return 'Ищу раздачи…';
+    if(t.failed)return fallback;
+    return t.count?'Найдено '+t.count+' '+plural(t.count,'раздача','раздачи','раздач'):'Раздач не нашлось';
 }

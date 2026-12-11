@@ -1465,7 +1465,7 @@ function torrentOnly(){try{return localStorage.getItem('torrentOnly')==='true';}
 function setTorrentOnly(value){try{saveLocal('torrentOnly',String(value));}catch(_){}}
 // Back from the torrent steps: the «Как смотреть» choice, or nothing to go back to in torrent-only mode.
 function wayBack(){if(torrentOnly())closeDialog();else watchWay();}
-function watchWay(online=()=>otherSites(),external=false,again=false){
+function watchWay(online=()=>otherSites(),external=false,again=false,auto=false){
     const item=currentItem;if(!item)return;
     const ctx=seriesContext();
     const hint=ctx?{season:ctx.season,episode:ctx.episode}:
@@ -1475,23 +1475,37 @@ function watchWay(online=()=>otherSites(),external=false,again=false){
     // A series is watched from one chosen source; on a website episode «другой источник» means another player there.
     if(seriesLike){
         if(ctx && ctx.activeEpisode && effectiveSeriesSource(item)?.type==='site'){online();return;}
-        seriesSourceDialog();return;
+        seriesSourceDialog(auto);return;
     }
     if(torrentOnly()){seriesLike?torrentEpisode(item,year,hint,again):torrentDialog(item,year,hint);return;}
+    // auto: pressed «Смотреть». The card's quiet lookup found the film only one way: open that way at once.
+    const only=auto===true?onlyWay(availabilityFor(item),item):'';
+    if(only==='sites'){online();return;}
+    if(only==='torrent'){torrentDialog(item,year,hint,prefersExternal('torrent'),{note:'На сайтах фильм не нашёлся, поэтому сразу раздачи.'});return;}
     beginDialog('watch-way','Как смотреть');
     const where=[hint.season?'сезон '+hint.season:'',hint.episode?'серия '+hint.episode:''].filter(Boolean).join(', ');
     modal.append(el('p','note',item.title+(where?' · '+where:'')));
+    const infos=[];
     function row(name,title,text,fn){
-        const b=btn('',fn,'option way');b.append(icon(name),el('strong','',title),el('span','',text));modal.append(b);return b;
+        const b=btn('',fn,'option way'),info=el('span','',text);b.append(icon(name),el('strong','',title),info);modal.append(b);
+        infos.push({info,fallback:text});return b;
     }
-    row('source','Онлайн',hint.episode?'Сайты, где есть эта серия':seriesLike?'Плееры сайтов, выбор озвучки':'Плееры сайтов, выбор источника',online);
+    const onlineRow=row('source','Онлайн',hint.episode?'Сайты, где есть эта серия':seriesLike?'Плееры сайтов, выбор озвучки':'Плееры сайтов, выбор источника',online);
     const saved=savedTorrent(item), choice=seriesLike?torrentChoice(item):{};
     // A series asks for the voice-over and quality and picks the release itself; a film lists the releases.
     // «Продолжить» on the card reuses the remembered release; here a series always chooses anew.
-    row('torrent','Через торрент',seriesLike?(choice.voice?'Прошлый выбор: '+torrentChoiceLabel(choice):'Озвучка и качество, раздача подберётся сама'):
+    const torrentRow=row('torrent','Через торрент',seriesLike?(choice.voice?'Прошлый выбор: '+torrentChoiceLabel(choice):'Озвучка и качество, раздача подберётся сама'):
         saved?'Раздача «'+saved.title+'» или другая':'Раздачи с трекеров прямо в «Сеансе»',
         ()=>seriesLike?torrentEpisode(item,year,hint,true):torrentDialog(item,year,hint));
-    focus(modal.querySelector('.option'));
+    // What the card's quiet lookup found, filled in as the answers come.
+    const [onlineText,torrentText]=infos;
+    const stop=watchAvailability(item,state=>{
+        if(onlineRow.isConnected===false){stop?.();return;}
+        // The film's own site is open already: «Онлайн» means its players, the count adds nothing.
+        if(tmdbTitle(item.url))onlineText.info.textContent=availabilityText(state,'sites',onlineText.fallback,item);
+        torrentText.info.textContent=availabilityText(state,'torrent',torrentText.fallback,item);
+    });
+    focus(onlyWay(availabilityFor(item),item)==='torrent'?torrentRow:modal.querySelector('.option'));
 }
 // How «Продолжить» resumes a series episode: the last way it was watched, if that way still has a remembered source.
 // One card per film or series: the most recent unfinished episode stands for the whole series.
@@ -1584,10 +1598,10 @@ function showDetail(moveFocus=false) {
     // The series' parts come from a source that loads below (a torrent, another site) or from none yet.
     const partsLater=isSeries && !hasEpisodeList && !sourceParts;
     if(partsLater){
-        primary=ibtn('play','Смотреть',()=>seriesSourceDialog(),'primary');
+        primary=ibtn('play','Смотреть',()=>seriesSourceDialog(true),'primary');
         actions.append(primary);
     }else if(movie || tmdb && !hasEpisodeList){
-        actions.append(playActions('Смотреть',false,()=>watchWay()));
+        actions.append(playActions('Смотреть',false,()=>watchWay(undefined,false,false,true)));
         primary=actions.querySelector('.primary');
     }else if(selectable && (d.players.length || series)) {
         const past=viewings.find(x=>x.page===d.page && x.position && !x.finished);
@@ -1601,7 +1615,7 @@ function showDetail(moveFocus=false) {
             stack.append(go,btn('Другая озвучка или плеер',()=>play(false),'secondary'));
             actions.append(stack);primary=go;
         }else{
-            actions.append(playActions(label,!website,external=>website || anime?play(external):watchWay(()=>play(external),external),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
+            actions.append(playActions(label,!website,external=>website || anime?play(external):watchWay(()=>play(external),external,false,true),!website && prefersExternal('video')));primary=actions.querySelector('.primary');
         }
         if(!series && d.players[selected] && editionNote(d.players[selected]))body.append(el('p','edition-note',editionNote(d.players[selected])+' · RUTUBE'));
     }else if(selectable)body.append(el('p','section note','На этой странице не найден поддерживаемый плеер.'));
@@ -1696,6 +1710,7 @@ function showDetail(moveFocus=false) {
         else body.append(el('p','section note series-source-hint','Нажмите «Смотреть» и выберите сайт или торрент-раздачу — здесь появятся серии из выбранного источника.'));
     }
     if(item.kind==='Сериал' || seasons.length)appendSchedule(item,body);
+    prefetchSources(item);
     if(anime){const line=animeNote(d);if(line)episodes.length?body.querySelector('.episodes-head')?.before(line):body.append(line);}
     if(activeEpisode && d.title && d.title!==item.title)body.append(el('p','section',d.title));
     if(!movie && !series && d.players.length>1 && selectable){
