@@ -1407,6 +1407,30 @@ async function playNextEpisode(){
     if(seriesContext())playSeries(prefersExternal('video'),true);
     else if(isAnime(currentItem) && activeEpisode===next.url)playAnime(prefersExternal('video'));
 }
+// The player shows «Предыдущая серия» only when there is an episode before the current one.
+function hasPrevEpisode(){
+    const index=episodes.findIndex(ep=>ep.url===activeEpisode);
+    if(index>0)return true;
+    return index===0 && seasons.findIndex(x=>x.url===sectionPage)>0;
+}
+// Called by the player's «Предыдущая серия»: the episode before, or the last one of the previous season.
+async function playPrevEpisode(){
+    if(!currentItem || !episodes.length)return;
+    const index=episodes.findIndex(ep=>ep.url===activeEpisode);
+    let prev=index>0?episodes[index-1]:null;
+    if(!prev){
+        if(index!==0)return;
+        const s=seasons.findIndex(x=>x.url===sectionPage);
+        const season=s>0?seasons[s-1]:null;
+        if(!season)return;
+        await selectPart(season,true,{quiet:true});
+        prev=episodes[episodes.length-1];
+        if(!prev)return;
+    }
+    await selectPart(prev,false,{quiet:true});
+    if(seriesContext())playSeries(prefersExternal('video'),true);
+    else if(isAnime(currentItem) && activeEpisode===prev.url)playAnime(prefersExternal('video'));
+}
 async function selectPart(part,isSeason,options={}) {
     const token=++version;
     const loading=skeleton(1);
@@ -1988,7 +2012,9 @@ function applyViewport(tv){
     const meta=document.querySelector('meta[name=viewport]');if(!meta)return;
     const width=tvLayoutWidth(), scale=Math.round(deviceWidth/width*1000)/1000;
     meta.content=tv && scale<1?'width='+width+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
-        'width=device-width,initial-scale=1';
+        // The phone stays at scale 1: without a minimum the WebView zooms the whole page out for a moment
+        // when something sticks out sideways while a screen is redrawn (leaving a title card did that).
+        'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1';
 }
 function tvSizeDialog(){
     beginDialog('tv-size','Размер интерфейса');

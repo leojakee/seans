@@ -138,6 +138,16 @@
   }
   function cancelNext() { if (!next) return; window.clearTimeout(next.timer); next = null; ui.sync(); }
   function goNext() { if (next) window.clearTimeout(next.timer); next = null; call('next'); }
+  function goPrev() { if (next) window.clearTimeout(next.timer); next = null; call('prev'); }
+
+  // Центр плеера: пауза всегда посередине. Слева «Предыдущая», справа «Следующая»;
+  // если есть только одна из них, на месте второй — пустое место того же размера.
+  function sideButton(kind, cls, size) {
+    const has = kind === 'prev' ? cfg.hasPrev : cfg.hasNext;
+    if (!cfg.hasPrev && !cfg.hasNext) return '';
+    if (!has) return `<span class="${cls} ${cls}--gap" aria-hidden="true"></span>`;
+    return `<button type="button" class="${cls}" data-act="${kind}" aria-label="${kind === 'prev' ? 'Предыдущая серия' : 'Следующая серия'}">${icon(kind, size)}</button>`;
+  }
 
   // Полноэкранное окно поверх видео: затемнённый фон, фокус пульта сразу на «Смотреть».
   // Число секунд меняется отдельно (setNextLeft), разметка не пересоздаётся — фокус не теряется.
@@ -171,6 +181,13 @@
         ui.ended(); return;
       }
       if (type === 'media') { ui.media(data); return; }
+      // Переход на соседнюю серию: плеер не закрывается, а показывает загрузку, пока готовится серия.
+      if (type === 'switching') {
+        firstFrame = false; error = null; resumePrompt = null;
+        if (next) { window.clearTimeout(next.timer); next = null; }
+        ui.switching((data && data.text) || 'Загружаем серию…');
+        return;
+      }
     },
     back() { return ui.back(); },
   };
@@ -223,10 +240,11 @@
           <button type="button" class="mw__icon" data-act="settings" aria-label="Настройки">${icon('settings', 22)}</button>
         </header>
         <div class="mw__center">
+          ${sideButton('prev', 'mw__round', 26)}
           <button type="button" class="mw__round mw__round--seek" data-act="rew" aria-label="Назад на ${SEEK_STEP} с">${icon('ccw', 28)}<small>${SEEK_STEP}</small></button>
           <button type="button" class="mw__round mw__round--play" data-act="play" aria-label="Пауза"></button>
           <button type="button" class="mw__round mw__round--seek" data-act="ffw" aria-label="Вперёд на ${SEEK_STEP} с">${icon('cw', 28)}<small>${SEEK_STEP}</small></button>
-          ${cfg.hasNext ? `<button type="button" class="mw__round" data-act="next" aria-label="Следующая серия">${icon('next', 26)}</button>` : ''}
+          ${sideButton('next', 'mw__round', 26)}
         </div>
         <footer class="mw__bottom">
           <div class="mw__timeline">
@@ -242,10 +260,10 @@
           </div>
           <div class="mw__dock">
             ${cfg.sourceAction ? `<button type="button" class="mw__chip" data-act="source">${icon(cfg.sourceAction === 'Раздача' ? 'folder' : 'source', 20)}<span>${esc(cfg.sourceAction)}</span></button>` : ''}
-            <button type="button" class="mw__chip" data-act="skip">${icon('fwd', 20)}<span>+${SKIP_STEP} с</span></button>
+            <button type="button" class="mw__chip" data-act="skip" aria-label="Вперёд на ${SKIP_STEP} с">${icon('fwd', 20)}<span>+${SKIP_STEP} с</span></button>
             <span class="mw__dock-gap"></span>
             ${cfg.savable ? `<button type="button" class="mw__chip" data-act="download">${icon('download', 20)}<span>Скачать</span></button>` : ''}
-            <button type="button" class="mw__chip" data-act="audio">${icon('voice', 20)}<span data-slot="audio">Озвучка</span></button>
+            <button type="button" class="mw__icon mw__dock-icon" data-act="audio" aria-label="Озвучка и субтитры">${icon('voice', 22)}</button>
             <button type="button" class="mw__chip" data-act="settings">${icon('gauge', 20)}<span data-slot="rateq">1× · Авто</span></button>
             ${cfg.hasNext ? `<button type="button" class="mw__chip mw__chip--accent" data-act="next"><span>Следующая</span>${icon('next', 18)}</button>` : ''}
           </div>
@@ -259,7 +277,7 @@
       play: $('[data-act="play"]', root), time: $('[data-slot="time"]', root), duration: $('[data-slot="duration"]', root),
       hit: $('.mw__track-hit', root), track: $('.mw__track', root), buffered: $('.mw__track-buffered', root),
       played: $('.mw__track-played', root), thumb: $('.mw__thumb', root), bubble: $('.mw__bubble', root),
-      audio: $('[data-slot="audio"]', root), rateq: $('[data-slot="rateq"]', root),
+      rateq: $('[data-slot="rateq"]', root),
     };
     const slot = (name) => $('[data-slot="' + name + '"]', root);
     function fill(name, html) { const s = slot(name); if (s.innerHTML !== html) s.innerHTML = html; }
@@ -308,11 +326,35 @@
       const index = Math.round((volume / 100) * volumeMax);
       if (index !== lastVolumeIndex) { lastVolumeIndex = index; call('volume', index); }
     }
-    function flashHud(kind) {
+    // Индикатор громкости/яркости стоит на стороне, противоположной пальцу, и не гаснет,
+    // пока палец на экране; после отпускания держится ещё HUD_LINGER_MS.
+    const HUD_LINGER_MS = 800;
+    let hudSide = 'left';
+    function showHud(kind) {
       hudKind = kind;
+      if (hudTimer) { window.clearTimeout(hudTimer); hudTimer = 0; }
+      drawHud();
+    }
+    function releaseHud() {
+      if (!hudKind) return;
       if (hudTimer) window.clearTimeout(hudTimer);
-      hudTimer = window.setTimeout(() => { hudKind = null; render(); }, 700);
-      render();
+      hudTimer = window.setTimeout(() => { hudTimer = 0; hudKind = null; drawHud(); }, HUD_LINGER_MS);
+    }
+    function drawHud() {
+      const s = slot('hud');
+      if (!hudKind) { if (s.firstChild) s.innerHTML = ''; return; }
+      const level = hudKind === 'brightness' ? brightness * 100 : volume;
+      const iconName = hudKind === 'brightness' ? 'sun' : volume > 0 ? 'vol' : 'mute';
+      const key = hudKind + ':' + hudSide + ':' + iconName;
+      let box = s.firstChild;
+      if (!box || box.dataset.key !== key) {
+        // первый показ — с проявлением, смена иконки/стороны — без мигания
+        const fade = !box ? ' mw-fade' : '';
+        s.innerHTML = `<div class="mw__hud mw__hud--${hudSide}${fade}" data-key="${key}"><span class="mw__hud-icon">${icon(iconName, 20)}</span><span class="mw__hud-bar"><i></i></span><b class="mw__hud-value"></b></div>`;
+        box = s.firstChild;
+      }
+      box.querySelector('i').style.height = level + '%';
+      box.querySelector('.mw__hud-value').textContent = Math.round(level);
     }
 
     // ── Жесты по видео ─────────────────────────────────────────────────────────
@@ -370,8 +412,10 @@
           scrubTime = st.pos;
           setControls(true);
         } else {
-          gesture = e.clientX > window.innerWidth / 2 ? 'volume' : 'brightness';
+          gesture = pStartX > window.innerWidth / 2 ? 'volume' : 'brightness';
           pStartValue = gesture === 'volume' ? volume : brightness;
+          hudSide = pStartX > window.innerWidth / 2 ? 'left' : 'right';
+          render(); // панели гаснут на время жеста
         }
       }
       if (gesture === 'seek') {
@@ -381,11 +425,11 @@
       } else if (gesture === 'volume') {
         volume = Math.round(Math.max(0, Math.min(100, pStartValue - (dy / (window.innerHeight * 0.7)) * 100)));
         applyVolume();
-        flashHud('volume');
+        showHud('volume');
       } else if (gesture === 'brightness') {
         brightness = Math.max(0.02, Math.min(1, pStartValue - dy / (window.innerHeight * 0.7)));
         call('brightness', brightness.toFixed(3));
-        flashHud('brightness');
+        showHud('brightness');
       }
     });
 
@@ -397,7 +441,7 @@
       if (boosted) { boosted = false; call('rate', st.rate); render(); return; }
       if (pSuppressed) { pSuppressed = false; return; }
       if (gesture === 'seek') { seekTo(scrubTime); gesture = 'none'; showControls(); return; }
-      if (gesture === 'volume' || gesture === 'brightness') { gesture = 'none'; render(); return; }
+      if (gesture === 'volume' || gesture === 'brightness') { gesture = 'none'; releaseHud(); render(); return; }
       if (locked) { toggleControls(); return; }
       onTap();
     });
@@ -409,6 +453,7 @@
       if (boosted) call('rate', st.rate);
       boosted = false;
       gesture = 'none';
+      releaseHud();
       render();
     });
 
@@ -472,6 +517,7 @@
         case 'ffw': seekBy(SEEK_STEP); showControls(); break;
         case 'skip': seekBy(SKIP_STEP); showControls(); break;
         case 'next': goNext(); break;
+        case 'prev': goPrev(); break;
         case 'cancel-next': dismissNext(); showControls(); break;
         case 'source': call('source'); break;
         case 'download': call('download'); break;
@@ -505,6 +551,7 @@
         body += tracks.audio.length ? rows(tracks.audio, 'track-audio') : '<p class="mw__empty">Плеер пока не сообщил о дорожках</p>';
         if (tracks.text.length) body += '<h3 class="mw__sheet-label">Субтитры</h3>' + rows(tracks.text, 'track-text', 'Выключены');
       } else {
+        body += `<button type="button" class="mw__row mw__row--link" data-act="audio"><span class="mw__row-icon">${icon('voice', 20)}</span><span class="mw__row-text"><b>Озвучка и субтитры</b><small>${esc(tracks.audio.length ? audioName() : 'Одна дорожка')}</small></span><span class="mw__row-check">${icon('right', 18)}</span></button>`;
         body += '<h3 class="mw__sheet-label">Скорость</h3><div class="mw__chips">';
         RATE_OPTIONS.forEach((r) => { body += `<button type="button" class="mw__opt${st.rate === r ? ' mw__opt--on' : ''}" data-act="rate" data-arg="${r}">${r === 1 ? 'Обычная' : String(r).replace('.', ',') + '×'}</button>`; });
         body += '</div>';
@@ -538,13 +585,12 @@
       el.gestures.hidden = !ready;
       el.play.innerHTML = icon(paused() ? 'play' : 'pause', 38);
       el.play.setAttribute('aria-label', paused() ? 'Воспроизвести' : 'Пауза');
-      el.audio.textContent = tracks.audio.length > 1 ? audioName() : 'Озвучка';
       el.rateq.textContent = rateLabel() + ' · ' + qualityShort();
 
       fill('ripple', tapSeek ? `<div class="mw__ripple${tapSeek.side > 0 ? ' mw__ripple--right' : ''}" aria-hidden="true"><span>${icon(tapSeek.side > 0 ? 'cw' : 'ccw', 26)}</span><b>${tapSeek.side > 0 ? '+' : '−'}${tapSeek.total} с</b></div>` : '');
       fill('boost', boosted ? `<div class="mw__pill mw__pill--top mw-fade">2× ${icon('next', 16)}</div>` : '');
       fill('seekpill', gesture === 'seek' ? `<div class="mw__pill mw__pill--center" aria-live="polite"><b>${formatTime(scrubTime)}</b><span>${scrubTime - st.pos >= 0 ? '+' : '−'}${formatTime(Math.abs(scrubTime - st.pos))}</span></div>` : '');
-      fill('hud', hudKind ? `<div class="mw__hud${hudKind === 'brightness' ? ' mw__hud--left' : ''} mw-fade"><span class="mw__hud-icon">${icon(hudKind === 'brightness' ? 'sun' : volume > 0 ? 'vol' : 'mute', 20)}</span><span class="mw__hud-bar"><i style="height:${hudKind === 'brightness' ? brightness * 100 : volume}%"></i></span></div>` : '');
+      drawHud();
       fill('buffer', ready && st.buffering && !resumePrompt ? '<span class="mw__spinner mw__buffering" aria-hidden="true"></span>' : '');
       fill('error', error ? `<div class="mw__error" role="alert"><p><b>${esc(error.title)}</b><br>${esc(error.text)}</p><div class="mw__error-actions">${(error.actions || []).map((a) => `<button type="button" class="mw__btn${a.primary ? ' mw__btn--fill' : ''}" data-act="error" data-arg="${a.id}">${esc(a.label)}</button>`).join('')}<button type="button" class="mw__btn" data-act="back">Назад</button></div></div>` : '');
       fill('resume', resumePrompt && ready ? resumeHtml(resumePrompt) : '');
@@ -595,6 +641,11 @@
         if (controlsVisible || timelineDragging) tick();
       },
       firstFrame() { render(); showControls(); },
+      switching(text) {
+        sheet = null; locked = false;
+        $('.mw__loading-sub', root).textContent = text;
+        render();
+      },
       ended() { showControls(); render(); },
       nextTick() { const b = root.querySelector('[data-next-left]'); if (b && next) b.textContent = String(next.left); },
       media(action) { if (action === 'toggle') togglePlay(); showControls(); },
@@ -681,13 +732,14 @@
           </div>
           <div class="tv-watch__dock-bar">
             <div class="tv-watch__dock-group">
-              ${cfg.sourceAction ? `<button type="button" class="tv-watch__dock-btn" data-act="source"><span class="tv-watch__dock-icon" aria-hidden="true">${icon(cfg.sourceAction === 'Раздача' ? 'folder' : 'source', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">${esc(cfg.sourceAction)}</span><span class="tv-watch__dock-value">${esc(cfg.sourceLabel || 'Сменить')}</span></span></button>` : ''}
-              <button type="button" class="tv-watch__dock-btn" data-act="audio"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('voice', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Озвучка</span><span class="tv-watch__dock-value" data-slot="audio"></span></span></button>
-              <button type="button" class="tv-watch__dock-btn" data-act="skip"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('fwd', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Вперёд</span><span class="tv-watch__dock-value">+${SKIP_STEP} с</span></span></button>
-              ${cfg.hasNext ? `<button type="button" class="tv-watch__dock-btn" data-act="next" aria-label="Следующая серия"><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Следующая</span><span class="tv-watch__dock-value">серия</span></span><span class="tv-watch__dock-icon" aria-hidden="true">${icon('right', 24)}</span></button>` : ''}
+              ${cfg.sourceAction ? `<button type="button" class="tv-watch__dock-btn tv-watch__dock-btn--icon" data-act="source" aria-label="${esc(cfg.sourceAction)}"><span class="tv-watch__dock-icon" aria-hidden="true">${icon(cfg.sourceAction === 'Раздача' ? 'folder' : 'source', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">${esc(cfg.sourceAction)}</span><span class="tv-watch__dock-value">${esc(cfg.sourceLabel || 'Сменить')}</span></span></button>` : ''}
+              <button type="button" class="tv-watch__dock-btn tv-watch__dock-btn--icon" data-act="audio" aria-label="Озвучка и субтитры"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('voice', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Озвучка</span></span></button>
+              <button type="button" class="tv-watch__dock-btn" data-act="skip" aria-label="Вперёд на ${SKIP_STEP} с"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('fwd', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">+${SKIP_STEP} с</span></span></button>
+              ${cfg.hasPrev ? `<button type="button" class="tv-watch__dock-btn" data-act="prev" aria-label="Предыдущая серия"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('prev', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Предыдущая</span></span></button>` : ''}
+              ${cfg.hasNext ? `<button type="button" class="tv-watch__dock-btn" data-act="next" aria-label="Следующая серия"><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Следующая</span></span><span class="tv-watch__dock-icon" aria-hidden="true">${icon('next', 22)}</span></button>` : ''}
             </div>
             <div class="tv-watch__dock-group tv-watch__dock-group--end">
-              <button type="button" class="tv-watch__dock-btn" data-act="settings" aria-label="Настройки"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('settings', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Настройки</span><span class="tv-watch__dock-value" data-slot="rateq"></span></span></button>
+              <button type="button" class="tv-watch__dock-btn tv-watch__dock-btn--icon" data-act="settings" aria-label="Настройки"><span class="tv-watch__dock-icon" aria-hidden="true">${icon('settings', 22)}</span><span class="tv-watch__dock-text"><span class="tv-watch__dock-label">Настройки</span><span class="tv-watch__dock-value" data-slot="rateq"></span></span></button>
             </div>
           </div>
         </footer>
@@ -702,7 +754,7 @@
       scrub: $('.tv-watch__scrub', root), timeline: $('.tv-watch__timeline', root), buffered: $('.tv-watch__track-buffered', root),
       played: $('.tv-watch__track-played', root), scrubPart: $('.tv-watch__track-scrub', root), thumb: $('.tv-watch__timeline-thumb', root),
       bubble: $('.tv-watch__thumb-bubble', root), time: slot('time'), duration: slot('duration'), hint: slot('hint'),
-      audio: slot('audio'), rateq: slot('rateq'), top: $('.tv-watch__top', root),
+      rateq: slot('rateq'), top: $('.tv-watch__top', root),
     };
 
     function progressPct() { return st.dur > 0 ? Math.min(100, (st.pos / st.dur) * 100) : 0; }
@@ -805,6 +857,7 @@
         case 'audio': openSettings(tracks.audio.length ? 'audio' : null); break;
         case 'skip': tvSeekBy(SKIP_STEP, true); break;
         case 'next': goNext(); break;
+        case 'prev': goPrev(); break;
         case 'cancel-next': dismissNext(); showOverlay(); el.play.focus(); break;
         case 'source': call('source'); break;
         case 'back': call('back'); break;
@@ -901,7 +954,6 @@
       el.play.classList.toggle('tv-watch__play--hidden', !overlayVisible && !settingsOpen);
       el.play.innerHTML = icon(paused() ? 'play' : 'pause', 34);
       el.play.setAttribute('aria-label', paused() ? 'Воспроизвести' : 'Пауза');
-      el.audio.textContent = audioName();
       el.rateq.textContent = qualityShort() + ' · ' + rateLabel();
 
       fill('paused', ready && paused() && !overlayVisible && !settingsOpen ? `<div class="tv-watch__paused-badge" aria-hidden="true">${icon('pause', 22)} Пауза</div>` : '');
@@ -981,6 +1033,12 @@
         if (overlayVisible) tick();
       },
       firstFrame() { showOverlay(); el.play.focus(); },
+      switching(text) {
+        settingsOpen = false; overlayVisible = false;
+        const status = $('.tv-watch__loading-status span:last-child', root);
+        if (status) status.textContent = text;
+        render();
+      },
       ended() { showOverlay(); el.play.focus(); },
       nextTick() { const b = root.querySelector('[data-next-left]'); if (b && next) b.textContent = String(next.left); },
       media(action) {

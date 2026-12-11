@@ -105,7 +105,7 @@ function isAnime(item){return item?.kind==='Аниме';}
 function playAnime(external=false){
     const item=currentItem, d=detail;
     if(!item || !d || !d.players?.length)return;
-    Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:d.title,players:d.players,animeNext:!!d.animeNext,anime:true,
+    Cinema.play(JSON.stringify(item),JSON.stringify({page:d.page,title:d.title,players:d.players,animeNext:!!d.animeNext,anime:true,seriesPrev:hasPrevEpisode(),
         saveOffline:consumeSave() && !external}),selected,external);
 }
 // Under the facts of an ongoing title: when the next episodes come out.

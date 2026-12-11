@@ -632,8 +632,63 @@ public class PlayerActivity extends Activity {
     }
     private void dismissSiteNext() { siteNextDismissed=true; hideSiteNext(); }
     private void goNextEpisode() {
+        boolean torrent=detail.optBoolean("torrentNext");
+        switchEpisode(torrent?"nextTorrentEpisode":"nextEpisode",
+                torrent?"window.playNextTorrentEpisode && playNextTorrentEpisode()":"window.playNextEpisode && playNextEpisode()",
+                "Загружаем следующую серию…",torrent);
+    }
+    private void goPrevEpisode() {
+        boolean torrent=detail.optBoolean("torrentPrev");
+        switchEpisode(torrent?"prevTorrentEpisode":"prevEpisode",
+                torrent?"window.playPrevTorrentEpisode && playPrevTorrentEpisode()":"window.playPrevEpisode && playPrevEpisode()",
+                "Загружаем предыдущую серию…",torrent);
+    }
+
+    // ── Переход на соседнюю серию внутри плеера ─────────────────────────────────
+    // Плеер не закрывается: он ставит видео на паузу, показывает загрузку и просит страницу
+    // каталога (она жива под плеером) найти серию. Когда страница зовёт Cinema.play, MainActivity
+    // отдаёт новый запуск сюда (handOff): новый плеер встаёт на место этого без анимации,
+    // с тем же качеством и скоростью, а результат уходит прямо в MainActivity (FORWARD_RESULT).
+    private static java.lang.ref.WeakReference<PlayerActivity> switching;
+    private int carryHeight=-1;
+    private final Runnable switchTimeout=()->{
+        // Страница так и не запустила серию (нужен выбор источника, ошибка сети): показать карточку.
+        if(takeSwitching()==this && !isFinishing())finish();
+    };
+    private void switchEpisode(String extra,String script,String text,boolean torrent) {
         hideSiteNext();
-        setResult(RESULT_OK,new Intent().putExtra(detail.optBoolean("torrentNext") ? "nextTorrentEpisode" : "nextEpisode",true));finish();
+        if(overlay==null || !MainActivity.runInPage(script)){
+            setResult(RESULT_OK,new Intent().putExtra(extra,true));finish();return;
+        }
+        record();
+        carryHeight=currentHeight();
+        if(player!=null)player.pause();
+        switching=new java.lang.ref.WeakReference<>(this);
+        try{overlayEvent("switching",new JSONObject().put("text",text));}catch(org.json.JSONException ignored){}
+        ui.removeCallbacks(switchTimeout);
+        ui.postDelayed(switchTimeout,torrent?90_000:30_000);
+    }
+    /** The player waiting for its next episode, taken once: MainActivity starts that episode through it. */
+    static PlayerActivity takeSwitching() {
+        PlayerActivity p=switching==null?null:switching.get();
+        switching=null;
+        return p==null || p.isFinishing() || p.isDestroyed()?null:p;
+    }
+    void handOff(Intent next) {
+        ui.removeCallbacks(switchTimeout);
+        next.putExtra("carryHeight",carryHeight).putExtra("carryRate",userRate)
+                .addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
+        startActivity(next);
+        overridePendingTransition(0,0);
+        finish();
+        overridePendingTransition(0,0);
+    }
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    private int currentHeight() {
+        if(player==null)return -1;
+        boolean fixed=player.getTrackSelectionParameters().overrides.values().stream().anyMatch(o->o.getType()==C.TRACK_TYPE_VIDEO);
+        Format current=player.getVideoFormat();
+        return fixed && current!=null?current.height:0;
     }
     private static String escape(JSONObject p,String key) {return TextUtils.htmlEncode(p.optString(key));}
     private static boolean advertising(Uri u) {
@@ -722,6 +777,8 @@ public class PlayerActivity extends Activity {
         player=new ExoPlayer.Builder(this,renderers).setMediaSourceFactory(
                 new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this,http))).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT,true);
+        float carryRate=getIntent().getFloatExtra("carryRate",1f);
+        if(carryRate>0 && carryRate!=1f){userRate=carryRate;player.setPlaybackSpeed(carryRate);}
         player.setHandleAudioBecomingNoisy(true);
         playerView.setPlayer(player);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
@@ -737,7 +794,8 @@ public class PlayerActivity extends Activity {
         if (!captions.isEmpty()) media.setSubtitleConfigurations(captions);
         player.setMediaItem(media.build(),seek);
         holdForResume=askResume && seek>0;
-        boolean gate=!local && quality.beforePlayback();
+        int carry=getIntent().getIntExtra("carryHeight",-1);
+        boolean gate=!local && (quality.beforePlayback() || carry>0);
         String trackSeries=trackSeries();
         player.addListener(AudioMenu.restore(this,player,trackSeries));
         player.addListener(new Player.Listener() {
@@ -895,6 +953,13 @@ public class PlayerActivity extends Activity {
         if(player==null)return;
         ExoPlayer target=player;
         TreeMap<Integer,TrackSelectionOverride> tracks=VideoQuality.tracks(target);
+        // Переход с прошлой серии: то же качество, если оно есть у этой серии, без вопроса.
+        int carry=getIntent().getIntExtra("carryHeight",-1);
+        if(carry==0 || (carry>0 && tracks.containsKey(carry))){
+            applyHeight(carry);
+            if(!holdForResume){if(foreground)target.play();else resumePlay=true;}
+            return;
+        }
         quality.choose(new ArrayList<>(tracks.keySet()),0,false,"Авто",height->{
             if(target!=player || isFinishing())return;
             applyHeight(height);
@@ -929,6 +994,7 @@ public class PlayerActivity extends Activity {
                     .put("sourceLabel",local?"Загрузка":source==null?"":source.optString("label"))
                     .put("sourceAction",action)
                     .put("hasNext",hasNextEpisode())
+                    .put("hasPrev",detail.optBoolean("seriesPrev") || detail.optBoolean("torrentPrev"))
                     .put("savable",savable)
                     .put("poster",item.optString("poster",item.optString("image")))
                     .put("skip",85);
@@ -964,6 +1030,9 @@ public class PlayerActivity extends Activity {
         if("source".equals(name)){chooseSource();return;}
         if("next".equals(name)){
             goNextEpisode();return;
+        }
+        if("prev".equals(name)){
+            goPrevEpisode();return;
         }
         if("retry".equals(name)){resolve();return;}
         if("site".equals(name)){siteOnly=true;resolve();return;}
@@ -1054,6 +1123,7 @@ public class PlayerActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("source",selected); record(); }
     @Override protected void onDestroy() {
         if(local)OfflineDownload.stopped(getIntent().getData());
+        if(switching!=null && switching.get()==this)switching=null;
         if(quality!=null)quality.close();
         ++generation; ui.removeCallbacksAndMessages(null); releasePlayer(); destroyBrowser(); super.onDestroy();
     }
