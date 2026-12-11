@@ -739,7 +739,9 @@ function rememberTorrent(item,release){
     const current={url:item.url,title:release.title,magnet:release.magnet,
         ...(release.episodes?{episodes:release.episodes,tracker:release.tracker,uploader:release.uploader}:{})};
     saveLocal(key,JSON.stringify([current,...previous.filter(row=>row.url!==item.url)].slice(0,30)));
-    rememberWay(item,'torrent',torrentChoice(item).label || 'торрент');
+    const label=releaseLabel(release);
+    setSeriesSource(item,{type:'torrent',label,release:{...current,tracker:release.tracker,size:release.size,seeds:release.seeds}});
+    rememberWay(item,'torrent',label);
 }
 const englishTitles=new Map();
 // TorrentGalaxy knows only latin names: the original title, a latin catalogue title or the TMDB original name.

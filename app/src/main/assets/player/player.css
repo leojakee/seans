@@ -19,7 +19,7 @@
 }
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
 body { font-family: var(--font); color: #fff; -webkit-font-smoothing: antialiased; }
-html.tv-mode { font-size: 18px; }
+html.tv-mode { font-size: clamp(13px, 1.15vw, 16px); }
 svg { display: block; flex: none; }
 [hidden] { display: none !important; }
 

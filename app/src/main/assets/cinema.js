@@ -1569,7 +1569,9 @@ function showDetail(moveFocus=false) {
     const isSeries=item.kind==='Сериал', source=isSeries?effectiveSeriesSource(item):null;
     const partsOrigin=d.seriesCatalogBase || (tmdbTitle(item.url)?'':item.url);
     const sourceParts=source?.type==='site' && source.url===partsOrigin;
-    if(isSeries && !sourceParts && !activeEpisode && (seasons.length || episodes.length)){seasons=[];episodes=[];sectionPage='';}
+    if(isSeries && !sourceParts && (source || !activeEpisode)){
+        seasons=[];episodes=[];sectionPage='';activeEpisode='';
+    }
     document.body.classList.add('is-detail');
     if(moveFocus)animateEnter();
     root.replaceChildren(backButton());
@@ -1720,7 +1722,7 @@ function showDetail(moveFocus=false) {
         else if(source?.type==='site')appendSiteParts(item,source.url,body,primary);
         else body.append(el('p','section note series-source-hint','Нажмите «Смотреть» и выберите сайт или торрент-раздачу — здесь появятся серии из выбранного источника.'));
     }
-    if(item.kind==='Сериал' || seasons.length)appendSchedule(item,body);
+    if(isSeries || hasEpisodeList)appendSchedule(item,body);
     prefetchSources(item);
     if(anime){const line=animeNote(d);if(line)episodes.length?body.querySelector('.episodes-head')?.before(line):body.append(line);}
     if(activeEpisode && d.title && d.title!==item.title)body.append(el('p','section',d.title));
@@ -1770,16 +1772,18 @@ function scheduleFor(item,year=item.year || detail?.year || ''){
 }
 function appendSchedule(item,body){
     const lookup=scheduleFor(item);
-    lookup.catch(()=>{});
-    if(!schedules.has(item.url))return;
-    const key=item.url;
+    const fallback=detail?.episodeSchedule;
+    function empty(message){
+        section.replaceChildren(el('summary','schedule-summary','График выхода'),el('p','note',message));
+        section.hidden=false;
+    }
     const section=el('details','section schedule');section.hidden=true;
     body.append(section);
-    schedules.get(key).then(data=>{
+    lookup.catch(error=>{if(fallback?.episodes?.length)return fallback;throw error;}).then(data=>{
         if(!section.isConnected)return;
         const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-        const summary=scheduleSummary(data,today);
-        if(!summary)return;
+        const summary=scheduleSummary(data,today) || (fallback && scheduleSummary(fallback,today));
+        if(!summary){empty('Даты выхода серий пока неизвестны.');return;}
         const date=(value,long=false)=>new Date(value+'T12:00:00').toLocaleDateString('ru',long?{day:'numeric',month:'long',weekday:'long'}:{day:'numeric',month:'short'});
         const day=value=>new Date(value+'T12:00:00');
         const short=value=>day(value).toLocaleDateString('ru',{weekday:'short',day:'numeric',month:'short'});
@@ -1816,7 +1820,11 @@ function appendSchedule(item,body){
             list.append(li);
         }
         section.append(list);section.hidden=false;
-    }).catch(()=>{});
+    }).catch(()=>{
+        if(!section.isConnected)return;
+        empty('Не удалось загрузить даты выхода.');
+        section.append(btn('Повторить',()=>{scheduleRestUntil=0;section.remove();appendSchedule(item,body);},'secondary'));
+    });
 }
 const actorRequests=new Map();
 function actorFilms(name){

@@ -987,10 +987,15 @@ public class PlayerActivity extends Activity {
             String show=item.optString("title"), episode=detail.optString("title");
             boolean picker=detail.optBoolean("torrentPicker");
             String action=local?"":picker?"Раздача":detail.optBoolean("seriesChoice") || sources.length()>1?"Источник":"";
+            String subtitle=show.isEmpty() || episode.equals(show)?"":episode;
+            if(tv && source!=null && "torrentLocal".equals(source.optString("type"))){
+                java.util.regex.Matcher part=java.util.regex.Pattern.compile("Сезон ([0-9]+) · серия ([0-9]+)$").matcher(episode);
+                subtitle=part.find()?part.group():"";
+            }
             JSONObject c=new JSONObject()
                     .put("mode",tv?"tv":"phone")
                     .put("title",show.isEmpty()?episode:show)
-                    .put("subtitle",show.isEmpty() || episode.equals(show)?"":episode)
+                    .put("subtitle",subtitle)
                     .put("sourceLabel",local?"Загрузка":source==null?"":source.optString("label"))
                     .put("sourceAction",action)
                     .put("hasNext",hasNextEpisode())

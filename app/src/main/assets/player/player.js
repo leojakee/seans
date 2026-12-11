@@ -685,7 +685,7 @@
 
     document.documentElement.classList.add('tv-mode', 'tv-android');
     const root = h('<div class="tv-watch" role="application" aria-label="Плеер"></div>');
-    const meta = [cfg.subtitle, cfg.sourceLabel].filter(Boolean).join(' · ');
+    const meta = cfg.subtitle;
     root.innerHTML = `
       <div class="tv-watch__stage">
         <div class="tv-watch__loading" role="status">
@@ -707,7 +707,6 @@
           <h1 class="tv-watch__top-title">${esc(cfg.title)}</h1>
           <div class="tv-watch__top-chips">
             ${cfg.subtitle ? `<span class="tv-watch__chip tv-watch__chip--accent">${esc(cfg.subtitle)}</span>` : ''}
-            ${cfg.sourceLabel ? `<span class="tv-watch__chip">${esc(cfg.sourceLabel)}</span>` : ''}
           </div>
         </header>
         <div class="tv-watch__center">
