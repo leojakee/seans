@@ -595,9 +595,9 @@ body:not(.tv) #tabs .nav-tab:focus-visible{background:none;color:var(--text);out
 .compact>.option:after{display:none}
 .compact>.option.finished:not([aria-current=true]){color:var(--text-3)}
 .compact .episode-finished,.compact>.option>span{display:none}
-.compact .episode-progress{position:absolute;left:0;right:0;bottom:0;width:100%;height:3px;margin:0;border-radius:0}
-/* The selected episode's orange ring is an inset shadow, painted under the bar: lift the bar inside the ring. */
-.compact>.option:is([aria-pressed=true],[aria-current=true]) .episode-progress{left:1.5px;right:auto;bottom:1.5px;width:calc(100% - 3px)}
+.compact .episode-progress{position:absolute;grid-column:auto;left:0;right:0;bottom:0;width:100%;height:3px;margin:0;border-radius:0}
+/* The selected episode's orange ring is drawn above the watched bar, so the bar never cuts it. */
+.compact>.option:is([aria-pressed=true],[aria-current=true]):before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inset 0 0 0 1.5px var(--accent);pointer-events:none}
 .tv .part-seasons.compact,.tv .episode-list.compact{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
 .part-seasons.compact>.option,.episode-list.compact>.option{background:var(--surface-2);border:0;border-radius:var(--r-s)}
 .part-seasons.compact>.option[aria-pressed=true],.episode-list.compact>.option[aria-current=true]{background:var(--surface-3)}
