@@ -1673,3 +1673,90 @@ html.tv-mode .tv-watch .tv-watch__play[data-tv-focus=true] { color: var(--on-acc
 @media (prefers-reduced-motion: reduce) {
   .resume-prompt, .seans-next, .mw__sheet, .tv-watch__settings, .tv-watch__panel { animation: none; }
 }
+
+/* ── Экран загрузки на телефоне: афиша, название и статус, как на ТВ ───── */
+.mw__loading {
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: max(24px, var(--safe-top)) max(20px, var(--safe-right)) max(32px, var(--safe-bottom)) max(20px, var(--safe-left));
+  text-align: left;
+  overflow: hidden;
+  background: #0f1012;
+}
+.mw__loading-art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: 62%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mw__loading-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: tv-watch-art-breathe 3.2s ease-in-out infinite;
+}
+.mw__loading-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(15, 16, 18, 0.25) 0%, #0f1012 100%);
+}
+.mw__loading-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+.mw__loading-title { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.2; color: #fff; }
+.mw__loading-meta { margin: 0; font-size: 14px; font-weight: 600; color: #cdcdcd; }
+.mw__loading-status {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+.mw__loading-status .mw__loading-sub { color: inherit; font-size: inherit; }
+.mw__loading-status .mw__spinner { width: 20px; height: 20px; border-width: 3px; border-color: rgba(27, 15, 4, 0.25); border-top-color: var(--on-accent); }
+@media (orientation: landscape) {
+  .mw__loading-art { width: 46%; height: 100%; }
+  .mw__loading-scrim { background: linear-gradient(270deg, rgba(15, 16, 18, 0.1) 0%, #0f1012 100%); }
+  .mw__loading-main { max-width: 52%; }
+  .mw__loading-title { font-size: 22px; }
+}
+
+/* ── ТВ: элементы управления компактнее и ближе к телефонным ─────────────── */
+html.tv-mode { font-size: clamp(11px, 0.95vw, 14px); }
+.tv-watch__top { padding: 1.9rem 2.4rem 1rem; }
+.tv-watch__top-title { font-size: 1.75rem; font-weight: 700; max-width: 56rem; }
+.tv-watch__top-chips { margin-top: 0.5rem; gap: 0.45rem; }
+.tv-watch__chip { padding: 0.15rem 0.6rem; font-size: 0.95rem; border-radius: 0.55rem; }
+.tv-watch__play { width: 4.8rem; height: 4.8rem; }
+.tv-watch__play svg { width: 2rem; height: 2rem; }
+.tv-watch__dock { padding: 0 2.4rem 1.6rem; }
+.tv-watch__scrub { margin-bottom: 0.9rem; }
+.tv-watch__timeline { padding: 2.2rem 0 0.6rem; }
+.tv-watch__track { height: 0.32rem; }
+.tv-watch__scrub--active .tv-watch__track { height: 0.5rem; }
+.tv-watch__timeline-thumb { width: 0.9rem; height: 0.9rem; }
+.tv-watch__scrub--active .tv-watch__timeline-thumb { width: 1.3rem; height: 1.3rem; }
+.tv-watch__time { font-size: 1.05rem; font-weight: 600; }
+.tv-watch__dock-bar { gap: 1rem; }
+.tv-watch__dock-group { gap: 0.5rem; }
+.tv-watch__dock-btn { min-height: 3.4rem; padding: 0.35rem 0.95rem; gap: 0.55rem; border-radius: 1.1rem; }
+.tv-watch__dock-btn--icon { width: 3.4rem; padding: 0; border-radius: 50%; }
+.tv-watch__dock-icon svg { width: 1.35rem; height: 1.35rem; }
+.tv-watch__dock-label { font-size: 0.95rem; font-weight: 600; }
+.tv-watch__skip-btn { min-height: 3rem; padding: 0 1.2rem; font-size: 1rem; font-weight: 700; border-radius: 1rem; }

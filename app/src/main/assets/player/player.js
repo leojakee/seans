@@ -224,9 +224,12 @@
       <div data-slot="hud"></div>
       <div data-slot="buffer"></div>
       <div class="mw__loading" role="status">
-        <span class="mw__spinner" aria-hidden="true"></span>
-        <p class="mw__loading-title">${esc(cfg.title)}</p>
-        <p class="mw__loading-sub">${esc(cfg.subtitle || 'Загружаем видео…')}</p>
+        ${cfg.poster ? `<div class="mw__loading-art" aria-hidden="true"><img src="${esc(cfg.poster)}" alt="" decoding="async"><div class="mw__loading-scrim"></div></div>` : ''}
+        <div class="mw__loading-main">
+          <p class="mw__loading-title">${esc(cfg.title)}</p>
+          ${cfg.subtitle ? `<p class="mw__loading-meta">${esc(cfg.subtitle)}</p>` : ''}
+          <div class="mw__loading-status"><span class="mw__spinner" aria-hidden="true"></span><span class="mw__loading-sub">Загружаем видео…</span></div>
+        </div>
       </div>
       <div data-slot="error"></div>
       <div data-slot="resume"></div>
