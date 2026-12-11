@@ -1402,6 +1402,29 @@ async function playNextEpisode(){
     await selectPart(next,false,{quiet:true});
     if(seriesContext())playSeries(prefersExternal('video'),true);
 }
+// The player shows «Предыдущая серия» only when there is an episode before the current one.
+function hasPrevEpisode(){
+    const index=episodes.findIndex(ep=>ep.url===activeEpisode);
+    if(index>0)return true;
+    return index===0 && seasons.findIndex(x=>x.url===sectionPage)>0;
+}
+// Called by the player's «Предыдущая серия»: the episode before, or the last one of the previous season.
+async function playPrevEpisode(){
+    if(!currentItem || !episodes.length)return;
+    const index=episodes.findIndex(ep=>ep.url===activeEpisode);
+    let prev=index>0?episodes[index-1]:null;
+    if(!prev){
+        if(index!==0)return;
+        const s=seasons.findIndex(x=>x.url===sectionPage);
+        const season=s>0?seasons[s-1]:null;
+        if(!season)return;
+        await selectPart(season,true,{quiet:true});
+        prev=episodes[episodes.length-1];
+        if(!prev)return;
+    }
+    await selectPart(prev,false,{quiet:true});
+    if(seriesContext())playSeries(prefersExternal('video'),true);
+}
 async function selectPart(part,isSeason,options={}) {
     const token=++version;
     const loading=skeleton(1);
