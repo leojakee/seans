@@ -369,7 +369,7 @@ main.detail-page{position:relative;isolation:isolate}
 .tv .resume-compact .card:focus{outline:3px solid var(--focus);outline-offset:2px}
 .tv .resume-compact .card:focus .art{box-shadow:none;transform:none}
 .tv .back{display:none}
-.tv .title-head{margin-top:16px;gap:40px}
+.tv .title-head{margin-top:16px;gap:40px;align-items:flex-start}
 .tv .title-info h1{font-size:52px}
 .tv .facts,.tv .genres,.tv .eyeline{font-size:19px}
 .tv .synopsis{font-size:20px;max-width:64ch}
@@ -714,7 +714,8 @@ body.tv:not(.cols-fixed) .grid.row{grid-auto-columns:200px}
 .tv .grid.row .card .art{transform-origin:50% 0}
 .tv .grid.row .card>:not(.art){transition:transform .18s}
 .tv .grid.row .card:focus>:not(.art){transform:translateY(18px)}
-.tv .grid.row{padding-left:var(--space);scroll-padding-left:var(--space)}
+/* Room on the left for the grown poster and its frame; the extra padding sits under the rail, so posters keep their place. */
+.tv .grid.row{padding-left:calc(var(--space) + 16px);margin-left:calc(-1 * var(--space) - 16px);scroll-padding-left:calc(var(--space) + 16px)}
 /* One spacing system for every dialog: the same inset on all four sides, the heading included. */
 :root{--modal-pad:22px}
 .tv{--modal-pad:28px}
