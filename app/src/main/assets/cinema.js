@@ -1979,7 +1979,9 @@ function applyViewport(tv){
     const meta=document.querySelector('meta[name=viewport]');if(!meta)return;
     const width=tvLayoutWidth(), scale=Math.round(deviceWidth/width*1000)/1000;
     meta.content=tv && scale<1?'width='+width+',initial-scale='+scale+',minimum-scale='+scale+',maximum-scale='+scale+',user-scalable=no':
-        'width=device-width,initial-scale=1';
+        // The phone stays at scale 1: without a minimum the WebView zooms the whole page out for a moment
+        // when something sticks out sideways while a screen is redrawn (leaving a title card did that).
+        'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1';
 }
 function tvSizeDialog(){
     beginDialog('tv-size','Размер интерфейса');
