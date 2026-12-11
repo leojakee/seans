@@ -153,6 +153,7 @@ function startSearch(raw,forceExact=false) {
     focusFirstResult=mode==='tv';
     if(!sites.length)renderSearchResults();
     for(const site of session.sites)readSearchPage(session,site,null);
+    searchAnime(session);
 }
 let pendingSearchRender=0;
 function scheduleSearchRender(){
@@ -196,14 +197,17 @@ function renderSearchResults() {
         session.genreKey=genreKey;loadGenreBatch(session,candidates);
     }
     const groups=searchGroups(session);
+    const animeRow=animeSearchShelf(session);
     const heading=el('div','bar');
-    heading.append(el('h2','',session.term?'Результаты':'Подборка из каталогов'),el('span','note','Найдено: '+groups.length));
+    heading.append(el('h2','',session.term?'Результаты':'Подборка из каталогов'),
+        el('span','note','Найдено: '+(groups.length+(animeRow?animeRow.querySelectorAll('.card').length:0))));
     const status=btn('Источники · '+(session.sites.length-waiting)+' из '+session.sites.length,()=>{
         showSiteStatus=!showSiteStatus;sources.hidden=!showSiteStatus;status.setAttribute('aria-expanded',String(showSiteStatus));
     },'chip');
     status.dataset.focusId='site-status';status.setAttribute('aria-expanded',String(showSiteStatus));
     sources.hidden=!showSiteStatus;heading.append(status);out.append(heading,sources);
     if(session.sites.some(site=>site.error && site.site===mirror))out.append(btn('Найти рабочие зеркала',()=>catalogSettings(true),'secondary'));
+    if(animeRow)out.append(animeRow);
     if(groups.length) {
         out.append(posterGrid(groups.map(group=>{
             const item=group.items[0],siteLabel=group.items.length>1?'Сайтов: '+group.items.length:siteName(item.url);

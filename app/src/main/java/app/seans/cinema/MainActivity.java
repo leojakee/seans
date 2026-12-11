@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String BASE = "https://appassets.androidplatform.net/";
     private static final int MIN_WEBVIEW = 80;
-    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","motion.js","cinema.js"));
+    private static final Set<String> FILES = new java.util.HashSet<>(java.util.Arrays.asList("index.html","screen.css","chrome.js","release-tags.js","sources.js","series-source.js","playback.js","search.js","feed.js","profile.js","motion.js","anime.js","cinema.js"));
     private static final Set<String> LOCAL_REQUESTS = new java.util.HashSet<>(java.util.Arrays.asList(
             "detail","kinopoisk","profileBackup","profileRestore","startupProfile"));
     private static final Set<String> TRAILER_HOSTS = new java.util.HashSet<>(java.util.Arrays.asList(
@@ -523,6 +523,7 @@ public class MainActivity extends Activity {
                     else if (method.equals("vibix")) result = PlaybackSources.vibix(a);
                     else if (method.equals("torrents")) result = PlaybackSources.torrents(jacRed(),a);
                     else if (method.equals("schedule")) result = TvSchedule.lookup(a);
+                    else if (method.equals("anime")) result = Anilibria.list(a);
                     else if (method.equals("feedback")) result = Feedback.send(MainActivity.this,a);
                     else if (method.equals("actorFilms")) result = ActorFilms.lookup(a.getString("name"));
                     else if(method.equals("checkJacRed")){
