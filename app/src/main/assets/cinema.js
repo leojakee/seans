@@ -227,8 +227,19 @@ function entry(){
     return root.querySelector('.card') || root.querySelector('button:not(.back),input') ||
         document.querySelector(mode==='tv'?'#sidemenu [aria-current=page]':'[data-tab].on');
 }
+// The section already on screen: a second press only brings it back to the top, it does not reload it.
+function sectionOpen(id){
+    if(currentItem || dialog)return false;
+    if(id==='search' || id==='library' || id==='continue' || id==='downloads' || id==='settings')return tab===id;
+    return tab==='home' && categorySections[category]===id;
+}
 function openSection(id){
     closeMenu(false);
+    if(sectionOpen(id)){
+        window.scrollTo({top:0,behavior:motionQuiet()?'auto':'smooth'});
+        if(mode==='tv')setTimeout(()=>focus(entry()),60);
+        return;
+    }
     if(id==='settings'){settings();return;}
     if(id==='search' || id==='library' || id==='continue' || id==='downloads'){navigate(id);}
     else{
